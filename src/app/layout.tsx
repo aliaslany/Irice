@@ -3,11 +3,12 @@ import { EnamadBadge } from "../components/EnamadBadge";
 import { HeaderClient } from "../components/HeaderClient";
 import { DEFAULT_LOCALE } from "../globals/i18n";
 import { htmlAttributes } from "../globals/rtl";
+import { SITE_URL } from "../globals/site";
 import { OPEN_GRAPH_BASE, SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL ?? "https://irice.ir"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${SITE_NAME_FA} | ${SITE_TAGLINE_FA}`,
     template: `%s | ${SITE_NAME_FA}`,

@@ -4,27 +4,48 @@ The app needs a real persistent filesystem (certificate uploads — see
 `modules/certificates/storage.ts`) and runs Postgres itself, so it targets a
 plain VPS running `next start`, not a serverless platform like Vercel.
 
-## Cheapest fit-for-purpose option
+## Server
 
-A **~€4/mo VPS** (Hetzner CX22, or a comparable DigitalOcean/Vultr droplet:
-2 vCPU / 4GB RAM / 40GB disk, Ubuntu 24.04) running Next.js and Postgres on
-the same box. This beats any managed-Postgres + serverless-web combination
-on price, and matches what the app already assumes.
+One VPS **in an Iranian datacenter** (ArvanCloud, ParsPack, Hamravesh or
+similar) running Next.js and Postgres on the same box. Foreign hosts mostly
+won't sell to Iranian customers under sanctions, Iranian payment providers
+commonly expect domestic hosting (confirm with ZarinPal during onboarding),
+and a domestic server stays reachable during international-internet
+disruptions.
+
+| | Recommended | Minimum (testing only) |
+|---|---|---|
+| CPU | 2 vCPU | 1 vCPU |
+| RAM | 4 GB | 2 GB + 2 GB swap |
+| Disk | 50–60 GB SSD/NVMe | 30 GB |
+| OS | Ubuntu 24.04 LTS (what `setup.sh` targets) | same |
+
+Measured on this codebase: a production build peaks at ~1.4 GB of RAM, the
+running app uses ~190 MB and Postgres ~240 MB. A redeploy builds while the
+old version is still serving, so peak use is ~2.5 GB — a 2 GB server needs
+swap or the build can be killed mid-way.
+
+**Not yet tested on an Iranian VPS:** some upstream package sources
+`setup.sh` installs from (NodeSource, Caddy's apt repo) may refuse Iranian
+IPs; if a step fails there, switch apt/npm to a domestic mirror (ArvanCloud
+publishes them).
 
 ## First deploy
 
-1. **Create the server.** Hetzner Cloud → new server → Ubuntu 24.04 → the
-   cheapest shared-vCPU plan → add your SSH key. Note the server's IP.
-2. **(Optional, recommended before a real launch) Point a domain at it.**
-   An A record for `shop.example.com` → the server's IP. Caddy (installed by
-   the script below) issues HTTPS automatically once that resolves.
+1. **Create the server** with the spec above, Ubuntu 24.04, SSH-key login.
+   Note its IP. On a 2 GB plan, add swap first:
+   `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`
+2. **Point the domain at it.** Two A records → the server's IP: `azdast.ir`
+   and `www.azdast.ir` (www permanently redirects to the bare domain). Caddy
+   (installed by the script below) issues HTTPS automatically once they
+   resolve — check with `dig +short azdast.ir` before running setup.
 3. **SSH in and run the bootstrap script:**
 
    ```bash
    ssh root@<server-ip>
    git clone --branch main https://github.com/aliaslany/Irice.git /tmp/irice-setup
    cd /tmp/irice-setup
-   DOMAIN=shop.example.com bash deploy/setup.sh   # omit DOMAIN to test over plain HTTP first
+   DOMAIN=azdast.ir bash deploy/setup.sh   # omit DOMAIN to test over plain HTTP first
    ```
 
    This installs Postgres, Node, pnpm and Caddy; creates a `irice` system

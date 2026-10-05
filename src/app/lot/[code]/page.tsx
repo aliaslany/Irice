@@ -9,8 +9,7 @@ import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../.
 import { PriceHistoryChart } from "../../../components/PriceHistoryChart";
 import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
-
-const SITE_URL = process.env.SITE_URL ?? "https://irice.ir";
+import { SITE_URL } from "../../../globals/site";
 
 /** A passport is near-immutable once the lot ships; cache it hard. */
 export const revalidate = 3600;

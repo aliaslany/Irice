@@ -3,6 +3,7 @@ import { listVarietyCards } from "../modules/catalog/queries";
 import { HarvestBadge, Price } from "../components/primitives";
 import { JsonLd } from "../components/JsonLd";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
+import { SITE_URL } from "../globals/site";
 
 /**
  * Catalog data changes when an operator edits a lot price, which is a
@@ -10,8 +11,6 @@ import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } fro
  * for serving most crawls and most visitors from cache.
  */
 export const revalidate = 300;
-
-const SITE_URL = process.env.SITE_URL ?? "https://irice.ir";
 
 /**
  * The description names the varieties actually on sale, read from the

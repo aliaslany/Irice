@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
-
-const SITE_URL = process.env.SITE_URL ?? "https://irice.ir";
+import { SITE_URL } from "../globals/site";
 
 /**
  * Crawl the catalog, never the private surface. The noindex meta on these

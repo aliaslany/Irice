@@ -6,7 +6,7 @@
 # systemd service behind automatic HTTPS.
 #
 # Run as root, once, on a brand-new box:
-#   DOMAIN=shop.example.com REPO_URL=https://github.com/aliaslany/Irice.git \
+#   DOMAIN=azdast.ir REPO_URL=https://github.com/aliaslany/Irice.git \
 #     bash deploy/setup.sh
 #
 # DOMAIN is optional — omit it to serve plain HTTP on the server's IP while
@@ -21,7 +21,7 @@ set -euo pipefail
 REPO_URL="${REPO_URL:-https://github.com/aliaslany/Irice.git}"
 BRANCH="${BRANCH:-main}"
 DOMAIN="${DOMAIN:-}"
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@${DOMAIN:-example.com}}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@${DOMAIN:-azdast.ir}}"
 APP_DIR=/opt/irice/app
 ENV_FILE=/etc/irice/irice.env
 CREDS_FILE=/root/IRICE_CREDENTIALS.txt

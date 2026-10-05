@@ -20,10 +20,9 @@ import {
 import { JsonLd } from "../../../components/JsonLd";
 import { getCurrentCustomer } from "../../lib/session";
 import { ReviewForm } from "./ReviewForm";
+import { SITE_URL } from "../../../globals/site";
 
 export const revalidate = 300;
-
-const SITE_URL = process.env.SITE_URL ?? "https://irice.ir";
 
 interface PageProps {
   params: Promise<{ slug: string }>;

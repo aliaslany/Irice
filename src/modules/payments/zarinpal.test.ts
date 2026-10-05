@@ -22,7 +22,7 @@ describe("ZarinpalProvider.requestPayment()", () => {
     const result = await provider.requestPayment({
       amountRial: fromToman(593_000),
       description: "سفارش آزمایشی",
-      callbackUrl: "https://irice.ir/pay/callback",
+      callbackUrl: "https://azdast.ir/pay/callback",
     });
 
     expect(result.authority).toBe("A00000000000000000000000000123456789");
@@ -46,7 +46,7 @@ describe("ZarinpalProvider.requestPayment()", () => {
     await new ZarinpalProvider("m", false).requestPayment({
       amountRial: fromToman(100_000),
       description: "x",
-      callbackUrl: "https://irice.ir/pay/callback",
+      callbackUrl: "https://azdast.ir/pay/callback",
     });
 
     expect(String(fetchMock.mock.calls[0]![0])).toBe("https://api.zarinpal.com/pg/v4/payment/request.json");
@@ -62,7 +62,7 @@ describe("ZarinpalProvider.requestPayment()", () => {
       provider.requestPayment({
         amountRial: fromToman(100_000),
         description: "x",
-        callbackUrl: "https://irice.ir/pay/callback",
+        callbackUrl: "https://azdast.ir/pay/callback",
       }),
     ).rejects.toThrow(/ZarinPal payment request failed/);
   });

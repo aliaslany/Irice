@@ -13,3 +13,11 @@ __DOMAIN__ {
 	# (app/certificates/file/[filename]/route.ts), not as static files —
 	# nothing special needed here, they go through the same reverse proxy.
 }
+
+# One canonical host: www permanently redirects to the bare domain, so search
+# engines never see two copies of every page. Needs its own DNS A record
+# (www → same IP); until that exists only this redirect's certificate fails,
+# the main site is unaffected.
+www.__DOMAIN__ {
+	redir https://__DOMAIN__{uri} permanent
+}

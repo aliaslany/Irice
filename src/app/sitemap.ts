@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { listPublicRoutes } from "../modules/catalog/queries";
-
-const SITE_URL = process.env.SITE_URL ?? "https://irice.ir";
+import { SITE_URL } from "../globals/site";
 
 export const revalidate = 3600;
 
