@@ -120,9 +120,9 @@ ALLOW_DEV_OTP_PEEK=false
 # ZARINPAL_MERCHANT_ID=
 # KAVENEGAR_API_KEY=
 
-# Only after real enamad.ir registration — see components/EnamadBadge.tsx.
-# ENAMAD_ID=
-# ENAMAD_CODE=
+# Official azdast.ir trust seal supplied by the site owner (public identifiers).
+ENAMAD_ID=8160967
+ENAMAD_CODE=SNM6zan5fKguYLqzzm0h49WZS18sqgJ7
 EOF
 chown root:irice "$ENV_FILE"
 chmod 640 "$ENV_FILE"

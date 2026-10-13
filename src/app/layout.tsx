@@ -51,11 +51,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="mt-16 border-t border-line bg-surface">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-6 px-4 py-8">
-            <div className="text-sm text-muted">
+            <div className="max-w-2xl text-sm text-muted">
               <p>ضمانت بازگشت کالا تا ۱۰ روز پس از تحویل.</p>
               <p className="mt-2">
                 روی هر کیسه یک کد محموله چاپ شده است؛ با آن می‌توانید خاستگاه، سال برداشت و گواهی
                 آزمایشگاهی همان محموله را ببینید.
+              </p>
+              <p className="mt-4 flex flex-wrap items-center gap-2">
+                <span>ایمیل پشتیبانی:</span>
+                <a
+                  href="mailto:info@azdast.ir"
+                  dir="ltr"
+                  className="text-brand-strong underline underline-offset-4"
+                >
+                  info@azdast.ir
+                </a>
               </p>
             </div>
             <EnamadBadge />

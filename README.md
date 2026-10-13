@@ -28,9 +28,11 @@ pnpm dev                  # http://localhost:3000
 
 `ADMIN_TOKEN` gates `/admin/*` (returns, certificates, fulfilment) — see
 `modules/admin/auth.ts` for why it's one shared token rather than real
-accounts. `ENAMAD_ID`/`ENAMAD_CODE` stay blank until the business has
-actually registered at enamad.ir; until then the footer shows no trust
-badge at all, never a placeholder.
+accounts. `.env.example` and `deploy/setup.sh` include the official azdast.ir
+`ENAMAD_ID`/`ENAMAD_CODE` supplied by the site owner. Existing deployments must
+set both in their environment and rebuild. These are public embed identifiers.
+The shared footer displays the trust seal and the support email `info@azdast.ir`;
+without both identifiers configured it shows no badge.
 
 The seed deliberately includes two lots of طارم هاشمی from different harvest
 years. That is the case FEFO ordering and the freshness badge exist for, and a

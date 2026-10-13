@@ -20,15 +20,20 @@ export function EnamadBadge() {
     <a
       href={`https://trustseal.enamad.ir/?id=${env.ENAMAD_ID}&Code=${env.ENAMAD_CODE}`}
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener"
+      referrerPolicy="origin"
+      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-white p-3"
       aria-label="نماد اعتماد الکترونیکی"
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- an external trust-seal image enamad.ir serves and signs itself; it can't route through next/image. */}
       <img
         src={`https://trustseal.enamad.ir/logo.aspx?id=${env.ENAMAD_ID}&Code=${env.ENAMAD_CODE}`}
         alt="نماد اعتماد الکترونیکی"
-        width={80}
-        height={80}
+        referrerPolicy="origin"
+        {...{ code: env.ENAMAD_CODE }}
+        style={{ cursor: "pointer", objectFit: "contain" }}
+        width={100}
+        height={100}
       />
     </a>
   );
