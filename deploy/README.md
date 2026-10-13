@@ -85,9 +85,10 @@ real registered business in Iran, same as eNamad:
   server-side (`journalctl -u irice`), never sent to a real customer's
   phone. Get an API key from Kavenegar, add it the same way.
 
-Optionally, once registered at enamad.ir: `ENAMAD_ID` / `ENAMAD_CODE` (see
-`components/EnamadBadge.tsx` — the footer shows nothing without them,
-never a placeholder).
+The footer uses the supplied official eNamad registration (id `8160967`)
+without additional configuration. If reissued, set `ENAMAD_ID` and
+`ENAMAD_CODE` together in `/etc/irice/irice.env` and redeploy so prerendered
+pages also use the replacement. See `components/EnamadBadge.tsx`.
 
 ## Redeploying after a code change
 

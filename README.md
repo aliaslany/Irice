@@ -28,9 +28,9 @@ pnpm dev                  # http://localhost:3000
 
 `ADMIN_TOKEN` gates `/admin/*` (returns, certificates, fulfilment) — see
 `modules/admin/auth.ts` for why it's one shared token rather than real
-accounts. `ENAMAD_ID`/`ENAMAD_CODE` stay blank until the business has
-actually registered at enamad.ir; until then the footer shows no trust
-badge at all, never a placeholder.
+accounts. The footer displays the supplied official eNamad seal (id
+`8160967`). `ENAMAD_ID`/`ENAMAD_CODE` can override that registration; set
+both together if eNamad issues a replacement.
 
 The seed deliberately includes two lots of طارم هاشمی from different harvest
 years. That is the case FEFO ordering and the freshness badge exist for, and a
