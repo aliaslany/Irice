@@ -120,7 +120,7 @@ ALLOW_DEV_OTP_PEEK=false
 # ZARINPAL_MERCHANT_ID=
 # KAVENEGAR_API_KEY=
 
-# Only after real enamad.ir registration — see components/EnamadBadge.tsx.
+# Optional overrides for the supplied eNamad seal; replace both together.
 # ENAMAD_ID=
 # ENAMAD_CODE=
 EOF

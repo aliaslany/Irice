@@ -28,6 +28,11 @@ pnpm db:seed              # realistic varieties and lots to develop against
 pnpm dev                  # http://localhost:3000
 ```
 
+`ADMIN_TOKEN` gates `/admin/*` (returns, certificates, fulfilment) — see
+`modules/admin/auth.ts` for why it's one shared token rather than real
+accounts. The footer displays the supplied official eNamad seal (id
+`8160967`). `ENAMAD_ID`/`ENAMAD_CODE` can override that registration; set
+both together if eNamad issues a replacement.
 Use the existing `ADMIN_TOKEN` for the first login at `/admin/console`, then
 create a named account for each operator. Accounts use hashed passwords,
 role checks and revocable sessions; the existing token remains a bootstrap

@@ -58,13 +58,9 @@ const envSchema = z.object({
 
   /**
    * eNamad ("نماد اعتماد الکترونیکی") is Iran's government e-commerce trust
-   * seal — a real accreditation issued only after registering the business
-   * at enamad.ir with actual company/tax documents. There is no
-   * placeholder or sandbox id to develop against, and fabricating one would
-   * be fraud, not a stub. Both fields stay unset (the footer renders no
-   * badge at all — see components/EnamadBadge.tsx) until the business has
-   * gone through that real registration and been issued a real id/code
-   * pair from its enamad.ir dashboard. Set together or not at all.
+   * seal. Optional overrides for the issued registration embedded in
+   * components/EnamadBadge.tsx. Replace both together with a real id/code
+   * pair from the eNamad dashboard; never use placeholder credentials.
    */
   ENAMAD_ID: z.string().min(1).optional(),
   ENAMAD_CODE: z.string().min(1).optional(),
