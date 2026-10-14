@@ -308,6 +308,12 @@ until `ENAMAD_ID`/`ENAMAD_CODE` are set to a real issued pair (see
 just to look complete.
 
 **A minimal, explicitly-labelled admin stopgap, not an admin product.**
+The paragraph below records the initial phase-3 implementation. The current
+management console replaces this model with named accounts, four roles,
+session revocation, persistent login throttling and transactional audit logs;
+see [ADMIN-CONSOLE.md](ADMIN-CONSOLE.md). The original token is retained for
+bootstrap and recovery access.
+
 Approving a return and attaching a lab certificate both need a human
 gate, and there is no real RBAC/accounts system to hang that on yet. Rather
 than build one, `modules/admin/auth.ts` gates the whole admin surface

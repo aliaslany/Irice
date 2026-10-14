@@ -1,14 +1,7 @@
 /**
- * The admin surface's whole authentication model: one shared token.
- *
- * This is a deliberate, documented stopgap, not a design choice to build on.
- * Real admin work — approving a return, uploading a lab certificate — has
- * exactly one operator today, so a single shared credential is honest about
- * where the project actually is; it is NOT what a second hire should still
- * be using. The moment there's more than one person touching this surface,
- * it needs real accounts, roles, and an audit trail of *who* approved what,
- * none of which a shared token can provide. Tracked as the first item phase
- * 4 should pick up — see docs/ARCHITECTURE.md.
+ * Constant-time comparison for the existing bootstrap/recovery token.
+ * Named accounts, password hashing and login throttling live in accounts.ts;
+ * roles live in access.ts. Both login methods use the signed admin cookie.
  */
 import { timingSafeEqual } from "node:crypto";
 
