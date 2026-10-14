@@ -10,10 +10,12 @@ shipping, a checkout that reserves stock and takes payment, and a **Rice
 Passport**: variety stamps, provenance badges, purchase streaks, loyalty
 tiers, and redeemable points — and the trust surface: a 10-day return flow,
 verified-purchase reviews, lab certificates, a price-history chart on every
-lot, and a minimal token-gated admin surface to operate all three.
+lot, and a Persian React-admin management console with named accounts,
+content/order/finance roles, image uploads, payment inspection and audit logs.
 
 - [docs/MARKET-REVIEW.md](docs/MARKET-REVIEW.md) — Iranian and international sellers, and where the gap is
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the design this implements
+- [docs/ADMIN-CONSOLE.md](docs/ADMIN-CONSOLE.md) — Persian admin guide and safe installation on an existing VPS
 
 ## Getting started
 
@@ -33,6 +35,15 @@ accounts. `.env.example` and `deploy/setup.sh` include the official azdast.ir
 set both in their environment and rebuild. These are public embed identifiers.
 The shared footer displays the trust seal and the support email `info@azdast.ir`;
 without both identifiers configured it shows no badge.
+accounts. The footer displays the supplied official eNamad seal (id
+`8160967`). `ENAMAD_ID`/`ENAMAD_CODE` can override that registration; set
+both together if eNamad issues a replacement.
+Use the existing `ADMIN_TOKEN` for the first login at `/admin/console`, then
+create a named account for each operator. Accounts use hashed passwords,
+role checks and revocable sessions; the existing token remains a bootstrap
+and recovery credential. `ENAMAD_ID`/`ENAMAD_CODE` stay blank until the business has
+actually registered at enamad.ir; until then the footer shows no trust
+badge at all, never a placeholder.
 
 The seed deliberately includes two lots of طارم هاشمی from different harvest
 years. That is the case FEFO ordering and the freshness badge exist for, and a
@@ -56,7 +67,8 @@ comment in `src/globals/config.ts`.
 | `/pay/fake/[authority]` | The fake payment gateway used whenever `ZARINPAL_MERCHANT_ID` is unset (the default) — see modules/payments |
 | `/orders/[id]` | Order status, a badge-unlock celebration after a first payment, and a return request once the order is fulfilled |
 | `/account` | **The Rice Passport**: points balance, loyalty tier with a progress bar, purchase streak, variety stamps, and the full badge grid |
-| `/admin/*` | Token-gated operator surface: approve/reject returns, attach lab certificates, mark orders fulfilled — see `modules/admin/auth.ts` |
+| `/admin/console` | Persian RTL React-admin: products, images, orders, payments, returns, customers, reviews, administrator accounts and audit logs |
+| `/admin/certificates` | Role-gated lab certificate uploads; the other existing operator pages remain available to full administrators |
 
 ## SEO
 

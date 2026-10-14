@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { StorefrontFrame } from "../components/StorefrontFrame";
 import { EnamadBadge } from "../components/EnamadBadge";
 import { HeaderClient } from "../components/HeaderClient";
 import { DEFAULT_LOCALE } from "../globals/i18n";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html {...htmlAttributes(DEFAULT_LOCALE)}>
       <body className="bg-bg text-ink">
+        <StorefrontFrame header={
         <header className="border-b border-line bg-surface">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
             <a href="/" className="text-xl font-bold text-brand-strong">
@@ -46,12 +48,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <HeaderClient />
           </div>
         </header>
-
-        <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
-
+        } footer={
         <footer className="mt-16 border-t border-line bg-surface">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-6 px-4 py-8">
             <div className="max-w-2xl text-sm text-muted">
+            <div className="min-w-0 flex-1 basis-64 text-sm text-muted">
               <p>ضمانت بازگشت کالا تا ۱۰ روز پس از تحویل.</p>
               <p className="mt-2">
                 روی هر کیسه یک کد محموله چاپ شده است؛ با آن می‌توانید خاستگاه، سال برداشت و گواهی
@@ -64,6 +65,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   dir="ltr"
                   className="text-brand-strong underline underline-offset-4"
                 >
+              <p className="mt-3">
+                ارتباط با ما: {" "}
+                <a href="mailto:info@azdast.ir" dir="ltr" className="inline-block text-brand-strong underline underline-offset-4">
                   info@azdast.ir
                 </a>
               </p>
@@ -71,6 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <EnamadBadge />
           </div>
         </footer>
+        }>{children}</StorefrontFrame>
       </body>
     </html>
   );

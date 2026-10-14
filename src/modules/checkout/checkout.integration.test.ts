@@ -131,6 +131,25 @@ afterAll(async () => {
 });
 
 describe("placeOrder() + verifyPayment(): the happy path", () => {
+  it.each(["success", "failure"] as const)("rolls back payment outcome %s, stock and rewards if its audit hook fails", async (outcome) => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 10_000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL });
+    const authority = placed.redirectUrl.split("/pay/fake/")[1]!;
+    await recordFakeOutcome(authority, outcome);
+    await expect(verifyPayment(authority, SITE_URL, async () => { throw new Error("audit unavailable"); })).rejects.toThrow("audit unavailable");
+    const [payment] = await db.select().from(payments).where(eq(payments.authority, authority));
+    const [order] = await db.select().from(orders).where(eq(orders.id, placed.orderId));
+    const [lot] = await db.select().from(lots).where(eq(lots.id, fx.lotId));
+    expect(payment?.status).toBe("pending");
+    expect(order?.status).toBe("pending_payment");
+    expect(lot?.quantityOnHandG).toBe(kg(100));
+    expect(lot?.quantityReservedG).toBe(kg(10));
+    expect(await db.select().from(loyaltyLedger).where(eq(loyaltyLedger.customerId, fx.customerId))).toHaveLength(0);
+    const result = await verifyPayment(authority, SITE_URL);
+    expect(result.success).toBe(outcome === "success");
+  });
+
   it("reserves stock, charges the snapshotted price, and leaves an auditable trail", async () => {
     const fx = await seedFixture({ quantityKg: 100, pricePerKgToman: 600_000 });
     const cartId = await seedCart(fx.customerId, fx.varietyId, 10_000, 2); // 2 packs of 10kg

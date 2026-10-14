@@ -63,6 +63,8 @@ export default async function HomePage() {
                 href={`/rice/${variety.slug}`}
                 className="flex h-full flex-col rounded-lg border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition hover:border-brand"
               >
+                {variety.heroImageUrl && <img src={variety.heroImageUrl} alt={variety.nameFa}
+                  className="mb-4 aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />}
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="text-lg font-semibold">{variety.nameFa}</h3>
                   {latestHarvestYear !== null && <HarvestBadge harvestYear={latestHarvestYear} />}

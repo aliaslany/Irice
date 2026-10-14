@@ -289,7 +289,11 @@ export interface VerifyPaymentResult {
   reward?: RewardResult;
 }
 
-export async function verifyPayment(authority: string, siteUrl: string): Promise<VerifyPaymentResult> {
+export async function verifyPayment(
+  authority: string,
+  siteUrl: string,
+  withinTransaction?: (tx: Transaction, result: VerifyPaymentResult) => Promise<void>,
+): Promise<VerifyPaymentResult> {
   const [payment] = await db.select().from(payments).where(eq(payments.authority, authority));
   if (!payment) throw new DomainError("NOT_FOUND", "no payment with this authority", { authority });
 
@@ -297,7 +301,9 @@ export async function verifyPayment(authority: string, siteUrl: string): Promise
   // about again.
   if (payment.status !== "pending") {
     const [order] = await db.select().from(orders).where(eq(orders.id, payment.orderId));
-    return { orderId: payment.orderId, orderNumber: order?.orderNumber ?? "", success: payment.status === "paid" };
+    const result = { orderId: payment.orderId, orderNumber: order?.orderNumber ?? "", success: payment.status === "paid" };
+    if (withinTransaction) await db.transaction((tx) => withinTransaction(tx, result));
+    return result;
   }
 
   const provider = defaultPaymentProvider(siteUrl);
@@ -314,11 +320,13 @@ export async function verifyPayment(authority: string, siteUrl: string): Promise
     // A concurrent delivery of the same callback already resolved it.
     if (freshPayment.status !== "pending") {
       const [order] = await tx.select().from(orders).where(eq(orders.id, freshPayment.orderId));
-      return {
+      const result = {
         orderId: freshPayment.orderId,
         orderNumber: order?.orderNumber ?? "",
         success: freshPayment.status === "paid",
       };
+      if (withinTransaction) await withinTransaction(tx, result);
+      return result;
     }
 
     const [order] = await tx.select().from(orders).where(eq(orders.id, freshPayment.orderId)).for("update");
@@ -335,7 +343,9 @@ export async function verifyPayment(authority: string, siteUrl: string): Promise
         .set({ status: nextOrderStatus(order.status as OrderStatus, "pay_success"), paidAt: new Date() })
         .where(eq(orders.id, order.id));
       const reward = await applyPurchaseRewards(tx, order.id);
-      return { orderId: order.id, orderNumber: order.orderNumber, success: true, reward };
+      const result = { orderId: order.id, orderNumber: order.orderNumber, success: true, reward };
+      if (withinTransaction) await withinTransaction(tx, result);
+      return result;
     }
 
     await tx
@@ -346,7 +356,9 @@ export async function verifyPayment(authority: string, siteUrl: string): Promise
       .update(orders)
       .set({ status: nextOrderStatus(order.status as OrderStatus, "pay_fail") })
       .where(eq(orders.id, order.id));
-    return { orderId: order.id, orderNumber: order.orderNumber, success: false };
+    const result = { orderId: order.id, orderNumber: order.orderNumber, success: false };
+    if (withinTransaction) await withinTransaction(tx, result);
+    return result;
   });
 }
 
