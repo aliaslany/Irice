@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { formatJalali } from "../../../globals/date";
 import { listLotsForAdmin, listRecentCertificates } from "../../../modules/admin/operations";
-import { getIsAdmin } from "../../lib/admin";
+import { getAdminIdentity } from "../../lib/admin";
+import { canAdmin } from "../../../modules/admin/access";
 import { AdminNav } from "../AdminNav";
 import { CertificateUploadForm } from "./CertificateUploadForm";
 
@@ -16,7 +17,9 @@ const CERT_LABEL_FA: Record<string, string> = {
 };
 
 export default async function AdminCertificatesPage() {
-  if (!(await getIsAdmin())) redirect("/admin/login");
+  const identity = await getAdminIdentity();
+  if (!identity) redirect("/admin/login");
+  if (!canAdmin(identity.role, "certificates", "create")) redirect("/admin/console");
 
   const [lots, recentCertificates] = await Promise.all([listLotsForAdmin(), listRecentCertificates()]);
 

@@ -9,3 +9,5 @@ e2e-shots/
 tsconfig.tsbuildinfo
 # Uploaded certificate files — see modules/certificates/storage.ts.
 /var/certificates/
+/var/images/
+__pycache__/
