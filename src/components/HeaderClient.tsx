@@ -40,18 +40,35 @@ export function HeaderClient() {
   }, [pathname]);
 
   return (
-    <div className="flex items-center gap-4 text-sm">
-      <a href={summary?.isLoggedIn ? "/account" : "/checkout"} className="text-brand hover:underline">
-        {summary?.isLoggedIn ? "🎫 پاسپورت من" : "ورود"}
-      </a>
-      <a href="/cart" className="flex items-center gap-1 text-brand hover:underline">
-        🛒 سبد خرید
-        {summary && summary.itemCount > 0 && (
-          <span className="tabular rounded-full bg-brand px-2 py-0.5 text-xs text-white">
-            {summary.itemCount.toLocaleString("fa-IR")}
-          </span>
-        )}
-      </a>
+    <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm sm:w-auto sm:justify-end">
+      <nav aria-label="منوی اصلی" className="flex shrink-0 items-center gap-4 whitespace-nowrap">
+        {[
+          { href: "/guides", label: "راهنما" },
+          { href: "/support", label: "پشتیبانی" },
+        ].map(({ href, label }) => (
+          <a
+            key={href}
+            href={href}
+            aria-current={pathname === href ? "page" : undefined}
+            className={`hover:underline ${pathname === href || pathname.startsWith(`${href}/`) ? "font-semibold text-brand-strong underline underline-offset-4" : "text-brand"}`}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div className="flex shrink-0 items-center gap-4 whitespace-nowrap">
+        <a href={summary?.isLoggedIn ? "/account" : "/checkout"} className="text-brand hover:underline">
+          {summary?.isLoggedIn ? "🎫 پروفایل من" : "ورود"}
+        </a>
+        <a href="/cart" className="flex items-center gap-1 text-brand hover:underline">
+          🛒 سبد خرید
+          {summary && summary.itemCount > 0 && (
+            <span className="tabular rounded-full bg-brand px-2 py-0.5 text-xs text-white">
+              {summary.itemCount.toLocaleString("fa-IR")}
+            </span>
+          )}
+        </a>
+      </div>
     </div>
   );
 }

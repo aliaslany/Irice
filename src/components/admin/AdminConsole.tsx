@@ -130,7 +130,7 @@ export default function AdminConsole() {
   const cache = useMemo(() => createCache({ key: "irice-admin-rtl", stylisPlugins: [prefixer, rtlPlugin] }), []);
   return <CacheProvider value={cache}>
     <div dir="rtl">
-      <Admin title="مدیریت آیرایس" dataProvider={adminDataProvider} authProvider={adminAuthProvider}
+      <Admin title="مدیریت از دست" dataProvider={adminDataProvider} authProvider={adminAuthProvider}
         i18nProvider={adminI18nProvider} dashboard={AdminDashboard} loginPage={AdminLoginPage}
         layout={ConsoleLayout} theme={theme} darkTheme={null} defaultTheme="light" requireAuth disableTelemetry>
         {(permissions: AdminRole) => resources(permissions)}

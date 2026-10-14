@@ -40,11 +40,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-bg text-ink">
         <StorefrontFrame header={
         <header className="border-b border-line bg-surface">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
-            <a href="/" className="text-xl font-bold text-brand-strong">
-              آیرایس
-            </a>
-            <p className="hidden text-sm text-muted sm:block">مستقیم از کارخانه، بدون واسطه</p>
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:py-5">
+            <div className="shrink-0">
+              <p className="text-sm font-medium text-brand sm:text-base">{SITE_TAGLINE_FA}</p>
+              <a href="/" className="mt-1 inline-block text-4xl font-bold leading-tight text-brand-strong sm:text-5xl">
+                {SITE_NAME_FA}
+              </a>
+            </div>
             <HeaderClient />
           </div>
         </header>
@@ -63,6 +65,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   info@azdast.ir
                 </a>
               </p>
+              <nav aria-label="لینک‌های راهنمای مشتریان" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-brand">
+                <a href="/guides" className="hover:underline">راهنمای خرید و نگهداری برنج</a>
+                <a href="/support" className="hover:underline">پشتیبانی</a>
+              </nav>
             </div>
             <EnamadBadge />
           </div>

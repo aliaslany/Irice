@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = "خرید برنج ایرانی درجه یک، مستقیم از کارخانه";
 
   return {
-    // `absolute`: the layout's "%s | آیرایس" template only applies to child
+    // `absolute`: the layout's site-name title template only applies to child
     // segments, never to the page in the layout's own segment.
     title: { absolute: `${title} | ${SITE_NAME_FA}` },
     description,

@@ -24,7 +24,7 @@ export interface SmsSender {
 export class ConsoleSmsSender implements SmsSender {
   async sendOtp(mobile: string, code: string): Promise<void> {
     // eslint-disable-next-line no-console -- this IS the delivery channel in dev.
-    console.log(`[sms:otp] to ${mobile}: کد ورود آیرایس: ${code} (معتبر تا ۲ دقیقه)`);
+    console.log(`[sms:otp] to ${mobile}: کد ورود از دست: ${code} (معتبر تا ۲ دقیقه)`);
   }
 }
 

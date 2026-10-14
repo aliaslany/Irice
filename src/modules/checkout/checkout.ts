@@ -257,7 +257,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   try {
     paymentRequest = await provider.requestPayment({
       amountRial: created.totalRial,
-      description: `سفارش آیرایس ${created.orderNumber}`,
+      description: `سفارش از دست ${created.orderNumber}`,
       callbackUrl: `${input.siteUrl}/pay/callback`,
     });
   } catch (error) {
@@ -380,7 +380,7 @@ export async function retryPayment(orderId: string, siteUrl: string): Promise<{ 
   const provider = defaultPaymentProvider(siteUrl);
   const paymentRequest = await provider.requestPayment({
     amountRial: rial(order.totalRial),
-    description: `سفارش آیرایس ${order.orderNumber} (تلاش دوباره)`,
+    description: `سفارش از دست ${order.orderNumber} (تلاش دوباره)`,
     callbackUrl: `${siteUrl}/pay/callback`,
   });
   await db.insert(payments).values({

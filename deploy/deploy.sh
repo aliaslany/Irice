@@ -23,7 +23,13 @@ cd "$APP_DIR"
 sudo -u irice git fetch origin "$BRANCH"
 sudo -u irice git reset --hard "origin/$BRANCH"
 sudo -u irice pnpm install --frozen-lockfile
-sudo -u irice env $(grep -v '^#' "$ENV_FILE" | xargs) pnpm db:migrate
-sudo -u irice env $(grep -v '^#' "$ENV_FILE" | xargs) pnpm build
+# Use the same environment-file parser as the app service: preserve quoted
+# values with spaces and keep credentials out of command-line arguments.
+systemd-run --wait --collect --pipe --property=User=irice \
+  --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
+  /usr/bin/pnpm db:migrate
+systemd-run --wait --collect --pipe --property=User=irice \
+  --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
+  /usr/bin/pnpm build
 systemctl restart irice
 systemctl status irice --no-pager -l | head -10

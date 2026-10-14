@@ -6,8 +6,8 @@ Phases 0–3 of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the domain
 foundation (Variety → Lot → SKU, the globals layer, pricing and FEFO), the
 public catalog (variety pages, the lot passport, the SEO surface), a full
 commerce and gamification layer — cart, phone-OTP login, weight-based
-shipping, a checkout that reserves stock and takes payment, and a **Rice
-Passport**: variety stamps, provenance badges, purchase streaks, loyalty
+shipping, a checkout that reserves stock and takes payment, and a **customer
+profile** (پروفایل من): variety stamps, provenance badges, purchase streaks, loyalty
 tiers, and redeemable points — and the trust surface: a 10-day return flow,
 verified-purchase reviews, lab certificates, a price-history chart on every
 lot, and a Persian React-admin management console with named accounts,
@@ -61,7 +61,7 @@ comment in `src/globals/config.ts`.
 | `/cart`, `/checkout` | Cart with a free-shipping progress bar; checkout with inline OTP login, address, and loyalty-points redemption |
 | `/pay/fake/[authority]` | The fake payment gateway used whenever `ZARINPAL_MERCHANT_ID` is unset (the default) — see modules/payments |
 | `/orders/[id]` | Order status, a badge-unlock celebration after a first payment, and a return request once the order is fulfilled |
-| `/account` | **The Rice Passport**: points balance, loyalty tier with a progress bar, purchase streak, variety stamps, and the full badge grid |
+| `/account` | **Customer profile (پروفایل من)**: points balance, loyalty tier with a progress bar, purchase streak, variety stamps, and the full badge grid |
 | `/admin/console` | Persian RTL React-admin: products, images, orders, payments, returns, customers, reviews, administrator accounts and audit logs |
 | `/admin/certificates` | Role-gated lab certificate uploads; the other existing operator pages remain available to full administrators |
 
@@ -181,7 +181,7 @@ negative refund. CI runs it on every push.
 `pnpm test:e2e` (`scripts/e2e-checkout.mjs`) needs a server already running
 (`pnpm build && pnpm start`) with `ALLOW_DEV_OTP_PEEK=true` and a seeded
 database — it drives the *entire* journey (cart → OTP login → address →
-payment → badge celebration → Rice Passport → a second order redeeming
+payment → badge celebration → customer profile → a second order redeeming
 points) with Playwright. It exists because three real bugs during phase 2
 (a Next.js bundling gotcha, a browser cookie edge case, a React stale-state
 bug) were invisible to 226 passing unit and integration tests and only

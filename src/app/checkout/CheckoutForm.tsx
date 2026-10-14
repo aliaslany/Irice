@@ -117,7 +117,7 @@ export function CheckoutForm({
               className="mt-1"
             />
             <span className="text-sm">
-              🏅 استفاده از امتیاز آیرایس شما: تا <strong className="tabular">{maxPoints.toLocaleString("fa-IR")}</strong>{" "}
+              🏅 استفاده از امتیاز از دست شما: تا <strong className="tabular">{maxPoints.toLocaleString("fa-IR")}</strong>{" "}
               امتیاز، معادل <Price amountRial={maxDiscountRial} className="font-semibold text-accent" /> تخفیف.
             </span>
           </label>

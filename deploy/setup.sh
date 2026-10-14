@@ -130,8 +130,14 @@ chmod 640 "$ENV_FILE"
 echo "==> Installing dependencies and building"
 cd "$APP_DIR"
 sudo -u irice pnpm install --frozen-lockfile
-sudo -u irice env $(grep -v '^#' "$ENV_FILE" | xargs) pnpm db:migrate
-sudo -u irice env $(grep -v '^#' "$ENV_FILE" | xargs) pnpm build
+# Use the same environment-file parser as the app service: preserve quoted
+# values with spaces and keep credentials out of command-line arguments.
+systemd-run --wait --collect --pipe --property=User=irice \
+  --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
+  /usr/bin/pnpm db:migrate
+systemd-run --wait --collect --pipe --property=User=irice \
+  --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
+  /usr/bin/pnpm build
 
 echo "==> Installing the systemd service"
 cp "$APP_DIR/deploy/irice.service" /etc/systemd/system/irice.service

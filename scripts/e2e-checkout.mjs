@@ -3,8 +3,8 @@
  * a real headless browser against a running build of the app: home ->
  * variety -> add to cart -> cart -> checkout -> OTP login (via the
  * ALLOW_DEV_OTP_PEEK readback, never real SMS) -> address -> place order ->
- * payment gateway -> paid order with a badge-unlock celebration -> the Rice
- * Passport -> a second order redeeming loyalty points.
+ * payment gateway -> paid order with a badge-unlock celebration -> the customer
+ * profile -> a second order redeeming loyalty points.
  *
  * Requires a server already running (pnpm build && pnpm start) with a seeded
  * database and ALLOW_DEV_OTP_PEEK=true, since this is the one flow no unit
@@ -119,16 +119,16 @@ await page.getByRole("link", { name: /پرداخت موفق/ }).click();
 await page.waitForURL(/\/orders\//, { timeout: 10_000 });
 await page.waitForLoadState("networkidle");
 assert(await page.getByText(/سفارش شما با موفقیت پرداخت شد/).isVisible(), "order confirmation shows success banner");
-assert(await page.getByText(/امتیاز آیرایس به حساب شما اضافه شد/).isVisible(), "points-earned message shown");
+assert(await page.getByText(/امتیاز از دست به حساب شما اضافه شد/).isVisible(), "points-earned message shown");
 assert(await page.getByText("اولین برداشت").isVisible(), "first_harvest badge celebrated on first order");
 assert(await page.getByText("پرداخت‌شده").first().isVisible(), "order status shows paid");
 await page.screenshot({ path: "./e2e-shots/06-order-confirmation.png", fullPage: true });
 
-// 8. Rice Passport shows the unlocked badge, the variety stamp, and points.
-await page.getByRole("link", { name: /مشاهده پاسپورت برنج من/ }).click();
+// 8. Customer profile shows the unlocked badge, the variety stamp, and points.
+await page.getByRole("link", { name: /مشاهده پروفایل من/ }).click();
 await page.waitForLoadState("networkidle");
-assert(page.url().endsWith("/account"), "navigated to the Rice Passport page");
-assert(await page.getByText("پاسپورت برنج من").isVisible(), "passport header visible");
+assert(page.url().endsWith("/account"), "navigated to the customer profile page");
+assert(await page.getByRole("heading", { name: /پروفایل من/ }).isVisible(), "profile header visible");
 assert(await page.getByText("امتیاز شده").first, "sanity: page object alive");
 const pointsText = await page.locator("p.text-accent").first().textContent();
 assert(/[۰-۹]/.test(pointsText ?? ""), `points balance rendered in Persian digits (got "${pointsText}")`);

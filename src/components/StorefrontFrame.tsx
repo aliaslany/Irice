@@ -13,5 +13,11 @@ export function StorefrontFrame({ header, footer, children }: {
   if (pathname === "/admin/console" || pathname.startsWith("/admin/console/")) {
     return <main>{children}</main>;
   }
-  return <>{header}<main className="mx-auto max-w-5xl px-4 py-8">{children}</main>{footer}</>;
+  return (
+    <div className="storefront-shell">
+      {header}
+      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      {footer}
+    </div>
+  );
 }

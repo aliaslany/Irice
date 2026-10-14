@@ -12,8 +12,8 @@
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
 import { toPersianDigits } from "../../globals/digits";
 
-export const SITE_NAME_FA = "آیرایس";
-export const SITE_TAGLINE_FA = "برنج ایرانی مستقیم از کارخانه";
+export const SITE_NAME_FA = "از دست";
+export const SITE_TAGLINE_FA = "از دست بخرید";
 
 /**
  * Next merges `openGraph` shallowly: a page that sets its own `openGraph`

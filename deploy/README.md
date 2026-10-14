@@ -90,6 +90,13 @@ without additional configuration. If reissued, set `ENAMAD_ID` and
 `ENAMAD_CODE` together in `/etc/irice/irice.env` and redeploy so prerendered
 pages also use the replacement. See `components/EnamadBadge.tsx`.
 
+Optional public support contacts are `SUPPORT_EMAIL`, `SUPPORT_PHONE`,
+`SUPPORT_WHATSAPP` and `SUPPORT_HOURS`. Supply real business details before
+building; the static `/support` page only displays valid configured channels.
+Quote response hours if they contain spaces. See
+[`docs/CUSTOMER-HELP.md`](../docs/CUSTOMER-HELP.md) for content editing,
+contact formats and when a CMS or ticket database would be useful.
+
 ## Redeploying after a code change
 
 ```bash
@@ -98,8 +105,9 @@ cd /opt/irice/app && bash deploy/deploy.sh
 ```
 
 Pulls the latest commit on `main`, reinstalls, migrates, rebuilds, restarts
-the service. `deploy/setup.sh` is also safe to re-run in full (it skips
-already-done steps and reuses existing secrets/passwords).
+the service. Keep `deploy/setup.sh` for the initial installation: rerunning
+it rewrites the environment file and can remove payment, SMS and support
+settings. Edit the existing environment file when changing configuration.
 
 ## Operating it
 

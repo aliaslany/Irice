@@ -39,7 +39,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     code: "first_harvest",
     labelFa: "اولین برداشت",
-    descriptionFa: "اولین سفارش پرداخت‌شده شما در آیرایس.",
+    descriptionFa: "اولین سفارش پرداخت‌شده شما در «از دست».",
     icon: "🌾",
   },
   {
@@ -57,7 +57,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     code: "variety_explorer_all",
     labelFa: "استاد برنج",
-    descriptionFa: "امتحان کردن همه انواع برنج موجود در آیرایس.",
+    descriptionFa: "امتحان کردن همه انواع برنج موجود در «از دست».",
     icon: "👑",
   },
   ...Object.values(ORIGIN_BADGE_PROVINCES).map((p) => ({
@@ -69,13 +69,13 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   ...STREAK_BADGE_THRESHOLDS_MONTHS.map((months) => ({
     code: `harvest_streak_${months}`,
     labelFa: `جریان ${months} ماهه`,
-    descriptionFa: `${months} ماه پیاپی خرید از آیرایس.`,
+    descriptionFa: `${months} ماه پیاپی خرید از «از دست».`,
     icon: "🔥",
   })),
   ...ORDER_COUNT_THRESHOLDS.map((n) => ({
     code: `loyal_${n}`,
     labelFa: `مشتری وفادار (${n})`,
-    descriptionFa: `${n} سفارش پرداخت‌شده در آیرایس.`,
+    descriptionFa: `${n} سفارش پرداخت‌شده در «از دست».`,
     icon: "🏅",
   })),
   ...TIER_ORDER.map((tier) => ({

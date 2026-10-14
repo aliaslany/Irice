@@ -75,12 +75,12 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <p className="text-lg font-bold">🎉 سفارش شما با موفقیت پرداخت شد!</p>
           {pointsEarned && Number(pointsEarned) > 0 && (
             <p className="mt-2 tabular">
-              <strong>{toPersianDigits(pointsEarned)}</strong> امتیاز آیرایس به حساب شما اضافه شد.
+              <strong>{toPersianDigits(pointsEarned)}</strong> امتیاز از دست به حساب شما اضافه شد.
             </p>
           )}
           {unlockedBadges.length > 0 && (
             <div className="mt-4">
-              <p className="mb-2 text-sm font-semibold">نشان‌های تازه در پاسپورت برنج شما:</p>
+              <p className="mb-2 text-sm font-semibold">نشان‌های تازه در پروفایل برنج شما:</p>
               <div className="flex flex-wrap justify-center gap-3">
                 {unlockedBadges.map((badge) => (
                   <div key={badge.code} className="rounded-lg border border-accent bg-surface px-4 py-3 text-center">
@@ -92,7 +92,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             </div>
           )}
           <a href="/account" className="mt-4 inline-block text-sm text-brand hover:underline">
-            مشاهده پاسپورت برنج من ←
+            مشاهده پروفایل من ←
           </a>
         </div>
       )}

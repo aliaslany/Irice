@@ -31,7 +31,7 @@ function LoginForm() {
   };
 
   return <Box sx={{ px: { xs: 2, sm: 4 }, pb: 4 }}>
-    <Typography component="h1" variant="h5" align="center" sx={{ fontWeight: 700 }}>مدیریت آیرایس</Typography>
+    <Typography component="h1" variant="h5" align="center" sx={{ fontWeight: 700 }}>مدیریت از دست</Typography>
     <Typography align="center" color="text.secondary" variant="body2" sx={{ mt: 1, mb: 2 }}>
       محصولات، سفارش‌ها و پرداخت‌ها در یک پنل
     </Typography>

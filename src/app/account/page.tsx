@@ -12,7 +12,7 @@ import { toPersianDigits } from "../../globals/digits";
 import { getCurrentCustomer } from "../lib/session";
 import { logoutAction } from "../_actions/identity-actions";
 
-export const metadata: Metadata = { title: "پاسپورت برنج من", robots: { index: false } };
+export const metadata: Metadata = { title: "پروفایل من", robots: { index: false } };
 
 const STATUS_LABEL_FA: Record<string, string> = {
   pending_payment: "در انتظار پرداخت",
@@ -45,7 +45,7 @@ export default async function AccountPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">🎫 پاسپورت برنج من</h1>
+        <h1 className="text-2xl font-bold">🎫 پروفایل من</h1>
         <form action={logoutAction}>
           <button type="submit" className="text-sm text-muted hover:underline">
             خروج
@@ -56,7 +56,7 @@ export default async function AccountPage() {
       {/* --- Stat row: points, tier, streak --- */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-lg border border-line bg-surface p-4 text-center">
-          <p className="text-sm text-muted">امتیاز آیرایس</p>
+          <p className="text-sm text-muted">امتیاز از دست</p>
           <p className="tabular mt-1 text-2xl font-bold text-accent">
             {customer.pointsBalanceCache.toLocaleString("fa-IR")}
           </p>

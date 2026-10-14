@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { listPublicRoutes } from "../modules/catalog/queries";
 import { SITE_URL } from "../globals/site";
+import { GUIDE_ARTICLES } from "../modules/help/content";
 
 export const revalidate = 3600;
 
@@ -14,6 +15,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     { url: SITE_URL, changeFrequency: "daily", priority: 1 },
+    { url: `${SITE_URL}/guides`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${SITE_URL}/support`, changeFrequency: "monthly", priority: 0.5 },
+    ...GUIDE_ARTICLES.map((article) => ({
+      url: `${SITE_URL}/guides/${article.slug}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     ...varieties.map((v) => ({
       url: `${SITE_URL}/rice/${v.slug}`,
       lastModified: v.updatedAt,

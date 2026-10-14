@@ -48,10 +48,12 @@
 /* Persian text needs more leading than Latin at the same size. */
 :root {
   --leading-fa: 1.85;
+  --rice-pattern-opacity: 0.13;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --rice-pattern-opacity: 0.09;
     --color-bg: #14130f;
     --color-surface: #1d1b16;
     --color-surface-sunken: #24211a;
@@ -68,6 +70,7 @@
 }
 
 :root[data-theme="dark"] {
+  --rice-pattern-opacity: 0.09;
   --color-bg: #14130f;
   --color-surface: #1d1b16;
   --color-surface-sunken: #24211a;
@@ -93,6 +96,31 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
+}
+
+/* A quiet rice illustration under the storefront; cards keep opaque surfaces. */
+.storefront-shell {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+}
+
+.storefront-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("/images/rice-pattern.webp");
+  background-size: 640px 640px;
+  background-repeat: repeat;
+  opacity: var(--rice-pattern-opacity);
+}
+
+@media (max-width: 639px) {
+  .storefront-shell::before {
+    background-size: 520px 520px;
+  }
 }
 
 /* Prices and weights align in columns only with tabular figures. */
