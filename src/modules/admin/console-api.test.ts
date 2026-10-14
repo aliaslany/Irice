@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DomainError } from "../../globals/errors";
+import { assertAdminPermission, type AdminIdentity, type AdminAction } from "./access";
+
+const state = vi.hoisted(() => ({ identity: null as AdminIdentity | null }));
+const data = vi.hoisted(() => ({
+  listConsoleRecords: vi.fn(), getConsoleRecord: vi.fn(), createConsoleVariety: vi.fn(), updateConsoleRecord: vi.fn(),
+  fulfillConsoleOrder: vi.fn(), verifyConsolePayment: vi.fn(), resolveConsoleReturn: vi.fn(), consoleDashboard: vi.fn(),
+}));
+const accounts = vi.hoisted(() => ({ createAdminAccount: vi.fn(), updateAdminAccount: vi.fn() }));
+vi.mock("../../app/lib/admin", () => ({
+  getAdminIdentity: vi.fn(async () => state.identity),
+  requireAdminPermission: vi.fn(async (resource: string, action: AdminAction) => {
+    if (!state.identity) throw new DomainError("UNAUTHENTICATED");
+    assertAdminPermission(state.identity, resource, action);
+    return state.identity;
+  }),
+}));
+vi.mock("../../globals/config", () => ({ loadEnv: () => ({ SITE_URL: "https://azdast.ir" }) }));
+vi.mock("./console-data", () => data);
+vi.mock("./accounts", () => accounts);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { handleConsoleAction, handleConsoleCreate, handleConsoleDashboard, handleConsoleList, handleConsoleShow, handleConsoleUpdate } from "./console-api";
+
+const id = "964538b3-0fa9-48ad-b2eb-676ec244c025";
+const request = (method = "GET", body: unknown = {}, origin: string | null = "https://azdast.ir", url = "https://azdast.ir/api/admin/varieties") => new Request(url, {
+  method,
+  ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json", ...(origin === null ? {} : { Origin: origin }) }, body: JSON.stringify(body) }),
+});
+const mutations = () => [data.createConsoleVariety, data.updateConsoleRecord, data.fulfillConsoleOrder, data.verifyConsolePayment, data.resolveConsoleReturn, accounts.createAdminAccount, accounts.updateAdminAccount];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.identity = { id, name: "مدیر", role: "admin" };
+  data.listConsoleRecords.mockResolvedValue({ data: [{ id }], total: 1 });
+  data.getConsoleRecord.mockResolvedValue({ id });
+  data.createConsoleVariety.mockResolvedValue({ id });
+  data.updateConsoleRecord.mockResolvedValue({ id });
+  data.fulfillConsoleOrder.mockResolvedValue({ id, status: "fulfilled" });
+  data.verifyConsolePayment.mockResolvedValue({ id, status: "paid" });
+  data.resolveConsoleReturn.mockResolvedValue({ id, status: "completed" });
+  data.consoleDashboard.mockResolvedValue({ pendingFulfillment: 3 });
+});
+
+describe("admin REST authentication and permissions", () => {
+  it("requires a session before every data access or write", async () => {
+    state.identity = null;
+    const responses = await Promise.all([
+      handleConsoleList(request(), "orders"), handleConsoleShow(request(), "payments", id),
+      handleConsoleCreate(request("POST"), "varieties"), handleConsoleUpdate(request("PATCH"), "reviews", id),
+      handleConsoleAction(request("POST"), "orders", id, "fulfill"), handleConsoleDashboard(),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401, 401]);
+    expect(data.listConsoleRecords).not.toHaveBeenCalled();
+    expect(data.getConsoleRecord).not.toHaveBeenCalled();
+    expect(data.consoleDashboard).not.toHaveBeenCalled();
+    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it.each(["orders", "payments", "customers", "users", "auditLogs"])("denies content staff access to %s", async (resource) => {
+    state.identity = { id, name: "محتوا", role: "content" };
+    expect((await handleConsoleList(request(), resource)).status).toBe(403);
+    expect(data.listConsoleRecords).not.toHaveBeenCalled();
+  });
+
+  it("checks action permissions independently of read access", async () => {
+    state.identity = { id, name: "مالی", role: "finance" };
+    expect((await handleConsoleShow(request(), "orders", id)).status).toBe(200);
+    expect((await handleConsoleAction(request("POST"), "orders", id, "fulfill")).status).toBe(403);
+    expect(data.fulfillConsoleOrder).not.toHaveBeenCalled();
+    state.identity = { id, name: "سفارش", role: "orders" };
+    expect((await handleConsoleAction(request("POST"), "payments", id, "verify")).status).toBe(403);
+    expect(data.verifyConsolePayment).not.toHaveBeenCalled();
+  });
+
+  it("allows an order operator to fulfill through the domain action", async () => {
+    state.identity = { id, name: "سفارش", role: "orders" };
+    const response = await handleConsoleAction(request("POST"), "orders", id, "fulfill");
+    expect(response.status).toBe(200);
+    expect(data.fulfillConsoleOrder).toHaveBeenCalledWith(id, state.identity);
+    expect(await response.json()).toEqual({ data: { id, status: "fulfilled" } });
+  });
+
+  it("does not allow direct financial, stock or order-state edits even for a full administrator", async () => {
+    for (const resource of ["orders", "payments", "lots", "skus", "customers", "returns"]) {
+      expect((await handleConsoleUpdate(request("PATCH", { status: "paid", quantityOnHandG: 1000 }), resource, id)).status).toBe(403);
+    }
+    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin REST write protection", () => {
+  it.each([null, "https://evil.example", "http://azdast.ir", "https://azdast.ir.evil.example"])("rejects origin %s without executing a mutation", async (origin) => {
+    const responses = await Promise.all([
+      handleConsoleCreate(request("POST", {}, origin), "varieties"),
+      handleConsoleUpdate(request("PATCH", { isPublished: true }, origin), "reviews", id),
+      handleConsoleAction(request("POST", {}, origin), "orders", id, "fulfill"),
+      handleConsoleCreate(request("POST", {}, origin), "users"),
+    ]);
+    expect(responses.map((r) => r.status)).toEqual([403, 403, 403, 403]);
+    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it("requires JSON, rejects excessive action fields and requires a rejection note", async () => {
+    const nonJson = new Request("https://azdast.ir/api/admin/orders", { method: "POST", headers: { Origin: "https://azdast.ir", "Content-Type": "text/plain" }, body: "{}" });
+    expect((await handleConsoleAction(nonJson, "orders", id, "fulfill")).status).toBe(422);
+    expect((await handleConsoleAction(request("POST", { status: "paid" }), "orders", id, "fulfill")).status).toBe(422);
+    expect((await handleConsoleAction(request("POST", {}), "returns", id, "reject")).status).toBe(422);
+    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed IDs and unknown actions before data access", async () => {
+    expect((await handleConsoleShow(request(), "orders", "';drop table orders;--")).status).toBe(422);
+    expect((await handleConsoleAction(request("POST"), "orders", id, "paid")).status).toBe(404);
+    expect(data.getConsoleRecord).not.toHaveBeenCalled();
+    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it("bounds list pagination and rejects unknown SQL fields and filters", async () => {
+    for (const suffix of ["?perPage=101", "?page=0", "?sort=passwordHash", "?filter=%7B%22passwordHash%22%3A%22x%22%7D"]) {
+      expect((await handleConsoleList(request("GET", {}, null, `https://azdast.ir/api/admin/users${suffix}`), "users")).status).toBe(422);
+    }
+    expect(data.listConsoleRecords).not.toHaveBeenCalled();
+  });
+
+  it("does not leak exception messages or domain details", async () => {
+    data.listConsoleRecords.mockRejectedValueOnce(new Error("postgres password=secret SELECT password_hash"));
+    let response = await handleConsoleList(request(), "users");
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toMatch(/secret|SELECT|password/);
+    data.getConsoleRecord.mockRejectedValueOnce(new DomainError("CONFLICT", "private", { password: "secret" }));
+    response = await handleConsoleShow(request(), "users", id);
+    expect(await response.json()).toEqual({ error: { code: "CONFLICT", message: "این عملیات با وضعیت فعلی سفارش سازگار نیست." } });
+  });
+});

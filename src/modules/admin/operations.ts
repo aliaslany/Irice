@@ -1,16 +1,15 @@
 /**
- * The handful of writes an operator can make through the admin surface —
- * attaching a lab certificate, marking an order fulfilled. Deliberately
- * small: this is not an admin product, it's the minimum real functionality
- * the return flow and the certificate-display feature actually need an
- * operator to do. See modules/admin/auth.ts for the auth model this sits
- * behind.
+ * Certificate and fulfilment operations shared by the management console
+ * and the existing server-action forms. When an actor is supplied, enforce
+ * that actor's role and record the mutation in the same transaction.
  */
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "../../db/client";
 import { lotCertificates, lots, orders, varieties, type LotCertificate } from "../../db/schema/index";
 import { DomainError } from "../../globals/errors";
 import { nextOrderStatus } from "../orders/lifecycle";
+import { assertAdminPermission, type AdminIdentity } from "./access";
+import { recordAdminAudit } from "./audit";
 
 export interface AttachCertificateInput {
   lotCode: string;
@@ -21,27 +20,32 @@ export interface AttachCertificateInput {
   fileUrl: string;
 }
 
-export async function attachCertificateToLot(input: AttachCertificateInput): Promise<LotCertificate> {
-  const [lot] = await db.select({ id: lots.id }).from(lots).where(eq(lots.code, input.lotCode));
-  if (!lot) throw new DomainError("NOT_FOUND", "no lot with this code", { lotCode: input.lotCode });
+export async function attachCertificateToLot(input: AttachCertificateInput, actor?: AdminIdentity): Promise<LotCertificate> {
+  if (actor) assertAdminPermission(actor, "certificates", "create");
+  return db.transaction(async (tx) => {
+    const [lot] = await tx.select({ id: lots.id }).from(lots).where(eq(lots.code, input.lotCode));
+    if (!lot) throw new DomainError("NOT_FOUND", "no lot with this code", { lotCode: input.lotCode });
 
-  const [created] = await db
-    .insert(lotCertificates)
-    .values({
-      lotId: lot.id,
-      kind: input.kind,
-      issuer: input.issuer,
-      referenceNo: input.referenceNo,
-      issuedAt: input.issuedAt,
-      fileUrl: input.fileUrl,
-      isPublic: true,
-    })
-    .returning();
-  if (!created) throw new Error("failed to attach certificate");
-  return created;
+    const [created] = await tx
+      .insert(lotCertificates)
+      .values({
+        lotId: lot.id,
+        kind: input.kind,
+        issuer: input.issuer,
+        referenceNo: input.referenceNo,
+        issuedAt: input.issuedAt,
+        fileUrl: input.fileUrl,
+        isPublic: true,
+      })
+      .returning();
+    if (!created) throw new Error("failed to attach certificate");
+    if (actor) await recordAdminAudit(tx, actor, "certificates", "create", created.id, { lotId: lot.id, kind: created.kind });
+    return created;
+  });
 }
 
-export async function markOrderFulfilled(orderId: string): Promise<void> {
+export async function markOrderFulfilled(orderId: string, actor?: AdminIdentity): Promise<void> {
+  if (actor) assertAdminPermission(actor, "orders", "fulfill");
   await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
     if (!order) throw new DomainError("NOT_FOUND", "order not found", { orderId });
@@ -49,8 +53,9 @@ export async function markOrderFulfilled(orderId: string): Promise<void> {
     const nextStatus = nextOrderStatus(order.status as never, "fulfill");
     await tx
       .update(orders)
-      .set({ status: nextStatus, fulfilledAt: new Date() })
+      .set({ status: nextStatus, fulfilledAt: new Date(), updatedAt: new Date() })
       .where(eq(orders.id, orderId));
+    if (actor) await recordAdminAudit(tx, actor, "orders", "fulfill", orderId, { previousStatus: order.status, status: nextStatus });
   });
 }
 

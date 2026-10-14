@@ -75,7 +75,11 @@ export async function requestReturn(params: {
 }
 
 /** Restock, reverse points, and close the loop — the only path that actually moves anything. */
-export async function approveReturn(returnRequestId: string, resolutionNote?: string): Promise<void> {
+export async function approveReturn(
+  returnRequestId: string,
+  resolutionNote?: string,
+  withinTransaction?: (tx: Transaction) => Promise<void>,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const [request] = await tx
       .select()
@@ -131,10 +135,15 @@ export async function approveReturn(returnRequestId: string, resolutionNote?: st
         resolvedAt: new Date(),
       })
       .where(eq(returnRequests.id, returnRequestId));
+    if (withinTransaction) await withinTransaction(tx);
   });
 }
 
-export async function rejectReturn(returnRequestId: string, resolutionNote: string): Promise<void> {
+export async function rejectReturn(
+  returnRequestId: string,
+  resolutionNote: string,
+  withinTransaction?: (tx: Transaction) => Promise<void>,
+): Promise<void> {
   if (resolutionNote.trim().length === 0) {
     throw new DomainError("VALIDATION", "a rejection needs a note for the customer");
   }
@@ -152,6 +161,7 @@ export async function rejectReturn(returnRequestId: string, resolutionNote: stri
       .update(returnRequests)
       .set({ status: "rejected", resolutionNote: resolutionNote.trim(), resolvedAt: new Date() })
       .where(eq(returnRequests.id, returnRequestId));
+    if (withinTransaction) await withinTransaction(tx);
   });
 }
 

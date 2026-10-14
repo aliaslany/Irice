@@ -99,6 +99,9 @@ export default async function VarietyPage({ params }: PageProps) {
         <span aria-current="page">{variety.nameFa}</span>
       </nav>
 
+      {variety.heroImageUrl && <img src={variety.heroImageUrl} alt={variety.nameFa}
+        className="mb-6 max-h-96 w-full rounded-xl object-contain bg-surface" />}
+
       <header className="mb-8">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold">{variety.nameFa}</h1>
