@@ -57,8 +57,12 @@ export function HeaderClient() {
 
       // Show toast
       if (detail?.varietyName) {
-        const kg = Math.round(detail.packSizeG / 1000);
-        setToastMessage(`بسته ${kg} کیلویی ${detail.varietyName} به سبد افزوده شد.`);
+        if (detail.packSizeG < 1000) {
+          setToastMessage(`بسته نمونه آزمایشی (${detail.packSizeG} گرمی) ${detail.varietyName} به سبد افزوده شد.`);
+        } else {
+          const kg = Math.round(detail.packSizeG / 1000);
+          setToastMessage(`کیسه ${kg} کیلویی ${detail.varietyName} به سبد افزوده شد.`);
+        }
       } else {
         setToastMessage("محصول به سبد خرید اضافه شد.");
       }

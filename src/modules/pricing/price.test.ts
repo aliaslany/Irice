@@ -61,7 +61,7 @@ describe("roundToDisplayStep()", () => {
 describe("priceLotPacks()", () => {
   it("prices every supported pack size from one lot price", () => {
     const prices = priceLotPacks(fromToman(593_000), PACK_SIZES_G);
-    expect([...prices.keys()]).toEqual([1000, 5000, 10_000, 20_000]);
+    expect([...prices.keys()]).toEqual([350, 1000, 5000, 10_000, 20_000]);
     expect(toToman(prices.get(kg(1))!.totalRial)).toBe(593_000);
     expect(toToman(prices.get(kg(20))!.totalRial)).toBe(11_860_000);
   });

@@ -118,21 +118,25 @@ export default async function VarietyPage({ params }: PageProps) {
         <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-line/60 pb-3">
             <div>
-              <h2 className="text-xl font-bold text-ink">انتخاب بسته و افزودن به سبد</h2>
-              <p className="mt-1 text-xs text-muted">
-                بسته‌بندی از قدیمی‌ترین محموله موجود انبار (قانون FEFO) با تضمین تازگی ارسال می‌شود.
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-bold text-ink">انتخاب وزن کیسه و ثبت سفارش</h2>
+                <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                  ✨ امکان سفارش بسته نمونه آزمایشی
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-muted">
+                برای اطمینان خاطر، ابتدا بسته ۳۵۰ گرمی را پخت و شخصاً کیفیت عطر و قد کشیدن را ارزیابی فرمایید.
               </p>
             </div>
-            <a href={`/lot/${lots[0]!.lot.code}`} className="text-xs font-semibold text-brand hover:underline">
-              استعلام شناسنامه و آزمون آزمایشگاهی ←
-            </a>
+            {lead && (
+              <a href={`/lot/${lead.lot.code}`} className="text-xs font-semibold text-brand hover:underline">
+                استعلام شناسنامه و آزمون آزمایشگاهی محموله ({lead.lot.code}) ←
+              </a>
+            )}
           </div>
-          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {(() => {
-              // FEFO order matches modules/cart/queries.ts exactly: for each
-              // pack size, the price shown is the first (oldest) lot that
-              // actively sells it — the same lot checkout will actually cut
-              // this pack from if it's the one added.
               const seen = new Set<number>();
               return lots.flatMap(({ lot, skus }) =>
                 skus
@@ -141,29 +145,78 @@ export default async function VarietyPage({ params }: PageProps) {
                     seen.add(sku.packSizeG);
                     return true;
                   })
-                  .map((sku) => (
-                    <li
-                      key={sku.id}
-                      className="group flex flex-col justify-between rounded-xl border border-line/80 bg-surface-sunken/40 p-4 text-center transition-all duration-200 hover:border-accent hover:bg-surface hover:shadow-xs"
-                    >
-                      <div>
-                        <div className="text-base font-bold text-ink">
-                          <Weight valueG={sku.packSizeG} />
+                  .map((sku) => {
+                    const isSample = sku.packSizeG < 1000;
+                    const kg = Math.round(sku.packSizeG / 1000);
+                    const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
+                    return (
+                      <li
+                        key={sku.id}
+                        className={`group flex flex-col justify-between rounded-xl border p-4 text-center transition-all duration-200 hover:shadow-xs ${
+                          isSample
+                            ? "border-accent/70 bg-accent/5 ring-1 ring-accent/30 hover:border-accent hover:bg-accent/10"
+                            : "border-line/80 bg-surface-sunken/40 hover:border-accent hover:bg-surface"
+                        }`}
+                      >
+                        <div>
+                          {isSample ? (
+                            <span className="inline-block rounded-md bg-accent/20 px-2 py-0.5 text-[11px] font-extrabold text-accent">
+                              ✨ نمونه پخت ({toPersianDigits(String(sku.packSizeG))} گرم)
+                            </span>
+                          ) : (
+                            <span className="inline-block rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
+                              کیسه {toPersianDigits(String(kg))} کیلویی
+                            </span>
+                          )}
+
+                          <div className="mt-2 mb-1">
+                            <Price amountRial={sku.priceRial} className="text-lg font-extrabold text-brand-strong" />
+                          </div>
+
+                          <div className="text-[11px] text-muted mb-3">
+                            هر کیلو <Price amountRial={perKg} />
+                          </div>
+
+                          {isSample && (
+                            <p className="mb-3 text-[10px] text-accent font-medium leading-tight">
+                              مناسب ۲ تا ۳ پیمانه پلو جهت تست عطر
+                            </p>
+                          )}
                         </div>
-                        <div className="mt-1.5 mb-4">
-                          <Price amountRial={sku.priceRial} className="text-lg font-extrabold text-brand-strong" />
-                        </div>
-                      </div>
-                      <AddToCartButton
-                        varietyId={variety.id}
-                        varietyName={variety.nameFa}
-                        packSizeG={sku.packSizeG}
-                      />
-                    </li>
-                  )),
+
+                        <AddToCartButton
+                          varietyId={variety.id}
+                          varietyName={variety.nameFa}
+                          packSizeG={sku.packSizeG}
+                        />
+                      </li>
+                    );
+                  }),
               );
             })()}
           </ul>
+
+          {/* Three-point Trust Reassurance Banner */}
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-5 text-xs text-muted">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-xs">
+                🛡️
+              </span>
+              <span><strong>ضمانت ۱۰ روزه پخت:</strong> امکان مرجوعی بی‌قیدوشرط کیسه</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand text-xs">
+                🌾
+              </span>
+              <span><strong>۱۰۰٪ یکدست و خالص:</strong> بدون هیچ‌گونه اختلاط</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-success text-xs">
+                📦
+              </span>
+              <span><strong>کیسه متقال سنتی:</strong> محافظ عطر و رطوبت برنج</span>
+            </div>
+          </div>
         </section>
       )}
 
@@ -200,7 +253,7 @@ export default async function VarietyPage({ params }: PageProps) {
           در حال حاضر از این نوع برنج محموله‌ای برای فروش نداریم.
         </p>
       ) : (
-        lots.map(({ lot, skus }) => (
+        lots.map(({ lot }) => (
           <section
             key={lot.id}
             className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]"
@@ -208,54 +261,31 @@ export default async function VarietyPage({ params }: PageProps) {
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line/60 pb-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-lg font-bold text-ink">
-                  محموله <LotCode code={lot.code} />
+                  شناسنامه محموله <LotCode code={lot.code} />
                 </h2>
                 <HarvestBadge harvestYear={lot.harvestYear} />
               </div>
               <a href={`/lot/${lot.code}`} className="text-xs font-semibold text-brand hover:underline">
-                شناسنامه این محموله ←
+                مشاهده گواهی آزمایشگاهی و تاریخچه قیمت محموله ←
               </a>
             </div>
 
-            <dl className="mb-6 grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 text-sm">
-              <Field label="خاستگاه">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 text-sm">
+              <Field label="خاستگاه شالیزار">
                 {lot.originCity}، {lot.originProvince}
               </Field>
-              <Field label="درجه">{gradeLabel(lot.grade)}</Field>
-              <Field label="قیمت هر کیلوگرم">
+              {lot.millName && <Field label="شالی‌کوبی">{lot.millName}</Field>}
+              <Field label="درجه استاندارد">{gradeLabel(lot.grade)}</Field>
+              <Field label="پایه قیمت هر کیلوگرم">
                 <Price amountRial={lot.pricePerKgRial} className="font-bold text-brand-strong" />
               </Field>
-              <Field label="موجودی انبار">
-                <Weight valueG={lot.quantityOnHandG - lot.quantityReservedG} />
-              </Field>
+              {lot.moisturePct && (
+                <Field label="درصد رطوبت آزمون">{toPersianDigits(String(lot.moisturePct))}٪</Field>
+              )}
+              {lot.brokenGrainPct && (
+                <Field label="درصد دانه شکسته">{toPersianDigits(String(lot.brokenGrainPct))}٪</Field>
+              )}
             </dl>
-
-            <h3 className="mb-3 text-xs font-semibold text-muted">قیمت تمام‌شده بر اساس وزن کیسه</h3>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {skus.map((sku) => {
-                const breakdown = derivePrice({
-                  pricePerKgRial: rial(lot.pricePerKgRial),
-                  packSizeG: grams(sku.packSizeG),
-                  packagingFeeRial: rial(sku.packagingFeeRial),
-                });
-                return (
-                  <li
-                    key={sku.id}
-                    className="rounded-xl border border-line/70 bg-surface-sunken/60 p-3.5 text-center transition hover:border-line"
-                  >
-                    <div className="font-bold text-ink">
-                      <Weight valueG={sku.packSizeG} />
-                    </div>
-                    <div className="mt-1.5">
-                      <Price amountRial={sku.priceRial} className="font-extrabold text-brand-strong" />
-                    </div>
-                    <div className="mt-1 text-[11px] text-muted">
-                      هر کیلو <Price amountRial={breakdown.effectivePerKgRial} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
           </section>
         ))
       )}

@@ -220,6 +220,7 @@ const LOTS = [
 
 /** Packaging costs more per kilo on small bags; this is the real shape of it. */
 const PACKAGING_FEE_TOMAN: Record<number, number> = {
+  350: 8_000,
   1000: 12_000,
   5000: 25_000,
   10_000: 38_000,

@@ -44,7 +44,8 @@ describe("arithmetic", () => {
 
 describe("pack sizes", () => {
   it("recognises the supported sizes", () => {
-    expect(PACK_SIZES_G).toEqual([1000, 5000, 10_000, 20_000]);
+    expect(PACK_SIZES_G).toEqual([350, 1000, 5000, 10_000, 20_000]);
+    expect(isSupportedPackSize(grams(350))).toBe(true);
     expect(isSupportedPackSize(kg(10))).toBe(true);
     expect(isSupportedPackSize(kg(3))).toBe(false);
   });

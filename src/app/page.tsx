@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { listVarietyCards } from "../modules/catalog/queries";
 import { Price } from "../components/primitives";
+import { toPersianDigits } from "../globals/digits";
 import { JsonLd } from "../components/JsonLd";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
@@ -94,13 +95,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       ) : (
         <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map(({ variety, fromPricePerKgRial, latestHarvestYear, inStock }) => (
+          {cards.map(({ variety, fromPricePerKgRial, minPackPriceRial, availablePackSizesG, latestHarvestYear, inStock }) => (
             <li key={variety.id} className="h-full">
               <a
                 href={`/rice/${variety.slug}`}
                 className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line/70 bg-surface shadow-[var(--shadow-card)] transition-all duration-300 hover:-translate-y-1 hover:border-accent/70 hover:shadow-[var(--shadow-luxury)]"
               >
-                {/* Pristine, Uncluttered Product Image (No loud stickers) */}
+                {/* Pristine, Uncluttered Product Image */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-sunken">
                   {variety.heroImageUrl ? (
                     <img
@@ -139,15 +140,55 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     </p>
                   )}
 
+                  {/* Available Bag Sizes Badges */}
+                  {availablePackSizesG && availablePackSizesG.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] text-muted">بسته‌ها:</span>
+                      {availablePackSizesG.map((sizeG) => {
+                        const isSample = sizeG < 1000;
+                        return (
+                          <span
+                            key={sizeG}
+                            className={`rounded-md border px-2 py-0.5 text-[10px] ${
+                              isSample
+                                ? "border-accent/40 bg-accent/10 font-bold text-accent"
+                                : "border-line/70 bg-surface-sunken/80 font-medium text-ink"
+                            }`}
+                          >
+                            {isSample
+                              ? `نمونه ${toPersianDigits(String(sizeG))} گرمی`
+                              : `${Math.round(sizeG / 1000).toLocaleString("fa-IR")} کیلویی`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {/* Price & Calm Action Link */}
                   <div className="mt-auto border-t border-line/50 pt-4 flex items-center justify-between">
                     <div>
-                      <span className="block text-[10px] text-muted">شروع قیمت هر کیلو:</span>
                       {inStock && fromPricePerKgRial !== null ? (
-                        <Price
-                          amountRial={fromPricePerKgRial}
-                          className="text-base font-extrabold text-brand-strong"
-                        />
+                        <>
+                          {minPackPriceRial !== null && availablePackSizesG && availablePackSizesG.length > 0 ? (
+                            <div className="flex items-baseline gap-1">
+                              <span className="text-[10px] text-muted">شروع از:</span>
+                              <Price amountRial={minPackPriceRial} className="text-base font-extrabold text-brand-strong" />
+                              <span className="text-[10px] font-semibold text-accent">
+                                {availablePackSizesG[0]! < 1000
+                                  ? `(نمونه ${toPersianDigits(String(availablePackSizesG[0]!))}گ)`
+                                  : `(${Math.round(availablePackSizesG[0]! / 1000).toLocaleString("fa-IR")}ک)`}
+                              </span>
+                            </div>
+                          ) : (
+                            <Price
+                              amountRial={fromPricePerKgRial}
+                              className="text-base font-extrabold text-brand-strong"
+                            />
+                          )}
+                          <span className="block text-[10px] text-muted">
+                            هر کیلو <Price amountRial={fromPricePerKgRial} />
+                          </span>
+                        </>
                       ) : (
                         <span className="text-xs font-semibold text-danger">اتمام موجودی</span>
                       )}

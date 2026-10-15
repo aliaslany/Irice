@@ -32,6 +32,10 @@ export interface VarietyCard {
   variety: Variety;
   /** Lowest rial-per-kg across the variety's sellable lots, or null if none. */
   fromPricePerKgRial: number | null;
+  /** Starting price for the smallest sellable pack, or null if none. */
+  minPackPriceRial: number | null;
+  /** Available pack sizes in grams (e.g. [5000, 10000]). */
+  availablePackSizesG: number[];
   /** Newest harvest year in stock — the freshness signal on the card. */
   latestHarvestYear: number | null;
   inStock: boolean;
@@ -43,11 +47,14 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
     .select({
       variety: varieties,
       fromPricePerKgRial: sql<string | null>`min(${lots.pricePerKgRial})`,
+      minPackPriceRial: sql<string | null>`min(${skus.priceRial})`,
+      packSizesAgg: sql<string | null>`string_agg(distinct ${skus.packSizeG}::text, ',')`,
       latestHarvestYear: sql<string | null>`max(${lots.harvestYear})`,
-      sellableLots: sql<string>`count(${lots.id})`,
+      sellableLots: sql<string>`count(distinct ${lots.id})`,
     })
     .from(varieties)
     .leftJoin(lots, and(eq(lots.varietyId, varieties.id), isSellableLot))
+    .leftJoin(skus, and(eq(skus.lotId, lots.id), eq(skus.isActive, true)))
     .where(eq(varieties.isPublished, true))
     .groupBy(varieties.id)
     .orderBy(asc(varieties.sortOrder), asc(varieties.nameFa));
@@ -56,6 +63,14 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
     variety: row.variety,
     // Postgres returns bigint aggregates as strings; coerce at the boundary.
     fromPricePerKgRial: row.fromPricePerKgRial === null ? null : Number(row.fromPricePerKgRial),
+    minPackPriceRial: row.minPackPriceRial === null ? null : Number(row.minPackPriceRial),
+    availablePackSizesG: row.packSizesAgg
+      ? row.packSizesAgg
+          .split(",")
+          .map(Number)
+          .filter((n) => !isNaN(n) && n > 0)
+          .sort((a, b) => a - b)
+      : [],
     latestHarvestYear: row.latestHarvestYear === null ? null : Number(row.latestHarvestYear),
     inStock: Number(row.sellableLots) > 0,
   }));

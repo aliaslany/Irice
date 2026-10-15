@@ -93,7 +93,13 @@ export default async function CartPage() {
                       <div>
                         <p className="text-base font-bold text-ink">{line.varietyNameFa}</p>
                         <p className="text-xs text-muted mt-0.5">
-                          بسته <Weight valueG={line.packSizeG} />
+                          {line.packSizeG < 1000 ? (
+                            <span className="font-semibold text-accent">
+                              بسته نمونه آزمایشی پخت (<Weight valueG={line.packSizeG} />)
+                            </span>
+                          ) : (
+                            <span>کیسه <Weight valueG={line.packSizeG} /></span>
+                          )}
                         </p>
                         {!line.isAvailable && (
                           <p className="mt-1 text-xs font-semibold text-danger">این تعداد در حال حاضر در انبار موجود نیست.</p>
@@ -112,7 +118,7 @@ export default async function CartPage() {
                         >
                           {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                             <option key={n} value={n}>
-                              {n} کیسه
+                              {n} {line.packSizeG < 1000 ? "بسته" : "کیسه"}
                             </option>
                           ))}
                         </select>

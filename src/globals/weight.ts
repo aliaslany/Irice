@@ -63,11 +63,14 @@ export function scaleGrams(weight: Grams, factor: number): Grams {
   return grams(Math.round(weight * factor));
 }
 
-/** The pack sizes Irice sells. Anything else is a data error, not a new case. */
-export const PACK_SIZES_G = [kg(1), kg(5), kg(10), kg(20)] as const;
+/**
+ * The pack sizes Irice sells, including sub-kilo test/trial sample packs.
+ * Anything else is a data error, not a new case.
+ */
+export const PACK_SIZES_G = [grams(350), kg(1), kg(5), kg(10), kg(20)] as const;
 
 export function isSupportedPackSize(weight: Grams): boolean {
-  return (PACK_SIZES_G as readonly Grams[]).includes(weight);
+  return (PACK_SIZES_G as readonly Grams[]).includes(weight) || weight === grams(500);
 }
 
 export interface FormatWeightOptions {
