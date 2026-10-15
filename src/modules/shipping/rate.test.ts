@@ -80,6 +80,31 @@ describe("quoteShipping()", () => {
     expect(quote.isFree).toBe(false);
     expect(quote.remainingToFreeRial).toBeNull();
   });
+
+  it("handles in_person pickup as completely free", () => {
+    const quote = quoteShipping({
+      totalWeightG: kg(20),
+      zone: SHIPPING_ZONES.north,
+      method: "in_person",
+      subtotalRial: fromToman(500_000),
+      freeShippingThresholdRial: rial(0),
+    });
+    expect(quote.isFree).toBe(true);
+    expect(quote.feeRial).toBe(0);
+  });
+
+  it("handles freight shipping as terminal pay-on-arrival (isFreight: true)", () => {
+    const quote = quoteShipping({
+      totalWeightG: kg(50),
+      zone: SHIPPING_ZONES.rest_of_country,
+      method: "freight",
+      subtotalRial: fromToman(5_000_000),
+      freeShippingThresholdRial: rial(0),
+    });
+    expect(quote.isFree).toBe(true);
+    expect(quote.isFreight).toBe(true);
+    expect(quote.feeRial).toBe(0);
+  });
 });
 
 describe("freeShippingProgress()", () => {

@@ -25,7 +25,7 @@ async function peekDevCode(mobile: string): Promise<string | null> {
   }
 }
 
-export function OtpLogin({ isDev }: { isDev: boolean }) {
+export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: string }) {
   // `isDev` is really "the peek endpoint might work" — the fetch 404s harmlessly when it doesn't.
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [mobile, setMobile] = useState("");
@@ -60,7 +60,11 @@ export function OtpLogin({ isDev }: { isDev: boolean }) {
         setError(result.error ?? "کد نامعتبر است.");
         return;
       }
-      router.refresh();
+      if (redirectTo) {
+        router.push(redirectTo);
+      } else {
+        router.refresh();
+      }
     });
   }
 

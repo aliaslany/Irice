@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { GUIDE_ARTICLES } from "../../modules/help/content";
 import { OPEN_GRAPH_BASE } from "../../modules/seo/structured-data";
 import { GuideList } from "./GuideList";
+import { BuyingGuideSection } from "../../components/BuyingGuideSection";
 
 const title = "راهنمای خرید و استفاده از برنج";
 const description = "راهنمای انتخاب، پخت و نگهداری برنج، شناخت شناسنامه محموله و پاسخ به پرسش‌های خرید، پرداخت، ارسال و مرجوعی در از دست.";
@@ -25,6 +26,9 @@ export default function GuidesPage() {
         </p>
       </section>
 
+      <BuyingGuideSection className="mb-12" />
+
+      <h2 className="mb-4 text-xl font-bold">مقالات تخصصی شناخت، پخت و نگهداری</h2>
       <GuideList articles={GUIDE_ARTICLES} />
 
       <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface-sunken p-5">

@@ -1,18 +1,18 @@
 /**
- * Weight-first shipping quotes.
+ * Weight-first shipping quotes with multi-method support.
  *
- * Pure. docs/ARCHITECTURE.md is explicit that shipping must price on
- * `f(total_grams, destination_zone)`, not per line item — a 20kg bag *is*
- * the cost model, and pricing shipping per cart line would let a customer
- * split one order into several to dodge the weight-based fee.
+ * docs/ARCHITECTURE.md is explicit that shipping must price on
+ * `f(total_grams, destination_zone, method)`, not per line item — a 20kg bag *is*
+ * the cost model.
  */
 import { addRial, mulRatioRial, rial, subRial, type Rial } from "../../globals/money";
 import { GRAMS_PER_KG, type Grams } from "../../globals/weight";
-import type { ShippingZone } from "./zones";
+import type { ShippingZone, ShippingMethodCode } from "./zones";
 
 export interface ShippingQuote {
   feeRial: Rial;
   isFree: boolean;
+  isFreight?: boolean | undefined;
   /** How much more the customer would need to spend to earn free shipping, or null if already free/inapplicable. */
   remainingToFreeRial: Rial | null;
 }
@@ -20,17 +20,39 @@ export interface ShippingQuote {
 export interface QuoteShippingInput {
   totalWeightG: Grams;
   zone: ShippingZone;
+  method?: ShippingMethodCode | undefined;
   subtotalRial: Rial;
   /** 0 disables the free-shipping threshold entirely. */
   freeShippingThresholdRial: Rial;
 }
 
 export function quoteShipping(input: QuoteShippingInput): ShippingQuote {
-  const { totalWeightG, zone, subtotalRial, freeShippingThresholdRial } = input;
+  const { totalWeightG, zone, method = "post", subtotalRial, freeShippingThresholdRial } = input;
+
+  // In-person pickup is always free
+  if (method === "in_person") {
+    return { feeRial: rial(0), isFree: true, remainingToFreeRial: null };
+  }
+
+  // Intercity Freight / Bus (Barbaari) is paid at the destination terminal (پس‌کرایه)
+  if (method === "freight") {
+    return { feeRial: rial(0), isFree: true, isFreight: true, remainingToFreeRial: null };
+  }
+
+  // Calculate base weight-based fee
+  let baseFee = zone.baseFeeRial;
+  let perKg = zone.perKgRial;
+
+  if (method === "tipax") {
+    baseFee = addRial(baseFee, rial(80_000));
+    perKg = addRial(perKg, rial(4_000));
+  } else if (method === "courier") {
+    baseFee = addRial(baseFee, rial(50_000));
+  }
 
   const raw = addRial(
-    zone.baseFeeRial,
-    mulRatioRial(zone.perKgRial, totalWeightG, GRAMS_PER_KG, "ceil"),
+    baseFee,
+    mulRatioRial(perKg, totalWeightG, GRAMS_PER_KG, "ceil"),
   );
 
   const qualifiesForFree = freeShippingThresholdRial > 0 && subtotalRial >= freeShippingThresholdRial;
@@ -53,9 +75,7 @@ export interface FreeShippingProgress {
 
 /**
  * How close the cart is to free shipping — independent of destination zone,
- * since the threshold and subtotal are all this needs. Split out from
- * {@link quoteShipping} so the cart page (which doesn't know the shipping
- * address yet) can render the progress bar without a zone.
+ * since the threshold and subtotal are all this needs.
  */
 export function freeShippingProgress(subtotalRial: Rial, thresholdRial: Rial): FreeShippingProgress {
   if (thresholdRial <= 0) return { isFree: false, remainingRial: rial(0), pct: 0 };

@@ -27,6 +27,7 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
 
   const cartId = String(formData.get("cartId") ?? "");
   const addressId = String(formData.get("addressId") ?? "");
+  const shippingMethod = (String(formData.get("shippingMethod") ?? "post") as any);
   const pointsToRedeem = Number(formData.get("pointsToRedeem") ?? 0) || 0;
   if (!cartId || !addressId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
 
@@ -37,6 +38,7 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
       cartId,
       customerId: customer.id,
       addressId,
+      shippingMethod,
       pointsToRedeem,
       siteUrl: env.SITE_URL,
     });
@@ -72,13 +74,15 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
 export interface ShippingPreview {
   feeRial: number;
   isFree: boolean;
+  isFreight?: boolean | undefined;
 }
 
-/** Recompute the shipping quote when the customer changes their selected address. */
+/** Recompute the shipping quote when the customer changes their selected address or shipping method. */
 export async function previewShippingAction(
   addressId: string,
   totalWeightG: number,
   subtotalRial: number,
+  method: any = "post",
 ): Promise<ShippingPreview | null> {
   const [address] = await db.select().from(addresses).where(eq(addresses.id, addressId));
   if (!address) return null;
@@ -86,8 +90,9 @@ export async function previewShippingAction(
   const quote = quoteShipping({
     totalWeightG: grams(totalWeightG),
     zone: zoneForProvince(address.province),
+    method,
     subtotalRial: rial(subtotalRial),
     freeShippingThresholdRial: rial(loadEnv().FREE_SHIPPING_THRESHOLD_RIAL),
   });
-  return { feeRial: quote.feeRial, isFree: quote.isFree };
+  return { feeRial: quote.feeRial, isFree: quote.isFree, isFreight: quote.isFreight };
 }

@@ -46,6 +46,7 @@ export const varieties = pgTable(
     /** Cooking guidance, aroma notes, elongation ratio — display-only. */
     attributes: jsonb("attributes").$type<Record<string, string>>().notNull().default({}),
     heroImageUrl: text("hero_image_url"),
+    galleryImageUrls: jsonb("gallery_image_urls").$type<string[]>().notNull().default([]),
     sortOrder: integer("sort_order").notNull().default(0),
     isPublished: boolean("is_published").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

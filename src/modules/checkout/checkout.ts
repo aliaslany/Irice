@@ -46,7 +46,7 @@ import { canHandle, holdsReservation, nextOrderStatus, type OrderStatus } from "
 import { generateOrderNumber } from "../orders/order-number";
 import { defaultPaymentProvider } from "../payments";
 import { quoteShipping } from "../shipping/rate";
-import { zoneForProvince } from "../shipping/zones";
+import { zoneForProvince, type ShippingMethodCode } from "../shipping/zones";
 
 /**
  * Release any hold whose lease has passed, cancelling orders that never paid
@@ -74,6 +74,7 @@ export interface PlaceOrderInput {
   cartId: string;
   customerId: string;
   addressId: string;
+  shippingMethod?: ShippingMethodCode;
   /** Requested redemption; silently clamped to what's actually allowed. */
   pointsToRedeem: number;
   siteUrl: string;
@@ -184,6 +185,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     const shippingQuote = quoteShipping({
       totalWeightG: grams(totalWeightG),
       zone,
+      method: input.shippingMethod,
       subtotalRial,
       freeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
     });

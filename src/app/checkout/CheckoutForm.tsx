@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * Address selection, points redemption, and the final submit — the one
- * piece of the checkout page with real interactivity, so it's the one piece
- * that's a client component. Everything else on the page is server-rendered.
+ * Address selection, 5 delivery methods, points redemption, and final submit.
  */
 import { useEffect, useState, useTransition } from "react";
 import { Price } from "../../components/primitives";
 import { placeOrderAction } from "../_actions/checkout-actions";
 import { previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
+import { SHIPPING_METHODS, type ShippingMethodCode } from "../../modules/shipping/zones";
 
 export interface CheckoutAddress {
   id: string;
@@ -38,46 +37,48 @@ export function CheckoutForm({
   initialShipping: ShippingPreview | null;
 }) {
   const [addressId, setAddressId] = useState(defaultAddressId ?? "");
+  const [shippingMethod, setShippingMethod] = useState<ShippingMethodCode>("post");
   const [redeemPoints, setRedeemPoints] = useState(false);
   const [shipping, setShipping] = useState(initialShipping);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  // Adding a customer's FIRST address flips `defaultAddressId` from
-  // undefined to a real id on the next server render, but this component
-  // instance stays mounted at the same position in the tree — React does
-  // not re-run `useState`'s initializer on a prop change, only on mount. Sync
-  // explicitly, or the submit button stays permanently disabled after adding
-  // the address that was supposed to enable it.
   useEffect(() => {
     if (!addressId && defaultAddressId) {
-      selectAddress(defaultAddressId);
+      selectAddressAndMethod(defaultAddressId, shippingMethod);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectAddress is stable across renders; including it would re-run this on every render.
   }, [defaultAddressId]);
 
-  function selectAddress(id: string) {
-    setAddressId(id);
+  function selectAddressAndMethod(addrId: string, method: ShippingMethodCode) {
+    setAddressId(addrId);
+    setShippingMethod(method);
     startTransition(async () => {
-      const preview = await previewShippingAction(id, totalWeightG, subtotalRial);
+      const preview = await previewShippingAction(addrId, totalWeightG, subtotalRial, method);
       setShipping(preview);
     });
   }
 
-  const totalRial = subtotalRial - (redeemPoints ? maxDiscountRial : 0) + (shipping?.isFree ? 0 : (shipping?.feeRial ?? 0));
+  function handleMethodChange(method: ShippingMethodCode) {
+    setShippingMethod(method);
+    if (addressId) {
+      selectAddressAndMethod(addressId, method);
+    }
+  }
+
+  const shippingFee = shipping?.isFree ? 0 : (shipping?.feeRial ?? 0);
+  const totalRial = subtotalRial - (redeemPoints ? maxDiscountRial : 0) + shippingFee;
 
   async function handleSubmit(formData: FormData) {
     setError(null);
     const result = await placeOrderAction(formData);
-    // A successful call redirects server-side and never returns here; only a
-    // handled DomainError produces a result object to show inline.
     if (result && !result.ok) setError(result.error ?? "خطایی رخ داد.");
   }
 
   return (
     <>
-      <section className="rounded-lg border border-line bg-surface p-5">
-        <h2 className="mb-4 font-semibold">آدرس ارسال</h2>
+      {/* 1. Address Selection */}
+      <section className="rounded-lg border border-line bg-surface p-5 shadow-xs">
+        <h2 className="mb-4 font-semibold text-ink">۱. آدرس تحویل گیرنده</h2>
         {addresses.length === 0 ? (
           <p className="text-sm text-muted">ابتدا یک آدرس اضافه کنید.</p>
         ) : (
@@ -85,21 +86,23 @@ export function CheckoutForm({
             {addresses.map((address) => (
               <label
                 key={address.id}
-                className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 ${
-                  addressId === address.id ? "border-brand" : "border-line"
+                className={`btn-press flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-all ${
+                  addressId === address.id
+                    ? "border-brand bg-brand/5 ring-1 ring-brand"
+                    : "border-line bg-surface hover:border-brand/50"
                 }`}
               >
                 <input
                   type="radio"
                   name="addressIdPreview"
                   checked={addressId === address.id}
-                  onChange={() => selectAddress(address.id)}
+                  onChange={() => selectAddressAndMethod(address.id, shippingMethod)}
                   className="mt-1"
                 />
                 <span className="text-sm">
-                  <strong>{address.recipientName}</strong> — {address.province}، {address.city}
+                  <strong className="text-ink">{address.recipientName}</strong> — {address.province}، {address.city}
                   <br />
-                  <span className="text-muted">{address.line1}</span>
+                  <span className="text-muted text-xs sm:text-sm mt-0.5 block">{address.line1}</span>
                 </span>
               </label>
             ))}
@@ -107,9 +110,59 @@ export function CheckoutForm({
         )}
       </section>
 
+      {/* 2. Shipping Methods Selection */}
+      <section className="rounded-lg border border-line bg-surface p-5 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-ink">۲. انتخاب شیوه تحویل و ارسال</h2>
+          <span className="text-xs text-muted">متناسب با وزن و مقصد</span>
+        </div>
+
+        <div className="space-y-2.5">
+          {(Object.values(SHIPPING_METHODS)).map((method) => {
+            const isSelected = shippingMethod === method.code;
+            return (
+              <label
+                key={method.code}
+                className={`btn-press flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-all ${
+                  isSelected
+                    ? "border-brand bg-brand/5 ring-1 ring-brand"
+                    : "border-line bg-surface hover:border-brand/40"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="shippingMethodSelection"
+                  value={method.code}
+                  checked={isSelected}
+                  onChange={() => handleMethodChange(method.code)}
+                  className="mt-1 text-brand"
+                />
+                <div className="flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-sm text-ink">{method.titleFa}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-surface-sunken px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                        {method.estimatedDays}
+                      </span>
+                      <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
+                        {method.badgeFa}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-muted leading-relaxed">
+                    {method.subtitleFa}
+                  </p>
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. Loyalty Points Redemption */}
       {maxPoints > 0 && (
         <section className="rounded-lg border border-accent/40 bg-accent/5 p-5">
-          <label className="flex items-start gap-3">
+          <label className="btn-press flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
               checked={redeemPoints}
@@ -124,8 +177,9 @@ export function CheckoutForm({
         </section>
       )}
 
-      <aside className="rounded-lg border border-line bg-surface p-5">
-        <h2 className="mb-4 font-semibold">مجموع</h2>
+      {/* 4. Order Summary & Payment Button */}
+      <aside className="rounded-lg border border-line bg-surface p-5 shadow-xs">
+        <h2 className="mb-4 font-semibold text-ink">مجموع و پرداخت</h2>
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted">جمع کالاها</dt>
@@ -135,19 +189,23 @@ export function CheckoutForm({
           </div>
           {redeemPoints && maxDiscountRial > 0 && (
             <div className="flex justify-between text-success">
-              <dt>تخفیف امتیاز</dt>
+              <dt>تخفیف وفاداری</dt>
               <dd>
                 −<Price amountRial={maxDiscountRial} />
               </dd>
             </div>
           )}
           <div className="flex justify-between">
-            <dt className="text-muted">هزینه ارسال</dt>
+            <dt className="text-muted">
+              شیوه تحویل ({SHIPPING_METHODS[shippingMethod].badgeFa})
+            </dt>
             <dd>
               {!addressId ? (
                 <span className="text-muted">پس از انتخاب آدرس</span>
+              ) : shipping?.isFreight ? (
+                <span className="font-semibold text-accent">پس‌کرایه (پایانه باربری)</span>
               ) : shipping?.isFree ? (
-                <span className="text-success">رایگان</span>
+                <span className="text-success font-semibold">رایگان</span>
               ) : shipping ? (
                 <Price amountRial={shipping.feeRial} />
               ) : (
@@ -155,24 +213,34 @@ export function CheckoutForm({
               )}
             </dd>
           </div>
-          <div className="flex justify-between border-t border-line pt-2 font-semibold">
-            <dt>مبلغ قابل پرداخت</dt>
-            <dd>
+          <div className="flex justify-between border-t border-line pt-2 font-semibold text-base">
+            <dt>مبلغ نهایی قابل پرداخت</dt>
+            <dd className="text-brand-strong">
               <Price amountRial={Math.max(0, totalRial)} />
             </dd>
           </div>
         </dl>
 
-        <form action={handleSubmit} className="mt-4">
+        <form action={handleSubmit} className="mt-5">
           <input type="hidden" name="cartId" value={cartId} />
           <input type="hidden" name="addressId" value={addressId} />
+          <input type="hidden" name="shippingMethod" value={shippingMethod} />
           <input type="hidden" name="pointsToRedeem" value={redeemPoints ? maxPoints : 0} />
           <button
             type="submit"
             disabled={!addressId || isPending}
-            className="w-full rounded-md bg-brand px-4 py-3 font-semibold text-white transition hover:bg-brand-strong disabled:opacity-50"
+            className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
           >
-            پرداخت و ثبت سفارش
+            {isPending ? (
+              <span>در حال انتقال به درگاه…</span>
+            ) : (
+              <>
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                <span>پرداخت امن و ثبت سفارش</span>
+              </>
+            )}
           </button>
         </form>
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}

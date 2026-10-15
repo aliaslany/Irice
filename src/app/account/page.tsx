@@ -25,7 +25,7 @@ const STATUS_LABEL_FA: Record<string, string> = {
 
 export default async function AccountPage() {
   const customer = await getCurrentCustomer();
-  if (!customer) redirect("/checkout");
+  if (!customer) redirect("/login?redirect=/account");
 
   const [unlockedBadges, orderHistory, publishedVarieties] = await Promise.all([
     db.select().from(customerBadges).where(eq(customerBadges.customerId, customer.id)),

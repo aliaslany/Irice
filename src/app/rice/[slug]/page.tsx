@@ -6,7 +6,8 @@ import { rial } from "../../../globals/money";
 import { grams } from "../../../globals/weight";
 import { toPersianDigits } from "../../../globals/digits";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
-import { addToCartAction } from "../../_actions/cart-actions";
+import { AddToCartButton } from "../../../components/AddToCartButton";
+import { ProductGallery } from "../../../components/ProductGallery";
 import { formatJalali } from "../../../globals/date";
 import { canReview, getVarietyReviewSummary, listVarietyReviews } from "../../../modules/reviews/reviews";
 import {
@@ -99,8 +100,11 @@ export default async function VarietyPage({ params }: PageProps) {
         <span aria-current="page">{variety.nameFa}</span>
       </nav>
 
-      {variety.heroImageUrl && <img src={variety.heroImageUrl} alt={variety.nameFa}
-        className="mb-6 max-h-96 w-full rounded-xl object-contain bg-surface" />}
+      <ProductGallery
+        title={variety.nameFa}
+        heroImageUrl={variety.heroImageUrl}
+        galleryImageUrls={variety.galleryImageUrls}
+      />
 
       <header className="mb-8">
         <div className="flex flex-wrap items-center gap-3">
@@ -142,17 +146,11 @@ export default async function VarietyPage({ params }: PageProps) {
                       <div className="mt-2 mb-3">
                         <Price amountRial={sku.priceRial} className="font-bold text-brand-strong" />
                       </div>
-                      <form action={addToCartAction}>
-                        <input type="hidden" name="varietyId" value={variety.id} />
-                        <input type="hidden" name="packSizeG" value={sku.packSizeG} />
-                        <input type="hidden" name="quantity" value={1} />
-                        <button
-                          type="submit"
-                          className="w-full rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-strong"
-                        >
-                          افزودن
-                        </button>
-                      </form>
+                      <AddToCartButton
+                        varietyId={variety.id}
+                        varietyName={variety.nameFa}
+                        packSizeG={sku.packSizeG}
+                      />
                     </li>
                   )),
               );
