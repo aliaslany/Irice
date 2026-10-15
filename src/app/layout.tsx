@@ -43,8 +43,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const attrs = htmlAttributes(DEFAULT_LOCALE);
   return (
-    <html {...attrs} className={vazirmatn.variable}>
-      <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
+    <html {...attrs}>
+      <body className={`${vazirmatn.variable} bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong`}>
         <StorefrontFrame
           header={<HeaderClient />}
           footer={
