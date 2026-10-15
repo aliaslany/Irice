@@ -16,7 +16,7 @@ export function StorefrontFrame({ header, footer, children }: {
   return (
     <div className="storefront-shell">
       {header}
-      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
       {footer}
     </div>
   );

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Vazirmatn } from "next/font/google";
 import { StorefrontFrame } from "../components/StorefrontFrame";
 import { EnamadBadge } from "../components/EnamadBadge";
 import { HeaderClient } from "../components/HeaderClient";
@@ -8,6 +9,13 @@ import { SITE_URL } from "../globals/site";
 import { OPEN_GRAPH_BASE, SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
 import { RiceFieldFooterAnimation } from "../components/RiceFieldFooterAnimation";
 import "./globals.css";
+
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  variable: "--font-vazirmatn",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -33,25 +41,24 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const attrs = htmlAttributes(DEFAULT_LOCALE);
   return (
-    <html {...htmlAttributes(DEFAULT_LOCALE)}>
-      <body className="bg-bg text-ink">
+    <html {...attrs} className={vazirmatn.variable}>
+      <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
         <StorefrontFrame
           header={<HeaderClient />}
           footer={
             <div className="mt-20">
-              {/* Seamless Watercolor Northern Paddy Landscape */}
               <RiceFieldFooterAnimation />
 
-              {/* Seamlessly Integrated Harmonious Footer */}
-              <footer className="border-t border-line/40 bg-[#f4f1ea]/80 text-ink backdrop-blur-xs">
-                <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-between gap-8 px-4 py-10">
+              <footer className="border-t border-line/40 bg-[#f4f1ea]/90 text-ink backdrop-blur-xs">
+                <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-8 px-4 py-12">
                   <div className="min-w-0 flex-1 basis-80 text-sm">
-                    <div className="flex items-center gap-2 mb-3">
+                    <div className="mb-3 flex items-center gap-2.5">
                       <span className="text-xl font-extrabold text-brand-strong">{SITE_NAME_FA}</span>
-                      <span className="text-xs text-muted border-r border-line/80 pr-2">{SITE_TAGLINE_FA}</span>
+                      <span className="border-r border-line pr-2.5 text-xs text-muted">{SITE_TAGLINE_FA}</span>
                     </div>
-                    <p className="text-xs leading-relaxed text-muted max-w-xl">
+                    <p className="max-w-xl text-xs leading-relaxed text-muted">
                       پیوند بی‌واسطه شالیزارهای فریدونکنار و آستانه با سفره‌های اصیل ایرانی. هر کیسه برنج دارای شناسنامه آزمایشگاهی، تضمین خلوص بدون ناخالصی، و ۱۰ روز ضمانت بازگشت بی‌قیدوشرط در صورت عدم رضایت از پخت است.
                     </p>
 
@@ -68,13 +75,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                   <div className="flex flex-col gap-3 text-xs text-muted">
                     <div className="flex items-center gap-2">
-                      <span className="text-muted font-medium">سفارش و مشاوره تلفنی:</span>
+                      <span className="font-medium text-muted">سفارش و مشاوره تلفنی:</span>
                       <a href="tel:02188223344" dir="ltr" className="font-bold text-brand-strong hover:underline">
                         ۰۲۱ - ۸۸ ۲۲ ۳۳ ۴۴
                       </a>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-muted font-medium">مکاتبات سازمانی:</span>
+                      <span className="font-medium text-muted">مکاتبات سازمانی:</span>
                       <a href="mailto:info@azdast.ir" dir="ltr" className="text-brand-strong hover:underline">
                         info@azdast.ir
                       </a>
