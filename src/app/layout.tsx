@@ -42,21 +42,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StorefrontFrame header={
         <header className="sticky top-0 z-40 border-b border-line bg-surface/92 backdrop-blur-md transition-all shadow-xs">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:py-4">
-            <div className="shrink-0 flex items-center gap-3">
-              <a href="/" className="group flex items-center gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white shadow-xs group-hover:bg-brand-strong transition">
-                  <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v18m0-18C8.5 7 5 12 5 17c0 2.5 1.5 4 3.5 4 3 0 3.5-3 3.5-3s.5 3 3.5 3c2 0 3.5-1.5 3.5-4 0-5-3.5-10-7-14z" />
-                  </svg>
-                </div>
-                <div>
-                  <span className="block text-xl sm:text-2xl font-bold leading-tight text-brand-strong">
-                    {SITE_NAME_FA}
-                  </span>
-                  <span className="block text-[11px] font-medium text-brand/80">
-                    {SITE_TAGLINE_FA}
-                  </span>
-                </div>
+            <div className="shrink-0">
+              <p className="text-sm font-medium text-brand sm:text-base">{SITE_TAGLINE_FA}</p>
+              <a href="/" className="mt-1 inline-block text-3xl font-bold leading-tight text-brand-strong sm:text-4xl">
+                {SITE_NAME_FA}
               </a>
             </div>
             <HeaderClient />

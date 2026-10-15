@@ -8,6 +8,7 @@ import { Price } from "../../components/primitives";
 import { placeOrderAction } from "../_actions/checkout-actions";
 import { previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
 import { SHIPPING_METHODS, type ShippingMethodCode } from "../../modules/shipping/zones";
+import { ShippingMethodLogo } from "../../components/ShippingMethodLogos";
 
 export interface CheckoutAddress {
   id: string;
@@ -135,8 +136,9 @@ export function CheckoutForm({
                   value={method.code}
                   checked={isSelected}
                   onChange={() => handleMethodChange(method.code)}
-                  className="mt-1 text-brand"
+                  className="mt-2 text-brand"
                 />
+                <ShippingMethodLogo method={method.code} className="h-10 w-10 shrink-0" />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-sm text-ink">{method.titleFa}</span>

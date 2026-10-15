@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { listVarietyCards } from "../modules/catalog/queries";
 import { HarvestBadge, Price } from "../components/primitives";
-import { BuyingGuideSection } from "../components/BuyingGuideSection";
 import { JsonLd } from "../components/JsonLd";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
@@ -90,8 +89,6 @@ export default async function HomePage() {
           ))}
         </ul>
       )}
-
-      <BuyingGuideSection className="mt-14" />
     </>
   );
 }

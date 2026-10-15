@@ -88,5 +88,67 @@ export function AdminDashboard() {
       </Card>)}
     </Box>
     {!busy && !error && Object.keys(data).length === 0 && <Alert severity="info">آماری برای سطح دسترسی شما موجود نیست.</Alert>}
+
+    {/* راهنمای ساختار کدگذاری محصول، محموله و کیسه‌ها */}
+    <Card variant="outlined" sx={{ mt: 4, bgcolor: "background.paper", borderColor: "divider" }}>
+      <CardContent sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, mb: 1.5, color: "primary.main", display: "flex", alignItems: "center", gap: 1 }}>
+          <span>🏷️</span> راهنمای استاندارد کدگذاری محموله‌ها و شناسنامه کیسه‌های برنج
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5, lineHeight: 1.8 }}>
+          در ساختار «از دست»، برنج یک کالای دارای سال و هویت است. برای حفظ اعتماد خریدار و شفافیت زنجیره تأمین، از سیستم ۳ سطحی <strong>رقم (Variety) ← محموله (Lot) ← بسته‌بندی (SKU)</strong> استفاده می‌شود:
+        </Typography>
+
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 2, mb: 3 }}>
+          <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2, border: "1px solid", borderColor: "divider" }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "text.primary", mb: 0.5 }}>
+              ۱. رقم برنج (Variety)
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.7 }}>
+              موجودیت محتوایی و بازاریابی (مانند <em>طارم هاشمی، دمسیاه، فجر</em>). این موجودیت خودش <strong>قیمت یا موجودی ندارد</strong>؛ چرا که قیمت و کیفیت به سال برداشت و کارخانه وابسته است.
+            </Typography>
+          </Box>
+
+          <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2, border: "1px solid", borderColor: "divider" }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "primary.dark", mb: 0.5 }}>
+              ۲. محموله کارخانه (Lot) — واحد ردگیری
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.7 }}>
+              یک پارت شالیکوبی مشخص از یک مزرعه و یک سال برداشت. <strong>قیمت هر کیلوگرم و موجودی انبار به گرم</strong> روی محموله ثبت می‌شود.
+            </Typography>
+          </Box>
+
+          <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2, border: "1px solid", borderColor: "divider" }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "text.primary", mb: 0.5 }}>
+              ۳. بسته‌بندی و کیسه (SKU)
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.7 }}>
+              برش‌های وزنی ۱، ۵، ۱۰ و ۲۰ کیلوگرم از همان محموله. قیمت کیسه به طور خودکار از فرمول <code>وزن × قیمت محموله + هزینه گونی</code> محاسبه می‌شود.
+            </Typography>
+          </Box>
+        </Box>
+
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
+          فرمول ساخت کد محموله (کد درج‌شده روی هر گونی و کیسه):
+        </Typography>
+        <Box sx={{ p: 2, bgcolor: "background.default", borderRadius: 1.5, border: "1px dashed", borderColor: "primary.main", mb: 2, direction: "ltr", textAlign: "left" }}>
+          <Typography variant="body2" sx={{ fontFamily: "monospace", fontWeight: 700, color: "primary.main" }}>
+            [کد رقم ۳ حرفی] - [سال برداشت شمسی] - [شماره نوبت پارت شالیکوبی]
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+            مثال: <strong>HSH-1405-07</strong> ← برنج طارم هاشمی (HSH)، سال برداشت ۱۴۰۵، پارت آسیاب نوبت ۰۷ کارخانه فریدونکنار
+          </Typography>
+        </Box>
+
+        <Stack spacing={1} sx={{ mt: 2 }}>
+          <Typography variant="caption" color="text.secondary">
+            • <strong>کد QR روی کیسه:</strong> مشتری با اسکن QR روی هر کیسه به آدرس <code>/lot/[code]</code> رفته و شناسنامه دیجیتال، درصد شکستگی، خاستگاه و گواهی آزمایشگاه همان پارت را استعلام می‌کند.
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            • <strong>قانون خروج انبار (FEFO):</strong> هنگام ثبت سفارش، سیستم به صورت کاملاً خودکار قدیمی‌ترین سال برداشت فعال را تخصیص می‌دهد تا انبار همیشه تازه بماند.
+          </Typography>
+        </Stack>
+      </CardContent>
+    </Card>
   </Box>;
 }

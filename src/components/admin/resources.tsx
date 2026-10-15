@@ -86,8 +86,27 @@ export function VarietyCreate() {
   return <Create title="محصول جدید" transform={varietyData}><VarietyForm /></Create>;
 }
 
+function LotCodingAside() {
+  return (
+    <Box sx={{ width: 280, ml: 2, display: { xs: "none", md: "block" } }}>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>🏷️ کدگذاری محموله و کیسه:</Typography>
+        <Typography variant="caption" sx={{ display: "block", mb: 1, fontFamily: "monospace", direction: "ltr", fontWeight: 700, color: "primary.main" }}>
+          [رقم]-[سال]-[نوبت پارت]
+        </Typography>
+        <Typography variant="caption" sx={{ display: "block", color: "text.secondary", lineHeight: 1.7 }}>
+          نمونه: <strong>HSH-1405-07</strong>
+          <br />
+          این کد شناسنامه روی هر کیسه چاپ شده و اسکن QR آن، خاستگاه، آزمون رطوبت و گواهی سلامت محموله را در آدرس <code>/lot/[code]</code> باز می‌کند.
+        </Typography>
+      </Alert>
+    </Box>
+  );
+}
+
 export function LotList() {
   return <List title="محموله‌ها و موجودی" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
+    aside={<LotCodingAside />}
     filters={[search("جست‌وجوی کد محموله یا خاستگاه"), <SelectInput key="status" source="status" label="وضعیت" choices={lotStatuses} />]}>
     <ResponsiveRows primary={(record) => record.code} secondary={(record) => `${record.originProvince}، ${record.originCity} · ${statusNames[record.status] ?? record.status}`}>
       <TextField source="code" label="کد محموله" sx={mobileStyle} />
