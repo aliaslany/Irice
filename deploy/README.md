@@ -66,7 +66,9 @@ publishes them).
 
    ```bash
    cd /opt/irice/app
-   sudo -u irice env $(grep -v '^#' /etc/irice/irice.env | xargs) pnpm db:seed
+   systemd-run --wait --collect --pipe --property=User=irice \
+     --property=EnvironmentFile=/etc/irice/irice.env \
+     --working-directory=/opt/irice/app /usr/bin/pnpm db:seed
    ```
 
 6. Visit the site. `/admin/login` with the token from step 4 gets you into
@@ -99,6 +101,12 @@ contact formats and when a CMS or ticket database would be useful.
 
 ## Redeploying after a code change
 
+For the reviewed guides/support release and the earlier uncommitted admin
+installation, use the staged [1df8c99 release package](releases/1df8c99/README.md).
+Its preflight recognizes the exact older eNamad/admin combination, preserves
+uploads/settings, and retains the previous application for rollback. The
+package remains pinned to that release even when this repository advances.
+
 ```bash
 ssh root@<server-ip>
 cd /opt/irice/app && bash deploy/deploy.sh
@@ -116,5 +124,5 @@ settings. Edit the existing environment file when changing configuration.
 - **Backups**: this is a real Postgres database with real orders in it from
   day one — set up `pg_dump` on a cron before real traffic arrives. Not
   included here; ask for it when you're ready to wire it up.
-- **The `irice_prod` database and `/opt/irice/app/var/certificates` uploads
-  directory are the only state that matters** — back up both.
+- **Persistent state**: back up the `irice_prod` database and the entire
+  `/opt/irice/app/var` directory, including product images and certificates.
