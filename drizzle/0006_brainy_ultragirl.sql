@@ -1,0 +1,1 @@
+ALTER TABLE "varieties" ADD COLUMN "gallery_image_urls" jsonb DEFAULT '[]'::jsonb NOT NULL;

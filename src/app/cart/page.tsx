@@ -186,7 +186,7 @@ export default async function CartPage() {
                 href="/checkout"
                 className="btn-press mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-center text-sm font-bold text-white shadow-xs transition hover:bg-brand-strong"
               >
-                <span>تکمیل سفارش و پرداخت</span>
+                <span>ادامه فرآیند خرید</span>
                 <span>←</span>
               </a>
             )}
