@@ -29,8 +29,8 @@
   --color-danger: #a8332c;
   --color-success: #257045;
 
-  /* Vazirmatn is the de facto Persian UI face; loaded via next/font/google */
-  --font-sans: var(--font-vazirmatn), "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  /* Vazirmatn is the de facto Persian UI face; system stack until it is self-hosted. */
+  --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif, system-ui, sans-serif;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;

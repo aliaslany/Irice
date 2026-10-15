@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Vazirmatn } from "next/font/google";
 import { StorefrontFrame } from "../components/StorefrontFrame";
 import { EnamadBadge } from "../components/EnamadBadge";
 import { HeaderClient } from "../components/HeaderClient";
@@ -9,13 +8,6 @@ import { SITE_URL } from "../globals/site";
 import { OPEN_GRAPH_BASE, SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
 import { RiceFieldFooterAnimation } from "../components/RiceFieldFooterAnimation";
 import "./globals.css";
-
-const vazirmatn = Vazirmatn({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-  variable: "--font-vazirmatn",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -44,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const attrs = htmlAttributes(DEFAULT_LOCALE);
   return (
     <html {...attrs}>
-      <body className={`${vazirmatn.variable} bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong`}>
+      <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
         <StorefrontFrame
           header={<HeaderClient />}
           footer={
