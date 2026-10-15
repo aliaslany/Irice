@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 interface RiceStalk {
   x: number; // percentage 0 to 100
@@ -11,7 +11,7 @@ interface RiceStalk {
   naturalTilt: number;
   phase: number;
   swaySpeed: number;
-  layer: number; // 0: background (darker/slower), 1: foreground (golden/faster)
+  layer: number; // 0: background (sage/mist), 1: foreground (golden-amber)
 }
 
 interface Particle {
@@ -35,7 +35,6 @@ interface Bird {
 export function RiceFieldFooterAnimation() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isInteracting, setIsInteracting] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -58,7 +57,7 @@ export function RiceFieldFooterAnimation() {
       const rect = containerRef.current.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = rect.width;
-      height = Math.max(220, Math.min(320, window.innerHeight * 0.35));
+      height = Math.max(180, Math.min(260, window.innerHeight * 0.28));
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       canvas.style.width = `${width}px`;
@@ -69,12 +68,12 @@ export function RiceFieldFooterAnimation() {
     resize();
     window.addEventListener("resize", resize);
 
-    // Track scroll velocity for dynamic wind surge
+    // Track scroll velocity for gentle dynamic wind
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
       const delta = Math.abs(currentScrollY - lastScrollY);
       lastScrollY = currentScrollY;
-      scrollSpeed = Math.min(delta * 0.15, 8); // boost wind up to 8x
+      scrollSpeed = Math.min(delta * 0.1, 4);
 
       if (scrollTimeout) clearTimeout(scrollTimeout);
       scrollTimeout = setTimeout(() => {
@@ -96,257 +95,236 @@ export function RiceFieldFooterAnimation() {
     window.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseleave", handleMouseLeave);
 
-    // Generate 65 rich rice stalks across 2 parallax depth layers
+    // Generate 55 delicate rice stalks
     const stalks: RiceStalk[] = [];
-    const stalkCount = 65;
+    const stalkCount = 55;
     for (let i = 0; i < stalkCount; i++) {
-      const layer = Math.random() > 0.4 ? 1 : 0;
+      const layer = Math.random() > 0.45 ? 1 : 0;
       stalks.push({
         x: (i / stalkCount) * 100 + (Math.random() * 2 - 1),
-        height: layer === 1 ? 140 + Math.random() * 55 : 90 + Math.random() * 40,
-        baseWidth: layer === 1 ? 2.5 + Math.random() * 1.5 : 1.8 + Math.random() * 0.8,
-        headLength: layer === 1 ? 40 + Math.random() * 20 : 25 + Math.random() * 15,
-        grainsCount: layer === 1 ? 12 + Math.floor(Math.random() * 6) : 8 + Math.floor(Math.random() * 4),
-        naturalTilt: (Math.random() - 0.5) * 18,
+        height: layer === 1 ? 120 + Math.random() * 45 : 80 + Math.random() * 35,
+        baseWidth: layer === 1 ? 2.2 + Math.random() * 0.8 : 1.5 + Math.random() * 0.5,
+        headLength: layer === 1 ? 32 + Math.random() * 16 : 22 + Math.random() * 12,
+        grainsCount: layer === 1 ? 10 + Math.floor(Math.random() * 5) : 7 + Math.floor(Math.random() * 4),
+        naturalTilt: (Math.random() - 0.5) * 14,
         phase: Math.random() * Math.PI * 2,
-        swaySpeed: 0.025 + Math.random() * 0.02,
+        swaySpeed: 0.02 + Math.random() * 0.015,
         layer,
       });
     }
 
-    // Generate floating golden chaff/firefly particles
+    // Generate floating golden chaff/pollen motes
     const particles: Particle[] = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 28; i++) {
       particles.push({
         x: Math.random() * 1000,
-        y: Math.random() * 300,
-        vx: -(0.4 + Math.random() * 0.8),
-        vy: -(0.2 + Math.random() * 0.6),
-        size: 1 + Math.random() * 2.5,
-        alpha: 0.2 + Math.random() * 0.7,
+        y: Math.random() * 250,
+        vx: -(0.25 + Math.random() * 0.5),
+        vy: -(0.15 + Math.random() * 0.35),
+        size: 1 + Math.random() * 2,
+        alpha: 0.2 + Math.random() * 0.5,
         phase: Math.random() * Math.PI * 2,
       });
     }
 
-    // Flocks of migratory Caspian birds soaring in the sky
+    // Flocks of Caspian wetland herons soaring in morning mist
     const birds: Bird[] = [
-      { x: 150, y: 55, speed: 1.2, wingPhase: 0, scale: 0.9 },
-      { x: 190, y: 70, speed: 1.15, wingPhase: 0.8, scale: 0.75 },
-      { x: 230, y: 62, speed: 1.18, wingPhase: 1.6, scale: 0.7 },
-      { x: 650, y: 85, speed: 0.95, wingPhase: 2.2, scale: 0.6 },
-      { x: 685, y: 95, speed: 0.92, wingPhase: 3.1, scale: 0.5 },
+      { x: 180, y: 45, speed: 0.9, wingPhase: 0, scale: 0.8 },
+      { x: 220, y: 58, speed: 0.85, wingPhase: 0.9, scale: 0.65 },
+      { x: 260, y: 50, speed: 0.88, wingPhase: 1.7, scale: 0.6 },
+      { x: 620, y: 70, speed: 0.75, wingPhase: 2.1, scale: 0.55 },
+      { x: 655, y: 80, speed: 0.72, wingPhase: 2.9, scale: 0.45 },
     ];
 
     let time = 0;
 
     // Render loop
     const render = () => {
-      time += 0.03;
+      time += 0.025;
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Sky & Atmospheric Twilight Gradient
+      // 1. Conceptual Morning Mist Sky Gradient (Seamlessly blending from page bg #fcfbf8)
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, "#091910");
-      skyGrad.addColorStop(0.55, "#143321");
-      skyGrad.addColorStop(0.85, "#224b30");
-      skyGrad.addColorStop(1, "#173b24");
+      skyGrad.addColorStop(0, "rgba(252, 251, 248, 0)"); // 100% transparent top!
+      skyGrad.addColorStop(0.45, "rgba(248, 245, 238, 0.4)");
+      skyGrad.addColorStop(0.8, "rgba(243, 239, 229, 0.75)");
+      skyGrad.addColorStop(1, "rgba(240, 235, 224, 0.95)");
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Ambient golden horizon light glow
-      const glowGrad = ctx.createRadialGradient(width * 0.5, height * 0.75, 20, width * 0.5, height * 0.75, width * 0.6);
-      glowGrad.addColorStop(0, "rgba(217, 168, 79, 0.22)");
-      glowGrad.addColorStop(0.5, "rgba(181, 130, 42, 0.08)");
-      glowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      // Soft Warm Golden Dawn Reflection
+      const glowGrad = ctx.createRadialGradient(width * 0.5, height * 0.7, 10, width * 0.5, height * 0.7, width * 0.5);
+      glowGrad.addColorStop(0, "rgba(215, 175, 95, 0.12)");
+      glowGrad.addColorStop(0.6, "rgba(185, 140, 50, 0.03)");
+      glowGrad.addColorStop(1, "rgba(252, 251, 248, 0)");
       ctx.fillStyle = glowGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Far Alborz Mountain Ridges (Layer 1)
+      // 2. Far Misty Alborz Mountain Ridges (Layer 1 - Watercolor Inkwash)
       ctx.beginPath();
-      ctx.moveTo(0, height * 0.65);
-      ctx.bezierCurveTo(width * 0.2, height * 0.42, width * 0.35, height * 0.58, width * 0.55, height * 0.48);
-      ctx.bezierCurveTo(width * 0.75, height * 0.38, width * 0.9, height * 0.55, width, height * 0.52);
+      ctx.moveTo(0, height * 0.62);
+      ctx.bezierCurveTo(width * 0.2, height * 0.44, width * 0.35, height * 0.56, width * 0.55, height * 0.48);
+      ctx.bezierCurveTo(width * 0.75, height * 0.4, width * 0.9, height * 0.54, width, height * 0.5);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(15, 38, 25, 0.45)";
+      ctx.fillStyle = "rgba(45, 75, 55, 0.08)";
       ctx.fill();
 
-      // Mid Alborz Mountain Ridges with rolling mist (Layer 2)
+      // Mid Alborz Mountain Ridges with soft valley mist (Layer 2)
       ctx.beginPath();
-      ctx.moveTo(0, height * 0.74);
-      ctx.bezierCurveTo(width * 0.15, height * 0.62, width * 0.4, height * 0.76, width * 0.6, height * 0.64);
-      ctx.bezierCurveTo(width * 0.8, height * 0.54, width * 0.92, height * 0.7, width, height * 0.68);
+      ctx.moveTo(0, height * 0.72);
+      ctx.bezierCurveTo(width * 0.15, height * 0.62, width * 0.4, height * 0.72, width * 0.6, height * 0.63);
+      ctx.bezierCurveTo(width * 0.8, height * 0.55, width * 0.92, height * 0.68, width, height * 0.65);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(18, 48, 30, 0.65)";
+      ctx.fillStyle = "rgba(35, 65, 45, 0.14)";
       ctx.fill();
 
-      // 3. Migratory Birds Flight Animation
+      // 3. Migratory Birds Flight (Soft Charcoal/Sage Ink)
       birds.forEach((bird) => {
-        bird.x -= bird.speed * (1 + scrollSpeed * 0.4);
-        bird.wingPhase += 0.12;
-        if (bird.x < -60) bird.x = width + 60;
+        bird.x -= bird.speed * (1 + scrollSpeed * 0.3);
+        bird.wingPhase += 0.1;
+        if (bird.x < -40) bird.x = width + 40;
 
-        const wingY = Math.sin(bird.wingPhase) * 6 * bird.scale;
+        const wingY = Math.sin(bird.wingPhase) * 5 * bird.scale;
         ctx.save();
         ctx.translate(bird.x, bird.y);
         ctx.scale(bird.scale, bird.scale);
-        ctx.strokeStyle = "rgba(230, 220, 190, 0.75)";
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = "rgba(45, 60, 48, 0.55)";
+        ctx.lineWidth = 1.4;
         ctx.lineCap = "round";
         ctx.beginPath();
         // Left wing
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(-10, -8 + wingY, -20, wingY);
+        ctx.quadraticCurveTo(-8, -6 + wingY, -16, wingY);
         // Right wing
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(10, -8 + wingY, 20, wingY);
+        ctx.quadraticCurveTo(8, -6 + wingY, 16, wingY);
         ctx.stroke();
         ctx.restore();
       });
 
-      // 4. Terraced Paddy Fields Base (شالیزار)
+      // 4. Terraced Paddy Water Line (شالیزار)
       ctx.beginPath();
       ctx.moveTo(0, height * 0.82);
-      ctx.bezierCurveTo(width * 0.25, height * 0.79, width * 0.7, height * 0.85, width, height * 0.81);
+      ctx.bezierCurveTo(width * 0.25, height * 0.8, width * 0.7, height * 0.84, width, height * 0.81);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(28, 68, 42, 0.85)";
+      ctx.fillStyle = "rgba(235, 229, 216, 0.85)";
       ctx.fill();
 
-      // Traditional Thatched Rice Pavilion (کوتام سنتی شالیزار) in Mid-Ground
-      const hutX = width * 0.82;
+      // Traditional Northern Kotam Pavilion (کتام شالیزار) in Earth Ink
+      const hutX = width * 0.84;
       const hutY = height * 0.78;
       ctx.save();
-      // Hut Stilts
-      ctx.strokeStyle = "rgba(45, 30, 15, 0.8)";
-      ctx.lineWidth = 2.5;
+      // Stilts
+      ctx.strokeStyle = "rgba(85, 65, 45, 0.55)";
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(hutX - 18, hutY + 16);
-      ctx.lineTo(hutX - 18, hutY - 6);
-      ctx.moveTo(hutX + 18, hutY + 16);
-      ctx.lineTo(hutX + 18, hutY - 6);
-      ctx.moveTo(hutX, hutY + 16);
-      ctx.lineTo(hutX, hutY - 6);
+      ctx.moveTo(hutX - 15, hutY + 14);
+      ctx.lineTo(hutX - 15, hutY - 4);
+      ctx.moveTo(hutX + 15, hutY + 14);
+      ctx.lineTo(hutX + 15, hutY - 4);
+      ctx.moveTo(hutX, hutY + 14);
+      ctx.lineTo(hutX, hutY - 4);
       ctx.stroke();
       // Floor
-      ctx.fillStyle = "rgba(55, 38, 20, 0.9)";
-      ctx.fillRect(hutX - 22, hutY - 8, 44, 4);
+      ctx.fillStyle = "rgba(90, 70, 50, 0.65)";
+      ctx.fillRect(hutX - 18, hutY - 6, 36, 3);
       // Thatched Roof
-      ctx.fillStyle = "rgba(180, 140, 60, 0.9)";
+      ctx.fillStyle = "rgba(165, 128, 65, 0.75)";
       ctx.beginPath();
-      ctx.moveTo(hutX, hutY - 32);
-      ctx.lineTo(hutX - 28, hutY - 8);
-      ctx.lineTo(hutX + 28, hutY - 8);
+      ctx.moveTo(hutX, hutY - 26);
+      ctx.lineTo(hutX - 22, hutY - 6);
+      ctx.lineTo(hutX + 22, hutY - 6);
       ctx.closePath();
       ctx.fill();
-      // Warm Amber Lantern Glow inside Kotam
-      const lanternGlow = ctx.createRadialGradient(hutX, hutY - 14, 2, hutX, hutY - 14, 22);
-      lanternGlow.addColorStop(0, "rgba(255, 200, 80, 0.95)");
-      lanternGlow.addColorStop(0.5, "rgba(230, 150, 40, 0.35)");
+      // Warm Amber Lantern Light
+      const lanternGlow = ctx.createRadialGradient(hutX, hutY - 11, 1, hutX, hutY - 11, 18);
+      lanternGlow.addColorStop(0, "rgba(225, 165, 55, 0.7)");
+      lanternGlow.addColorStop(0.6, "rgba(200, 135, 35, 0.18)");
       lanternGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = lanternGlow;
       ctx.beginPath();
-      ctx.arc(hutX, hutY - 14, 22, 0, Math.PI * 2);
+      ctx.arc(hutX, hutY - 11, 18, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // 5. Render 65 Golden Rice Stalks with Wind Wave Dynamics & Mouse Repel
-      const windWave = Math.sin(time * 1.5) * 12 + Math.cos(time * 0.7) * 8 + scrollSpeed * 10;
+      // 5. Swaying Golden Rice Stalks with Wind Physics
+      const windWave = Math.sin(time * 1.2) * 8 + Math.cos(time * 0.6) * 5 + scrollSpeed * 8;
 
-      // Render background layer first, then foreground
       [0, 1].forEach((currentLayer) => {
         stalks
           .filter((s) => s.layer === currentLayer)
           .forEach((stalk) => {
-            const baseX = (stalk.x / 100) * width;
-            const baseY = height + 4;
+            const stalkBaseX = (stalk.x / 100) * width;
+            const stalkBaseY = height + 4;
 
-            // Compute local sway with spatial wave delay
-            const waveOffset = Math.sin(time * stalk.swaySpeed * 60 + stalk.phase + (stalk.x * 0.08)) * 14;
-            let dynamicSway = stalk.naturalTilt + waveOffset + (windWave * (stalk.layer === 1 ? 1 : 0.6));
-
-            // Mouse proximity repulsion: pushing stalks aside when cursor nears
-            const dx = mouseX - baseX;
-            const dy = mouseY - (baseY - stalk.height);
+            // Distance to mouse for subtle breeze reaction
+            const dx = mouseX - stalkBaseX;
+            const dy = mouseY - (stalkBaseY - stalk.height);
             const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 140) {
-              const pushStrength = (1 - dist / 140) * 36;
-              dynamicSway += dx < 0 ? pushStrength : -pushStrength;
+            let mouseInfluence = 0;
+            if (dist < 120) {
+              mouseInfluence = ((120 - dist) / 120) * (dx < 0 ? 16 : -16);
             }
 
-            const tipX = baseX + dynamicSway;
-            const tipY = baseY - stalk.height;
-            const cpX = baseX + dynamicSway * 0.35;
-            const cpY = baseY - stalk.height * 0.55;
+            // Stalk sway angle
+            const sway =
+              Math.sin(time * 1.5 + stalk.phase) * (4 + stalk.swaySpeed * 60) +
+              windWave * (stalk.layer === 1 ? 1.1 : 0.65) +
+              stalk.naturalTilt +
+              mouseInfluence;
 
-            // Draw Stalk Stem
-            ctx.save();
+            const stalkTipX = stalkBaseX + sway;
+            const stalkTipY = stalkBaseY - stalk.height;
+            const ctrlX = stalkBaseX + sway * 0.35;
+            const ctrlY = stalkBaseY - stalk.height * 0.55;
+
+            // Draw stem
             ctx.beginPath();
-            ctx.moveTo(baseX, baseY);
-            ctx.quadraticCurveTo(cpX, cpY, tipX, tipY);
-            ctx.strokeStyle = stalk.layer === 1 ? "#538a4d" : "#2e5730";
+            ctx.moveTo(stalkBaseX, stalkBaseY);
+            ctx.quadraticCurveTo(ctrlX, ctrlY, stalkTipX, stalkTipY);
+            ctx.strokeStyle =
+              stalk.layer === 1 ? "rgba(45, 80, 52, 0.7)" : "rgba(85, 115, 90, 0.4)";
             ctx.lineWidth = stalk.baseWidth;
             ctx.lineCap = "round";
             ctx.stroke();
 
-            // Draw Hanging Ripe Golden Rice Ears (خوشه‌های طلایی پربار برنج)
-            const headAngle = Math.atan2(tipY - cpY, tipX - cpX);
-            const earSway = dynamicSway * 1.25;
+            // Draw drooping ear of golden rice
+            const earAngle = Math.atan2(stalkTipY - ctrlY, stalkTipX - ctrlX);
+            const droopAngle = earAngle + (sway > 0 ? 0.35 : -0.35);
 
             for (let g = 0; g < stalk.grainsCount; g++) {
-              const t = g / (stalk.grainsCount - 1);
-              // Arching curve for hanging heavy ear of rice
-              const earX = tipX + Math.sin(headAngle + Math.PI / 4) * (t * stalk.headLength) + (earSway * 0.2 * t);
-              const earY = tipY + Math.cos(headAngle + Math.PI / 4) * (t * stalk.headLength * 0.8) + (t * t * 14);
+              const grainT = g / stalk.grainsCount;
+              const grainX = stalkTipX + Math.cos(droopAngle) * (grainT * stalk.headLength);
+              const grainY = stalkTipY + Math.sin(droopAngle) * (grainT * stalk.headLength) + grainT * 8;
 
-              // Golden Grain Kernels
+              const grainAngle = droopAngle + (g % 2 === 0 ? 0.55 : -0.55);
+              const gx = grainX + Math.cos(grainAngle) * 4;
+              const gy = grainY + Math.sin(grainAngle) * 4;
+
               ctx.beginPath();
-              ctx.ellipse(
-                earX,
-                earY,
-                stalk.layer === 1 ? 3.2 : 2.2,
-                stalk.layer === 1 ? 6.5 : 4.5,
-                headAngle + (g % 2 === 0 ? 0.45 : -0.45),
-                0,
-                Math.PI * 2
-              );
-              ctx.fillStyle = stalk.layer === 1 ? (g % 3 === 0 ? "#FFD54F" : "#D4A038") : "#8B7322";
+              ctx.ellipse(gx, gy, 3.2, 1.6, grainAngle, 0, Math.PI * 2);
+              ctx.fillStyle =
+                stalk.layer === 1 ? "rgba(195, 145, 45, 0.85)" : "rgba(165, 125, 55, 0.55)";
               ctx.fill();
-              ctx.strokeStyle = stalk.layer === 1 ? "#7F5A16" : "#4A3B10";
-              ctx.lineWidth = 0.6;
-              ctx.stroke();
-
-              // Subtle awn/whisker (ریشک دانه برنج)
-              if (stalk.layer === 1 && g % 2 === 0) {
-                ctx.beginPath();
-                ctx.moveTo(earX, earY);
-                ctx.lineTo(earX + (g % 4 === 0 ? 5 : -5), earY - 7);
-                ctx.strokeStyle = "rgba(255, 220, 120, 0.65)";
-                ctx.lineWidth = 0.6;
-                ctx.stroke();
-              }
             }
-            ctx.restore();
           });
       });
 
-      // 6. Floating Golden Chaff Particles / Fireflies (رقص ذرات طلایی در باد)
+      // 6. Floating Golden Chaff / Pollen Motes
       particles.forEach((p) => {
-        p.x += p.vx * (1 + scrollSpeed * 0.5);
-        p.y += p.vy + Math.sin(time + p.phase) * 0.4;
-        p.alpha = 0.3 + Math.sin(time * 2 + p.phase) * 0.35;
+        p.x += p.vx - scrollSpeed * 0.3;
+        p.y += p.vy + Math.sin(time + p.phase) * 0.3;
 
         if (p.x < 0) p.x = width;
         if (p.y < 0) p.y = height;
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 215, 100, ${p.alpha})`;
-        ctx.shadowColor = "#FFD54F";
-        ctx.shadowBlur = 8;
+        ctx.fillStyle = `rgba(195, 145, 40, ${p.alpha * 0.6})`;
         ctx.fill();
-        ctx.shadowBlur = 0;
       });
 
       animationFrameId = requestAnimationFrame(render);
@@ -367,25 +345,15 @@ export function RiceFieldFooterAnimation() {
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-hidden border-t border-line/70 select-none shadow-inner"
-      style={{ minHeight: "220px" }}
-      aria-label="شالیزار تعاملی از دست"
+      className="relative w-full overflow-hidden select-none pointer-events-none"
+      style={{ minHeight: "180px" }}
+      aria-hidden="true"
     >
       <canvas
         ref={canvasRef}
-        className="block w-full cursor-pointer"
+        className="block w-full"
         style={{ display: "block" }}
       />
-
-      {/* Elegant Atmospheric Overlay Title */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex flex-col items-center justify-center text-center">
-        <div className="flex items-center gap-2 rounded-full bg-black/40 px-4 py-1 backdrop-blur-md border border-white/10 shadow-lg">
-          <span className="h-2 w-2 rounded-full bg-accent animate-ping" />
-          <span className="text-xs font-semibold text-white/90 tracking-wide">
-            شالیزارهای اصیل شمال ایران · عرضه مستقیم و بدون واسطه
-          </span>
-        </div>
-      </div>
     </div>
   );
 }

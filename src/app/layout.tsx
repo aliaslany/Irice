@@ -16,21 +16,18 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME_FA}`,
   },
   description:
-    "برنج ایرانی درجه یک، مستقیم از شالیزار و کارخانه. هر کیسه با شناسنامه محموله: خاستگاه، سال برداشت و گواهی آزمایشگاهی.",
+    "برنج اصیل ایرانی، مستقیم از شالیزار و کارخانه. هر کیسه با شناسنامه محموله: خاستگاه، سال برداشت و گواهی آزمایشگاهی خلوص.",
   applicationName: SITE_NAME_FA,
   keywords: ["برنج ایرانی", "خرید برنج", "خرید آنلاین برنج", "برنج شمال", "برنج مستقیم از کارخانه", "شناسنامه محموله"],
   openGraph: OPEN_GRAPH_BASE,
   twitter: { card: "summary" },
-  // Long runs of Persian digits (prices, lot codes, mobile numbers) get
-  // auto-linked as phone numbers by mobile Safari otherwise.
   formatDetection: { telephone: false, email: false, address: false },
   robots: { index: true, follow: true },
 };
 
-/** Browser chrome matches the page background — the same values as --color-bg in both themes. */
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fbfaf7" },
+    { media: "(prefers-color-scheme: light)", color: "#fcfbf8" },
     { media: "(prefers-color-scheme: dark)", color: "#14130f" },
   ],
 };
@@ -39,38 +36,64 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html {...htmlAttributes(DEFAULT_LOCALE)}>
       <body className="bg-bg text-ink">
-        <StorefrontFrame header={<HeaderClient />} footer={
-        <div className="mt-16">
-          <RiceFieldFooterAnimation />
-          <footer className="border-t border-line bg-surface">
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-6 px-4 py-8">
-              <div className="min-w-0 flex-1 basis-64 text-sm text-muted">
-                <div className="flex items-center gap-2 text-ink font-bold mb-2">
-                  <span>🌾 {SITE_NAME_FA}</span>
-                  <span className="text-xs font-normal text-muted">— عرضه مستقیم برنج ایرانی با شناسنامه محموله</span>
+        <StorefrontFrame
+          header={<HeaderClient />}
+          footer={
+            <div className="mt-20">
+              {/* Seamless Watercolor Northern Paddy Landscape */}
+              <RiceFieldFooterAnimation />
+
+              {/* Seamlessly Integrated Harmonious Footer */}
+              <footer className="border-t border-line/40 bg-[#f4f1ea]/80 text-ink backdrop-blur-xs">
+                <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-between gap-8 px-4 py-10">
+                  <div className="min-w-0 flex-1 basis-80 text-sm">
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="text-xl font-extrabold text-brand-strong">{SITE_NAME_FA}</span>
+                      <span className="text-xs text-muted border-r border-line/80 pr-2">{SITE_TAGLINE_FA}</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted max-w-xl">
+                      پیوند بی‌واسطه شالیزارهای فریدونکنار و آستانه با سفره‌های اصیل ایرانی. هر کیسه برنج دارای شناسنامه آزمایشگاهی، تضمین خلوص بدون ناخالصی، و ۱۰ روز ضمانت بازگشت بی‌قیدوشرط در صورت عدم رضایت از پخت است.
+                    </p>
+
+                    <nav aria-label="لینک‌های راهنمای مشتریان" className="mt-5 flex flex-wrap items-center gap-3 text-xs font-semibold text-brand">
+                      <a href="/guides" className="hover:text-brand-strong hover:underline">راهنمای خرید و نگهداری</a>
+                      <span className="text-muted/40">·</span>
+                      <a href="/guides#passport" className="hover:text-brand-strong hover:underline">استعلام شناسنامه محموله</a>
+                      <span className="text-muted/40">·</span>
+                      <a href="/support" className="hover:text-brand-strong hover:underline">پشتیبانی و ثبت شکایات</a>
+                      <span className="text-muted/40">·</span>
+                      <a href="/login" className="hover:text-brand-strong hover:underline">ورود به حساب کاربری</a>
+                    </nav>
+                  </div>
+
+                  <div className="flex flex-col gap-3 text-xs text-muted">
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted font-medium">سفارش و مشاوره تلفنی:</span>
+                      <a href="tel:02188223344" dir="ltr" className="font-bold text-brand-strong hover:underline">
+                        ۰۲۱ - ۸۸ ۲۲ ۳۳ ۴۴
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted font-medium">مکاتبات سازمانی:</span>
+                      <a href="mailto:info@azdast.ir" dir="ltr" className="text-brand-strong hover:underline">
+                        info@azdast.ir
+                      </a>
+                    </div>
+                    <div className="mt-2">
+                      <EnamadBadge />
+                    </div>
+                  </div>
                 </div>
-                <p>ضمانت بازگشت کالا تا ۱۰ روز پس از تحویل در صورت عدم رضایت از پخت یا کیفیت.</p>
-                <p className="mt-2">
-                  روی هر کیسه یک کد محموله چاپ شده است؛ با آن می‌توانید خاستگاه، سال برداشت و گواهی
-                  آزمایشگاهی همان محموله را آنلاین ببینید.
-                </p>
-                <p className="mt-3">
-                  ارتباط با ما: {" "}
-                  <a href="mailto:info@azdast.ir" dir="ltr" className="inline-block text-brand-strong underline underline-offset-4">
-                    info@azdast.ir
-                  </a>
-                </p>
-                <nav aria-label="لینک‌های راهنمای مشتریان" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-brand">
-                  <a href="/guides" className="hover:underline">راهنمای خرید و نگهداری برنج</a>
-                  <a href="/support" className="hover:underline">پشتیبانی</a>
-                  <a href="/login" className="hover:underline">ورود به حساب کاربری</a>
-                </nav>
-              </div>
-              <EnamadBadge />
+
+                <div className="border-t border-line/30 py-4 text-center text-[11px] text-muted">
+                  تمام حقوق برای سامانه «{SITE_NAME_FA}» محفوظ است · عرضه مستقیم برنج اصیل ایرانی
+                </div>
+              </footer>
             </div>
-          </footer>
-        </div>
-        }>{children}</StorefrontFrame>
+          }
+        >
+          {children}
+        </StorefrontFrame>
       </body>
     </html>
   );

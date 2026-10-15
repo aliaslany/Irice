@@ -11,139 +11,155 @@ export function ShippingMethodLogo({
 }) {
   switch (method) {
     case "post":
-      // Official Iran Post (شرکت ملی پست جمهوری اسلامی ایران) Logo
+      // Official Iran Post (شرکت ملی پست جمهوری اسلامی ایران) Emblem
       return (
-        <div className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#FFDE00] p-1.5 shadow-xs ${className}`}>
+        <div
+          className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#FFD100] p-1 shadow-xs border border-[#E5BC00] ${className}`}
+          title="شرکت ملی پست جمهوری اسلامی ایران"
+        >
           <svg viewBox="0 0 100 100" className="h-full w-full" fill="none">
-            {/* Iran Post Yellow Shield & Blue Geometric Bird */}
+            {/* Dark Blue Circular Shield */}
+            <circle cx="50" cy="50" r="44" fill="#0A2C5C" />
+            {/* Golden Postal Messenger Bird (Official Iran Post Symbol) */}
+            {/* Sweeping Upper Wing */}
             <path
-              d="M50 8 C25 8 12 25 12 45 C12 72 50 92 50 92 C50 92 88 72 88 45 C88 25 75 8 50 8 Z"
-              fill="#0B2B63"
+              d="M32 62 C34 46 44 32 68 22 C62 30 58 40 60 52 C54 44 46 42 40 45 C35 48 33 54 32 62 Z"
+              fill="#FFD100"
             />
-            {/* Golden wings / envelope motif */}
+            {/* Lower Wing & Tail Feathers */}
             <path
-              d="M50 20 L28 42 L50 64 L72 42 Z"
-              fill="#FFDE00"
+              d="M26 68 C32 66 38 62 44 54 C38 56 32 58 26 68 Z"
+              fill="#FFD100"
             />
-            <circle cx="50" cy="42" r="8" fill="#0B2B63" />
+            {/* White Mail / Beak Accent */}
             <path
-              d="M36 50 L50 64 L64 50 L50 78 Z"
+              d="M68 22 C72 20 76 22 78 26 C75 26 71 25 68 22 Z"
               fill="#FFFFFF"
             />
+            <path
+              d="M48 42 L62 36 L56 50 Z"
+              fill="#FFFFFF"
+            />
+            {/* Official Persian Wordmark "پست" */}
+            <text
+              x="50"
+              y="84"
+              textAnchor="middle"
+              fill="#FFD100"
+              fontSize="21"
+              fontWeight="900"
+              fontFamily="Tahoma, sans-serif"
+            >
+              پُست
+            </text>
           </svg>
         </div>
       );
 
     case "tipax":
-      // Official Tipax (تیپاکس) Red Hexagon Wing Logo
+      // Official Tipax (تیپاکس) Brand Identity
       return (
-        <div className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#E30613] p-1.5 shadow-xs ${className}`}>
+        <div
+          className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#E30613] p-1 shadow-xs border border-[#C20410] ${className}`}
+          title="تیپاکس (سرویس ارسال سریع)"
+        >
           <svg viewBox="0 0 100 100" className="h-full w-full" fill="none">
-            {/* Tipax Red Hexagon Badge */}
-            <polygon
-              points="50,10 88,30 88,70 50,90 12,70 12,30"
-              fill="#E30613"
-              stroke="#FFFFFF"
-              strokeWidth="4"
-            />
-            {/* White Winged T Graphic */}
+            {/* Dynamic speed background accent */}
+            <rect width="100" height="100" rx="14" fill="#E30613" />
+            {/* White Speed Arrow / Chevron */}
             <path
-              d="M26 32 H74 V44 H57 V74 H43 V44 H26 Z"
+              d="M18 24 L34 24 L48 38 L32 38 Z"
               fill="#FFFFFF"
+              opacity="0.9"
             />
             <path
-              d="M30 48 L18 36 L30 36 Z"
+              d="M38 24 L54 24 L68 38 L52 38 Z"
               fill="#FFFFFF"
+              opacity="0.4"
             />
-            <path
-              d="M70 48 L82 36 L70 36 Z"
-              fill="#FFFFFF"
-            />
+            {/* Stylized Official Tipax Persian Wordmark «تیپاکس» */}
+            <g fill="#FFFFFF">
+              {/* Slanted Persian typography for تیپاکس */}
+              <text
+                x="50"
+                y="68"
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize="27"
+                fontWeight="900"
+                fontStyle="italic"
+                fontFamily="'Vazirmatn', Tahoma, sans-serif"
+                letterSpacing="-1"
+              >
+                تیپاکس
+              </text>
+            </g>
+            {/* Fast Courier Dot */}
+            <circle cx="78" cy="30" r="4.5" fill="#FFFFFF" />
           </svg>
         </div>
       );
 
     case "courier":
-      // Express Urban Courier / Bike Delivery (پیک موتوری و وانت شهری)
+      // Urban Express Courier / پیک سریع
       return (
-        <div className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#00897B] p-1.5 shadow-xs ${className}`}>
+        <div
+          className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#00897B] p-1 shadow-xs border border-[#00796B] ${className}`}
+          title="ارسال با پیک موتوری"
+        >
           <svg viewBox="0 0 100 100" className="h-full w-full" fill="none">
             <circle cx="50" cy="50" r="44" fill="#00897B" />
-            {/* Delivery Scooter & Cargo Box */}
-            <circle cx="32" cy="68" r="12" stroke="#FFFFFF" strokeWidth="6" fill="#00897B" />
-            <circle cx="72" cy="68" r="12" stroke="#FFFFFF" strokeWidth="6" fill="#00897B" />
-            {/* Frame & Box */}
-            <path
-              d="M32 68 H54 L62 48 H42 Z"
-              fill="#FFFFFF"
-            />
-            <rect x="22" y="32" width="22" height="22" rx="4" fill="#FFD54F" stroke="#FFFFFF" strokeWidth="3" />
-            {/* Handlebar & Windscreen */}
-            <path
-              d="M60 48 L68 32 H76"
-              stroke="#FFFFFF"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            {/* Speed streaks */}
-            <path d="M12 36 H18 M8 44 H16 M10 52 H18" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="34" cy="66" r="11" stroke="#FFFFFF" strokeWidth="5" fill="#00897B" />
+            <circle cx="70" cy="66" r="11" stroke="#FFFFFF" strokeWidth="5" fill="#00897B" />
+            <path d="M34 66 H52 L62 48 H44 Z" fill="#FFFFFF" />
+            <rect x="24" y="34" width="20" height="20" rx="4" fill="#FFD54F" stroke="#FFFFFF" strokeWidth="2.5" />
+            <path d="M60 48 L68 34 H76" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
           </svg>
         </div>
       );
 
     case "freight":
-      // Intercity Heavy Cargo / Freight Terminal Logo (باربری و پایانه‌های حمل بار)
+      // Intercity Freight Terminal / باربری بین‌شهری
       return (
-        <div className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#1565C0] p-1.5 shadow-xs ${className}`}>
+        <div
+          className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#1565C0] p-1 shadow-xs border border-[#0D47A1] ${className}`}
+          title="ارسال با باربری بین‌شهری"
+        >
           <svg viewBox="0 0 100 100" className="h-full w-full" fill="none">
             <circle cx="50" cy="50" r="44" fill="#1565C0" />
-            {/* Heavy Freight Truck Silhouette */}
-            <rect x="18" y="28" width="42" height="34" rx="3" fill="#FFFFFF" />
             <path
-              d="M60 38 H74 L84 50 V62 H60 Z"
-              fill="#FFC107"
+              d="M24 38 H64 V68 H24 Z"
+              fill="#FFFFFF"
             />
-            <rect x="66" y="42" width="10" height="9" rx="1" fill="#1565C0" />
-            {/* Wheels */}
-            <circle cx="30" cy="68" r="9" fill="#212121" stroke="#FFFFFF" strokeWidth="4" />
-            <circle cx="48" cy="68" r="9" fill="#212121" stroke="#FFFFFF" strokeWidth="4" />
-            <circle cx="74" cy="68" r="9" fill="#212121" stroke="#FFFFFF" strokeWidth="4" />
-            {/* Bumper line */}
-            <path d="M14 62 H86" stroke="#FFFFFF" strokeWidth="3" />
+            <path
+              d="M64 48 H76 L82 56 V68 H64 Z"
+              fill="#90CAF9"
+            />
+            <circle cx="38" cy="68" r="9" fill="#1565C0" stroke="#FFFFFF" strokeWidth="4" />
+            <circle cx="72" cy="68" r="9" fill="#1565C0" stroke="#FFFFFF" strokeWidth="4" />
+            <rect x="68" y="52" width="7" height="6" fill="#1565C0" />
           </svg>
         </div>
       );
 
     case "in_person":
-      // Factory Direct / Central Warehouse Pickup (تحویل حضوری در انبار مرکزی)
+    default:
+      // In-person Warehouse Depot Pickup / تحویل حضوری
       return (
-        <div className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#2E7D32] p-1.5 shadow-xs ${className}`}>
+        <div
+          className={`relative flex shrink-0 items-center justify-center rounded-lg bg-[#2E7D32] p-1 shadow-xs border border-[#1B5E20] ${className}`}
+          title="تحویل حضوری از انبار مرکزی"
+        >
           <svg viewBox="0 0 100 100" className="h-full w-full" fill="none">
             <circle cx="50" cy="50" r="44" fill="#2E7D32" />
-            {/* Warehouse building */}
             <path
-              d="M50 18 L18 36 V76 H82 V36 Z"
+              d="M24 46 L50 26 L76 46 V74 H24 Z"
               fill="#FFFFFF"
             />
-            {/* Roof & Gate */}
-            <path
-              d="M50 18 L82 36 H18 Z"
-              fill="#A5D6A7"
-            />
-            <rect x="38" y="50" width="24" height="26" rx="2" fill="#2E7D32" />
-            {/* Handshake or checkmark inside gate */}
-            <path
-              d="M44 63 L48 67 L56 59"
-              stroke="#FFFFFF"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <rect x="42" y="54" width="16" height="20" rx="2" fill="#81C784" />
+            <circle cx="50" cy="40" r="5" fill="#2E7D32" />
           </svg>
         </div>
       );
-
-    default:
-      return null;
   }
 }
