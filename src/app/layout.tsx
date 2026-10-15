@@ -39,19 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html {...htmlAttributes(DEFAULT_LOCALE)}>
       <body className="bg-bg text-ink">
-        <StorefrontFrame header={
-        <header className="sticky top-0 z-40 border-b border-line bg-surface/92 backdrop-blur-md transition-all shadow-xs">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:py-4">
-            <div className="shrink-0">
-              <p className="text-sm font-medium text-brand sm:text-base">{SITE_TAGLINE_FA}</p>
-              <a href="/" className="mt-1 inline-block text-3xl font-bold leading-tight text-brand-strong sm:text-4xl">
-                {SITE_NAME_FA}
-              </a>
-            </div>
-            <HeaderClient />
-          </div>
-        </header>
-        } footer={
+        <StorefrontFrame header={<HeaderClient />} footer={
         <div className="mt-16">
           <RiceFieldFooterAnimation />
           <footer className="border-t border-line bg-surface">

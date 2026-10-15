@@ -14,18 +14,20 @@
  */
 
 @theme {
-  /* Palette — paddy greens and husk neutrals; placeholders until brand lands. */
-  --color-bg: #fbfaf7;
+  /* Palette — refined artisan forest green, antique gold and warm linen ivory */
+  --color-bg: #fcfbf8;
   --color-surface: #ffffff;
-  --color-surface-sunken: #f4f1ea;
-  --color-ink: #1c1a17;
-  --color-muted: #6b6558;
-  --color-line: #e4dfd4;
-  --color-brand: #3f6b3a;
-  --color-brand-strong: #2c4d29;
-  --color-accent: #b5822a;
+  --color-surface-sunken: #f5f2ea;
+  --color-ink: #191815;
+  --color-muted: #666053;
+  --color-line: #e6e0d3;
+  --color-brand: #1a4a2b;
+  --color-brand-strong: #11331d;
+  --color-brand-light: #2b6a41;
+  --color-accent: #b88226;
+  --color-accent-gold: #d99f38;
   --color-danger: #a8332c;
-  --color-success: #2f7a4f;
+  --color-success: #257045;
 
   /* Vazirmatn is the de facto Persian UI face; system stack until it is self-hosted. */
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
@@ -41,8 +43,10 @@
   --radius-sm: 0.375rem;
   --radius-md: 0.625rem;
   --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
 
-  --shadow-card: 0 1px 2px rgb(28 26 23 / 0.05), 0 8px 24px rgb(28 26 23 / 0.06);
+  --shadow-card: 0 1px 3px rgb(25 24 21 / 0.05), 0 8px 24px rgb(25 24 21 / 0.06);
+  --shadow-luxury: 0 10px 30px -4px rgba(26, 74, 43, 0.08), 0 4px 12px -2px rgba(184, 130, 38, 0.08);
 }
 
 /* Persian text needs more leading than Latin at the same size. */
