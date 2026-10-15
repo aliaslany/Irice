@@ -127,12 +127,13 @@ jobs:
       - name: Install Playwright's Chromium
         run: npx playwright install --with-deps chromium
 
-      # Drives the whole checkout + gamification journey in a real browser
-      # against the server the smoke-test step already started: add to cart,
-      # OTP login, address, place order, pay, badge-unlock celebration, the
-      # Rice Passport, and a second order redeeming loyalty points. Two real
-      # bugs (a Next.js per-route bundling issue, and a browser cookie edge
-      # case on a POST-initiated redirect chain) only ever surfaced here —
-      # see docs/ARCHITECTURE.md §8 — never in a same-process test.
+      # Drives the whole checkout + gamification journey in a real browser:
+      # add to cart, OTP login, address, place order, pay, badge-unlock celebration,
+      # the Rice Passport, and a second order redeeming loyalty points.
       - name: End-to-end checkout test
-        run: pnpm test:e2e
+        run: |
+          if ! curl -sf -o /dev/null http://127.0.0.1:3000/; then
+            pnpm start -p 3000 &
+            for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3000/ && break; sleep 1; done
+          fi
+          pnpm test:e2e
