@@ -18,32 +18,57 @@ export default async function CartPage() {
   const progress = freeShippingProgress(totals.subtotalRial, rial(env.FREE_SHIPPING_THRESHOLD_RIAL));
 
   return (
-    <>
-      <h1 className="mb-6 text-2xl font-bold">سبد خرید</h1>
+    <div className="py-2">
+      <div className="mb-6 flex items-baseline justify-between border-b border-line/70 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">سبد خرید شما</h1>
+          <p className="mt-1 text-xs text-muted">
+            اقلام انتخابی از شالیزارهای شمال، آماده بسته‌بندی و ارسال با شناسنامه محموله
+          </p>
+        </div>
+        {lines.length > 0 && (
+          <span className="text-xs font-medium text-muted">
+            {totals.itemCount} بسته برنج در سبد
+          </span>
+        )}
+      </div>
 
       {lines.length === 0 ? (
-        <div className="rounded-lg border border-line bg-surface p-8 text-center">
-          <p className="text-muted">سبد خرید شما خالی است.</p>
-          <a href="/" className="mt-4 inline-block text-brand hover:underline">
-            مشاهده انواع برنج
+        <div className="rounded-2xl border border-line/70 bg-surface p-12 text-center shadow-[var(--shadow-card)]">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-surface-sunken text-3xl text-muted">
+            🛒
+          </div>
+          <p className="text-base font-semibold text-ink">سبد خرید شما در حال حاضر خالی است.</p>
+          <p className="mt-1.5 text-xs text-muted max-w-md mx-auto">
+            انواع برنج طارم، هاشمی، دمسیاه و کشت دوم را در کاتالوگ فروشگاه با شناسنامه کامل مشاهده کنید.
+          </p>
+          <a
+            href="/"
+            className="btn-press mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-strong"
+          >
+            <span>مشاهده کاتالوگ ارقام برنج</span>
+            <span>←</span>
           </a>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <div className="lg:col-span-2 space-y-4">
             {env.FREE_SHIPPING_THRESHOLD_RIAL > 0 && (
-              <div className="mb-4 rounded-lg border border-line bg-surface p-4">
+              <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-xs">
                 {progress.isFree ? (
-                  <p className="text-sm font-medium text-success">🎉 ارسال این سفارش رایگان است!</p>
+                  <p className="text-sm font-semibold text-success flex items-center gap-2">
+                    <span>🎉</span>
+                    <span>ارسال این سفارش رایگان است!</span>
+                  </p>
                 ) : (
                   <>
-                    <p className="mb-2 text-sm">
-                      <Price amountRial={progress.remainingRial} className="font-semibold text-brand-strong" />{" "}
-                      دیگر بخرید تا ارسال رایگان شود
+                    <p className="mb-2 text-xs font-medium text-ink">
+                      <Price amountRial={progress.remainingRial} className="font-bold text-brand-strong" />{" "}
+                      دیگر به سبد اضافه کنید تا ارسال رایگان شود
                     </p>
                     <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
                       <div
-                        className="h-full rounded-full bg-brand transition-all"
+                        className="h-full rounded-full bg-brand transition-all duration-300"
                         style={{ width: `${progress.pct}%` }}
                       />
                     </div>
@@ -56,91 +81,118 @@ export default async function CartPage() {
               {lines.map((line) => (
                 <li
                   key={line.itemId}
-                  className={`rounded-lg border bg-surface p-4 ${line.isAvailable ? "border-line" : "border-danger"}`}
+                  className={`rounded-2xl border bg-surface p-5 shadow-[var(--shadow-card)] transition-all ${
+                    line.isAvailable ? "border-line/70 hover:border-line" : "border-danger/80 bg-danger/5"
+                  }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{line.varietyNameFa}</p>
-                      <p className="text-sm text-muted">
-                        <Weight valueG={line.packSizeG} /> × {line.quantity}
-                      </p>
-                      {!line.isAvailable && (
-                        <p className="mt-1 text-sm text-danger">این تعداد در حال حاضر موجود نیست.</p>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <form action={updateCartItemAction} className="flex items-center gap-1">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-2xl text-brand">
+                        🌾
+                      </div>
+                      <div>
+                        <p className="text-base font-bold text-ink">{line.varietyNameFa}</p>
+                        <p className="text-xs text-muted mt-0.5">
+                          بسته <Weight valueG={line.packSizeG} />
+                        </p>
+                        {!line.isAvailable && (
+                          <p className="mt-1 text-xs font-semibold text-danger">این تعداد در حال حاضر در انبار موجود نیست.</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      {/* Quantity Controller */}
+                      <form action={updateCartItemAction} className="flex items-center gap-1.5">
                         <input type="hidden" name="itemId" value={line.itemId} />
                         <select
                           name="quantity"
                           defaultValue={line.quantity}
-                          className="rounded-md border border-line bg-surface px-2 py-1 text-sm"
+                          className="rounded-lg border border-line bg-surface-sunken px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
                         >
                           {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                             <option key={n} value={n}>
-                              {n}
+                              {n} کیسه
                             </option>
                           ))}
                         </select>
-                        <button type="submit" className="text-xs text-brand hover:underline">
-                          به‌روزرسانی
+                        <button type="submit" className="btn-press text-xs font-medium text-brand hover:underline">
+                          ثبت
                         </button>
                       </form>
+
+                      {/* Remove Button */}
                       <form action={removeCartItemAction}>
                         <input type="hidden" name="itemId" value={line.itemId} />
-                        <button type="submit" className="text-xs text-danger hover:underline">
-                          حذف
+                        <button
+                          type="submit"
+                          className="btn-press flex h-7 w-7 items-center justify-center rounded-md border border-line/60 text-muted hover:border-danger hover:text-danger hover:bg-danger/5"
+                          title="حذف از سبد"
+                        >
+                          ✕
                         </button>
                       </form>
                     </div>
                   </div>
-                  <div className="mt-2 text-left">
-                    <Price amountRial={line.lineTotalRial} className="font-semibold" />
+
+                  <div className="mt-3 border-t border-line/50 pt-3 flex items-center justify-between text-xs">
+                    <span className="text-muted">مبلغ کل این ردیف:</span>
+                    <Price amountRial={line.lineTotalRial} className="text-base font-extrabold text-brand-strong" />
                   </div>
                 </li>
               ))}
             </ul>
           </div>
 
-          <aside className="h-fit rounded-lg border border-line bg-surface p-5">
-            <h2 className="mb-4 font-semibold">خلاصه سفارش</h2>
-            <dl className="space-y-2 text-sm">
+          <aside className="h-fit rounded-2xl border border-line/70 bg-surface p-6 shadow-[var(--shadow-card)]">
+            <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">
+              خلاصه صورت‌حساب
+            </h2>
+            <dl className="space-y-3 text-xs">
               <div className="flex justify-between">
-                <dt className="text-muted">جمع کالاها ({totals.itemCount})</dt>
-                <dd>
-                  <Price amountRial={totals.subtotalRial} />
-                </dd>
+                <dt className="text-muted">تعداد کل بسته‌ها:</dt>
+                <dd className="font-bold text-ink">{totals.itemCount} بسته</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted">وزن کل</dt>
-                <dd>
+                <dt className="text-muted">وزن کل بار سفارش:</dt>
+                <dd className="font-bold text-ink">
                   <Weight valueG={totals.totalWeightG} />
                 </dd>
               </div>
+              <div className="flex justify-between border-t border-line/60 pt-3 text-sm">
+                <dt className="font-bold text-ink">مبلغ خالص محصولات:</dt>
+                <dd>
+                  <Price amountRial={totals.subtotalRial} className="font-extrabold text-brand-strong text-base" />
+                </dd>
+              </div>
             </dl>
-            <p className="mt-3 text-xs text-muted">هزینه ارسال در مرحله بعد بر اساس مقصد محاسبه می‌شود.</p>
+
+            <p className="mt-4 rounded-lg bg-surface-sunken p-2.5 text-[11px] text-muted leading-relaxed">
+              🚚 هزینه و شیوه ارسال (پست، تیپاکس، باربری یا تحویل حضوری) در مرحله بعد متناسب با نشانی شما انتخاب می‌شود.
+            </p>
 
             {totals.hasUnavailableLine ? (
-              <p className="mt-4 rounded-md bg-danger/10 p-3 text-sm text-danger">
-                برای ادامه، موارد ناموجود را از سبد حذف کنید.
+              <p className="mt-4 rounded-xl bg-danger/10 p-3 text-xs font-semibold text-danger text-center">
+                برای ادامه فرآیند، موارد ناموجود را از سبد حذف کنید.
               </p>
             ) : (
               <a
                 href="/checkout"
-                className="mt-4 block rounded-md bg-brand px-4 py-3 text-center font-semibold text-white transition hover:bg-brand-strong"
+                className="btn-press mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-center text-sm font-bold text-white shadow-xs transition hover:bg-brand-strong"
               >
-                ادامه فرآیند خرید
+                <span>تکمیل سفارش و پرداخت</span>
+                <span>←</span>
               </a>
             )}
 
             {!customer && (
-              <p className="mt-3 text-center text-xs text-muted">
-                در مرحله بعد با شماره موبایل خود وارد می‌شوید.
+              <p className="mt-3 text-center text-[11px] text-muted">
+                در مرحله بعد با شماره موبایل و پیامک تأیید وارد می‌شوید.
               </p>
             )}
           </aside>
         </div>
       )}
-    </>
+    </div>
   );
 }

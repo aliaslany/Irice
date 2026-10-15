@@ -41,10 +41,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <OtpLogin isDev={isDev} redirectTo={redirectTarget} />
       </div>
 
-      <div className="mt-8 rounded-lg border border-line bg-surface-sunken p-4 text-xs text-muted">
-        <p className="font-semibold text-ink">بدون نیاز به ثبت نام قبلی یا گذرواژه</p>
-        <p className="mt-1 leading-relaxed">
-          تنها با وارد کردن شماره موبایل خود و کد تایید ۵ رقمی، بلافاصله به پروفایل شخصی خود دسترسی پیدا می‌کنید.
+      <div className="mt-8 rounded-2xl border border-line/70 bg-surface-sunken/60 p-5 text-xs text-muted shadow-xs">
+        <p className="font-bold text-ink">بدون نیاز به ثبت‌نام قبلی یا گذرواژه</p>
+        <p className="mt-1.5 leading-relaxed">
+          تنها با وارد کردن شماره موبایل خود و کد تایید ۵ رقمی پیامک‌شده، بلافاصله به پروفایل شخصی، سوابق سفارش و شناسنامه خریدهای خود دسترسی پیدا می‌کنید.
         </p>
       </div>
     </div>

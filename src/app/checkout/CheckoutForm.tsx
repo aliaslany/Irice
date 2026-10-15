@@ -78,19 +78,19 @@ export function CheckoutForm({
   return (
     <>
       {/* 1. Address Selection */}
-      <section className="rounded-lg border border-line bg-surface p-5 shadow-xs">
-        <h2 className="mb-4 font-semibold text-ink">۱. آدرس تحویل گیرنده</h2>
+      <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
+        <h2 className="mb-4 text-base font-bold text-ink">۱. نشانی و مشخصات گیرنده</h2>
         {addresses.length === 0 ? (
-          <p className="text-sm text-muted">ابتدا یک آدرس اضافه کنید.</p>
+          <p className="text-sm text-muted">لطفاً ابتدا یک نشانی ثبت کنید.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {addresses.map((address) => (
               <label
                 key={address.id}
-                className={`btn-press flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-all ${
+                className={`btn-press flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-all ${
                   addressId === address.id
                     ? "border-brand bg-brand/5 ring-1 ring-brand"
-                    : "border-line bg-surface hover:border-brand/50"
+                    : "border-line/70 bg-surface hover:border-brand/50"
                 }`}
               >
                 <input
@@ -112,22 +112,22 @@ export function CheckoutForm({
       </section>
 
       {/* 2. Shipping Methods Selection */}
-      <section className="rounded-lg border border-line bg-surface p-5 shadow-xs">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-ink">۲. انتخاب شیوه تحویل و ارسال</h2>
+      <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
+          <h2 className="text-base font-bold text-ink">۲. انتخاب شیوه تحویل و ارسال</h2>
           <span className="text-xs text-muted">متناسب با وزن و مقصد</span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {(Object.values(SHIPPING_METHODS)).map((method) => {
             const isSelected = shippingMethod === method.code;
             return (
               <label
                 key={method.code}
-                className={`btn-press flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-all ${
+                className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
                   isSelected
                     ? "border-brand bg-brand/5 ring-1 ring-brand"
-                    : "border-line bg-surface hover:border-brand/40"
+                    : "border-line/70 bg-surface hover:border-brand/40"
                 }`}
               >
                 <input
@@ -141,7 +141,7 @@ export function CheckoutForm({
                 <ShippingMethodLogo method={method.code} className="h-10 w-10 shrink-0" />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-sm text-ink">{method.titleFa}</span>
+                    <span className="font-bold text-sm text-ink">{method.titleFa}</span>
                     <div className="flex items-center gap-2">
                       <span className="rounded-full bg-surface-sunken px-2.5 py-0.5 text-[11px] font-medium text-muted">
                         {method.estimatedDays}
@@ -163,7 +163,7 @@ export function CheckoutForm({
 
       {/* 3. Loyalty Points Redemption */}
       {maxPoints > 0 && (
-        <section className="rounded-lg border border-accent/40 bg-accent/5 p-5">
+        <section className="rounded-2xl border border-accent/40 bg-accent/5 p-5">
           <label className="btn-press flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"
@@ -180,8 +180,8 @@ export function CheckoutForm({
       )}
 
       {/* 4. Order Summary & Payment Button */}
-      <aside className="rounded-lg border border-line bg-surface p-5 shadow-xs">
-        <h2 className="mb-4 font-semibold text-ink">مجموع و پرداخت</h2>
+      <aside className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
+        <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">مجموع و پرداخت نهایی</h2>
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted">جمع کالاها</dt>

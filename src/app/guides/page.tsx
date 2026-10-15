@@ -31,13 +31,13 @@ export default function GuidesPage() {
       <h2 className="mb-4 text-xl font-bold">مقالات تخصصی شناخت، پخت و نگهداری</h2>
       <GuideList articles={GUIDE_ARTICLES} />
 
-      <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface-sunken p-5">
+      <section className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-line/70 bg-surface-sunken/60 p-6 sm:p-8 shadow-xs">
         <div>
-          <h2 className="font-semibold">برای سفارش خودتان راهنمایی می‌خواهید؟</h2>
-          <p className="mt-1 text-sm text-muted">از مسیرهای پیگیری سفارش و پاسخ به پرسش‌های رایج استفاده کنید.</p>
+          <h2 className="text-lg font-bold text-ink">برای انتخاب رقم یا سفارش خودتان راهنمایی می‌خواهید؟</h2>
+          <p className="mt-1.5 text-xs text-muted">کارشناسان برنج از دست آماده پاسخگویی به پرسش‌ها و راهنمایی شما هستند.</p>
         </div>
-        <a href="/support" className="inline-block rounded-md bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-strong">
-          مراجعه به پشتیبانی
+        <a href="/support" className="btn-press inline-block rounded-xl bg-brand px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-strong">
+          ارتباط با پشتیبانی
         </a>
       </section>
     </div>

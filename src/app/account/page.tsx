@@ -55,35 +55,35 @@ export default async function AccountPage() {
 
       {/* --- Stat row: points, tier, streak --- */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-lg border border-line bg-surface p-4 text-center">
-          <p className="text-sm text-muted">امتیاز از دست</p>
-          <p className="tabular mt-1 text-2xl font-bold text-accent">
+        <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center shadow-xs">
+          <p className="text-xs text-muted">امتیاز از دست</p>
+          <p className="tabular mt-1.5 text-2xl font-bold text-accent">
             {customer.pointsBalanceCache.toLocaleString("fa-IR")}
           </p>
-          <p className="mt-1 text-xs text-muted">≈ {formatMoney(rial(customer.pointsBalanceCache * 500), { unit: "toman" })}</p>
+          <p className="mt-1 text-xs text-muted">معادل {formatMoney(rial(customer.pointsBalanceCache * 500), { unit: "toman" })}</p>
         </div>
-        <div className="rounded-lg border border-line bg-surface p-4 text-center">
-          <p className="text-sm text-muted">رده مشتری</p>
-          <p className="mt-1 text-2xl font-bold">{tierLabelFa(tier)}</p>
+        <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center shadow-xs">
+          <p className="text-xs text-muted">سطح وفاداری شما</p>
+          <p className="mt-1.5 text-2xl font-bold text-ink">{tierLabelFa(tier)}</p>
           <p className="tabular mt-1 text-xs text-muted">{toPersianDigits(String(customer.totalKgPurchasedCache))} کیلوگرم خرید تجمعی</p>
         </div>
-        <div className="rounded-lg border border-line bg-surface p-4 text-center">
-          <p className="text-sm text-muted">جریان خرید</p>
-          <p className="mt-1 text-2xl font-bold">
-            🔥 {toPersianDigits(String(customer.currentStreakMonths))} <span className="text-base font-normal">ماه</span>
+        <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center shadow-xs">
+          <p className="text-xs text-muted">تداوم خرید ماهانه</p>
+          <p className="mt-1.5 text-2xl font-bold text-ink">
+            🔥 {toPersianDigits(String(customer.currentStreakMonths))} <span className="text-sm font-normal text-muted">ماه</span>
           </p>
           <p className="tabular mt-1 text-xs text-muted">رکورد: {toPersianDigits(String(customer.longestStreakMonths))} ماه</p>
         </div>
       </div>
 
       {nextTier && (
-        <div className="mb-8 rounded-lg border border-line bg-surface p-4">
-          <p className="mb-2 text-sm">
-            <span className="tabular">{toPersianDigits(nextTier.remainingKg.toFixed(1))}</span> کیلوگرم دیگر تا رده{" "}
-            <strong>{tierLabelFa(nextTier.nextTier)}</strong>
+        <div className="mb-8 rounded-2xl border border-line/70 bg-surface p-5 shadow-xs">
+          <p className="mb-2 text-xs text-ink font-medium">
+            <span className="tabular font-bold">{toPersianDigits(nextTier.remainingKg.toFixed(1))}</span> کیلوگرم دیگر تا ارتقا به رده{" "}
+            <strong className="text-brand-strong">{tierLabelFa(nextTier.nextTier)}</strong>
           </p>
           <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
-            <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${tierPct}%` }} />
+            <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${tierPct}%` }} />
           </div>
         </div>
       )}

@@ -55,59 +55,60 @@ export default function SupportPage() {
         <span aria-current="page">پشتیبانی</span>
       </nav>
 
-      <header className="mb-8 rounded-lg border border-line bg-surface-sunken p-6 sm:p-8">
-        <p className="mb-2 text-sm font-medium text-brand">همراه شما در خرید برنج</p>
-        <h1 className="text-2xl font-bold sm:text-3xl">پشتیبانی و ارتباط با ما</h1>
-        <p className="mt-4 max-w-2xl text-muted">
-          برای پیگیری خرید یا پیدا کردن پاسخ یک پرسش، از موضوع‌های زیر شروع کنید.
-          راهنماها به شما کمک می‌کنند مراحل خرید و امکانات حساب خود را بهتر بشناسید.
+      <header className="mb-8 rounded-2xl border border-line/70 bg-surface-sunken/60 p-6 sm:p-8 shadow-xs">
+        <p className="mb-2 text-xs font-bold text-accent uppercase tracking-wider">همراه شما در انتخاب و پخت برنج اصیل</p>
+        <h1 className="text-2xl font-extrabold sm:text-3xl text-ink">پشتیبانی و ارتباط با «از دست»</h1>
+        <p className="mt-3 max-w-2xl text-xs sm:text-sm text-muted leading-relaxed">
+          برای پیگیری خرید، استعلام شناسنامه محموله، مشاوره انتخاب رقم یا ثبت درخواست مرجوعی، از موضوع‌های زیر استفاده کنید یا با کارشناسان ما تماس بگیرید.
         </p>
       </header>
 
       <section aria-labelledby="help-choices-title">
-        <h2 id="help-choices-title" className="mb-4 text-xl font-semibold">در چه زمینه‌ای راهنمایی می‌خواهید؟</h2>
+        <h2 id="help-choices-title" className="mb-4 text-xl font-bold text-ink">در چه زمینه‌ای راهنمایی می‌خواهید؟</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {helpChoices.map((choice) => (
             <Link
               key={choice.title}
               href={choice.href}
-              className="group flex flex-col rounded-lg border border-line bg-surface p-5 transition-colors hover:border-brand"
+              className="group flex flex-col rounded-2xl border border-line/70 bg-surface p-6 shadow-xs transition-all hover:border-accent hover:shadow-luxury"
             >
-              <h3 className="text-lg font-semibold text-brand-strong">{choice.title}</h3>
-              <p className="mb-4 mt-2 text-sm text-muted">{choice.description}</p>
-              <span className="mt-auto text-sm font-medium text-brand group-hover:underline">{choice.action} ←</span>
+              <h3 className="text-base font-bold text-brand-strong group-hover:text-brand">{choice.title}</h3>
+              <p className="mb-4 mt-2 text-xs text-muted leading-relaxed">{choice.description}</p>
+              <span className="mt-auto text-xs font-bold text-brand group-hover:underline flex items-center gap-1">
+                <span>{choice.action}</span>
+                <span>←</span>
+              </span>
             </Link>
           ))}
         </div>
       </section>
 
       {contacts.channels.length > 0 && (
-        <section aria-labelledby="contact-title" className="mt-10 rounded-lg border border-line bg-surface p-6">
-          <h2 id="contact-title" className="text-xl font-semibold">ارتباط با از دست</h2>
-          <p className="mt-3 text-sm text-muted">
-            برای پیگیری خرید، شماره سفارش و توضیح کوتاهی از موضوع را آماده کنید.
-            کد ورود، رمز کارت و اطلاعات محرمانه پرداخت را ارسال نکنید.
+        <section aria-labelledby="contact-title" className="mt-10 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-xs">
+          <h2 id="contact-title" className="text-xl font-bold text-ink">راه‌های ارتباط مستقیم</h2>
+          <p className="mt-2 text-xs text-muted leading-relaxed">
+            برای پیگیری سریع‌تر، شماره سفارش خود را در دسترس داشته باشید.
           </p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {contacts.channels.map((contact) => (
               <a
                 key={contact.kind}
                 href={contact.href}
-                className="rounded-md border border-line px-4 py-3 text-brand hover:border-brand"
+                className="btn-press rounded-xl border border-line/70 bg-surface-sunken/40 px-4 py-3.5 text-brand transition-all hover:border-brand hover:bg-surface"
                 {...(contact.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               >
-                <span className="block text-sm font-medium">{contact.label}</span>
-                <bdi dir="ltr" className="mt-1 block break-all text-base">{contact.value}</bdi>
+                <span className="block text-xs font-bold text-ink">{contact.label}</span>
+                <bdi dir="ltr" className="mt-1 block break-all text-sm font-semibold text-brand-strong">{contact.value}</bdi>
               </a>
             ))}
           </div>
-          {contacts.hours && <p className="mt-4 text-sm text-muted">ساعات پاسخ‌گویی: {contacts.hours}</p>}
+          {contacts.hours && <p className="mt-4 text-xs text-muted font-medium">ساعات پاسخ‌گویی تلفنی: {contacts.hours}</p>}
         </section>
       )}
 
       <section aria-labelledby="faq-title" className="mt-10">
-        <h2 id="faq-title" className="mb-4 text-xl font-semibold">پرسش‌های متداول</h2>
-        <div className="divide-y divide-line rounded-lg border border-line bg-surface px-5">
+        <h2 id="faq-title" className="mb-4 text-xl font-bold text-ink">پرسش‌های متداول خریداران</h2>
+        <div className="divide-y divide-line/60 rounded-2xl border border-line/70 bg-surface px-6 shadow-xs">
           <details className="py-4">
             <summary className="cursor-pointer font-medium">سفارش من را از کجا پیدا کنم؟</summary>
             <p className="mt-3 text-sm text-muted">

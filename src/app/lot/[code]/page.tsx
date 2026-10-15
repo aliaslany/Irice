@@ -95,63 +95,68 @@ export default async function LotPassportPage({ params }: PageProps) {
       </nav>
 
       <header className="mb-8">
-        <p className="text-sm text-muted">شناسنامه محموله</p>
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-bold text-accent">
+            <span>📜</span>
+            <span>شناسنامه رسمی اصالت و آزمون آزمایشگاهی محموله</span>
+          </span>
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold">
-            <LotCode code={lot.code} />
+          <h1 className="text-3xl font-extrabold text-ink">
+            محموله <LotCode code={lot.code} />
           </h1>
           <HarvestBadge harvestYear={lot.harvestYear} />
         </div>
-        <p className="mt-3 text-muted">
-          {variety.nameFa} — {STATUS_NOTE_FA[lot.status] ?? ""}
+        <p className="mt-2 text-sm text-muted">
+          رقم: <strong className="text-ink">{variety.nameFa}</strong> — {STATUS_NOTE_FA[lot.status] ?? ""}
         </p>
       </header>
 
-      <section className="mb-8 rounded-lg border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
-        <h2 className="mb-4 text-lg font-semibold">خاستگاه و کیفیت</h2>
-        <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+      <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
+        <h2 className="mb-5 text-xl font-bold text-ink border-b border-line/60 pb-3">خاستگاه مزرعه و آزمون‌های کیفی</h2>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 text-sm">
           <Field label="استان">{lot.originProvince}</Field>
           <Field label="شهر / شالیزار">{lot.originCity}</Field>
           {lot.millName && <Field label="کارخانه شالی‌کوبی">{lot.millName}</Field>}
           <Field label="سال برداشت">
-            <span className="tabular">{toPersianDigits(String(lot.harvestYear))}</span>
+            <span className="tabular font-bold text-ink">{toPersianDigits(String(lot.harvestYear))}</span>
           </Field>
           <Field label="نوبت کشت">{CROP_CYCLE_FA[lot.cropCycle] ?? lot.cropCycle}</Field>
-          <Field label="درجه">{gradeLabel(lot.grade)}</Field>
+          <Field label="درجه استاندارد">{gradeLabel(lot.grade)}</Field>
           {lot.moisturePct && (
-            <Field label="رطوبت">
-              <span className="tabular">{formatPercentFa(lot.moisturePct)}</span>
+            <Field label="درصد رطوبت آزمون">
+              <span className="tabular font-bold text-brand-strong">{formatPercentFa(lot.moisturePct)}</span>
             </Field>
           )}
           {lot.brokenGrainPct && (
-            <Field label="دانه شکسته">
-              <span className="tabular">{formatPercentFa(lot.brokenGrainPct)}</span>
+            <Field label="درصد دانه شکسته">
+              <span className="tabular font-bold text-brand-strong">{formatPercentFa(lot.brokenGrainPct)}</span>
             </Field>
           )}
-          {lot.receivedAt && <Field label="تاریخ ورود به انبار">{formatJalali(lot.receivedAt)}</Field>}
+          {lot.receivedAt && <Field label="تاریخ ورود به انبار مرکزی">{formatJalali(lot.receivedAt)}</Field>}
         </dl>
       </section>
 
       {certificates.length > 0 && (
-        <section className="mb-8 rounded-lg border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
-          <h2 className="mb-4 text-lg font-semibold">گواهی‌ها</h2>
+        <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
+          <h2 className="mb-4 text-xl font-bold text-ink border-b border-line/60 pb-3">گواهی‌ها و تاییدیه‌های آزمایشگاهی</h2>
           <ul className="space-y-3">
             {certificates.map((cert) => (
-              <li key={cert.id} className="flex flex-wrap items-baseline justify-between gap-2">
+              <li key={cert.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-surface-sunken/60 p-3">
                 <div>
-                  <span className="font-medium">{CERT_LABEL_FA[cert.kind] ?? cert.kind}</span>
-                  <span className="text-muted"> — {cert.issuer}</span>
+                  <span className="font-bold text-ink">{CERT_LABEL_FA[cert.kind] ?? cert.kind}</span>
+                  <span className="text-muted text-xs"> — صادرکننده: {cert.issuer}</span>
                   {cert.referenceNo && (
                     <>
                       {" "}
-                      <span className="ltr-run text-sm text-muted">({cert.referenceNo})</span>
+                      <span className="ltr-run text-xs text-muted font-mono">({cert.referenceNo})</span>
                     </>
                   )}
                 </div>
-                <div className="flex items-baseline gap-3 text-sm">
+                <div className="flex items-baseline gap-3 text-xs">
                   <span className="text-muted">{formatJalali(cert.issuedAt)}</span>
-                  <a href={cert.fileUrl} className="text-brand hover:underline">
-                    مشاهده
+                  <a href={cert.fileUrl} className="font-bold text-brand hover:underline">
+                    مشاهده سند ←
                   </a>
                 </div>
               </li>
@@ -160,7 +165,7 @@ export default async function LotPassportPage({ params }: PageProps) {
         </section>
       )}
 
-      <section className="mb-8 rounded-lg border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
+      <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
         <h2 className="mb-1 text-lg font-semibold">سابقه قیمت هر کیلوگرم</h2>
         <p className="mb-4 text-sm text-muted">
           قیمت این محموله از زمان ورود تا امروز. چیزی پنهان نمی‌کنیم.

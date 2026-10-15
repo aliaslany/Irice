@@ -64,45 +64,48 @@ export default async function CheckoutPage() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
-        <h1 className="text-2xl font-bold">تسویه‌حساب</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">تسویه‌حساب و ثبت نهایی</h1>
 
-        <section className="rounded-lg border border-line bg-surface p-5">
-          <h2 className="mb-3 font-semibold">اقلام سفارش</h2>
-          <ul className="divide-y divide-line">
+        <section className="rounded-2xl border border-line/70 bg-surface p-6 shadow-[var(--shadow-card)]">
+          <h2 className="mb-3 font-bold text-base text-ink border-b border-line/60 pb-2">اقلام سفارش شما</h2>
+          <ul className="divide-y divide-line/60">
             {lines.map((line) => (
-              <li key={line.itemId} className="flex items-center justify-between py-2 text-sm">
-                <span>
-                  {line.varietyNameFa} — <Weight valueG={line.packSizeG} /> × {line.quantity}
+              <li key={line.itemId} className="flex items-center justify-between py-3 text-sm">
+                <span className="font-medium text-ink">
+                  {line.varietyNameFa} — <span className="text-muted"><Weight valueG={line.packSizeG} /> × {line.quantity} کیسه</span>
                 </span>
-                <Price amountRial={line.lineTotalRial} />
+                <Price amountRial={line.lineTotalRial} className="font-extrabold text-brand-strong" />
               </li>
             ))}
           </ul>
         </section>
 
-        <section className="rounded-lg border border-line bg-surface p-5">
-          <details>
-            <summary className="cursor-pointer font-semibold">+ افزودن آدرس جدید</summary>
-            <form action={addAddressFormAction} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input name="recipientName" placeholder="نام گیرنده" required className="rounded-md border border-line px-3 py-2" />
+        <section className="rounded-2xl border border-line/70 bg-surface p-6 shadow-[var(--shadow-card)]">
+          <details className="group">
+            <summary className="cursor-pointer font-bold text-sm text-brand hover:text-brand-strong select-none flex items-center justify-between">
+              <span>+ افزودن نشانی جدید جهت تحویل سفارش</span>
+              <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <form action={addAddressFormAction} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 pt-3 border-t border-line/60">
+              <input name="recipientName" placeholder="نام و نام خانوادگی گیرنده" required className="rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none" />
               <input
                 name="recipientMobile"
-                placeholder="موبایل گیرنده (۰۹…)"
+                placeholder="شماره موبایل گیرنده (۰۹…)"
                 required
                 dir="ltr"
-                className="ltr-run rounded-md border border-line px-3 py-2"
+                className="ltr-run rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none"
               />
-              <input name="province" placeholder="استان" required className="rounded-md border border-line px-3 py-2" />
-              <input name="city" placeholder="شهر" required className="rounded-md border border-line px-3 py-2" />
+              <input name="province" placeholder="استان" required className="rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none" />
+              <input name="city" placeholder="شهر" required className="rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none" />
               <input
                 name="line1"
-                placeholder="آدرس کامل"
+                placeholder="نشانی پستی دقیق (خیابان، کوچه، پلاک، واحد)"
                 required
-                className="sm:col-span-2 rounded-md border border-line px-3 py-2"
+                className="sm:col-span-2 rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none"
               />
-              <input name="postalCode" placeholder="کد پستی (اختیاری)" className="rounded-md border border-line px-3 py-2" />
-              <button type="submit" className="rounded-md bg-brand px-4 py-2 font-semibold text-white sm:col-span-2">
-                ذخیره آدرس
+              <input name="postalCode" placeholder="کد پستی ۱۰ رقمی (اختیاری)" className="rounded-xl border border-line bg-surface-sunken/60 px-3.5 py-2 text-xs focus:bg-surface focus:border-brand focus:outline-none" />
+              <button type="submit" className="btn-press rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-strong sm:col-span-2">
+                ذخیره و ثبت نشانی
               </button>
             </form>
           </details>
