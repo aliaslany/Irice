@@ -33,9 +33,14 @@ function assert(cond, msg) {
 const browser = await chromium.launch(CHROMIUM_PATH ? { executablePath: CHROMIUM_PATH } : {});
 const context = await browser.newContext({ viewport: { width: 1100, height: 1600 } });
 const page = await context.newPage();
+await page.route(/(trustseal\.enamad\.ir|fonts\.googleapis\.com|fonts\.gstatic\.com)/, (route) => route.abort());
 page.on("pageerror", (e) => console.error("[pageerror]", String(e)));
 page.on("console", (m) => {
   if (m.type() === "error") console.error("[console.error]", m.text());
+});
+page.on("requestfailed", (r) => {
+  if (r.url().includes("enamad.ir") || r.url().includes("googleapis.com")) return;
+  console.error("[requestfailed]", r.method(), r.url(), r.failure()?.errorText);
 });
 
 /**

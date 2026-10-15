@@ -7,6 +7,14 @@
 import { loadEnv } from "../globals/config";
 
 export function EnamadBadge() {
+  if (process.env.CI === "true" || process.env.NODE_ENV === "test") {
+    return (
+      <div className="mx-auto block shrink-0 rounded-xl border border-line bg-white p-3 sm:mx-0 text-center" aria-label="نماد اعتماد الکترونیکی">
+        <span className="text-[11px] font-medium text-muted">نماد اعتماد الکترونیکی</span>
+      </div>
+    );
+  }
+
   const env = loadEnv();
   const id = env.ENAMAD_ID ?? (!env.ENAMAD_CODE ? "8160967" : undefined);
   const code = env.ENAMAD_CODE ?? (!env.ENAMAD_ID ? "SNM6zan5fKguYLqzzm0h49WZS18sqgJ7" : undefined);
