@@ -42,7 +42,12 @@ export function RiceFieldFooterAnimation() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
+    let animationFrameId = 0;
+    let isVisible = false;
+    let prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     let width = 0;
     let height = 0;
     let scrollSpeed = 0;
@@ -51,22 +56,6 @@ export function RiceFieldFooterAnimation() {
     let mouseX = -1000;
     let mouseY = -1000;
 
-    // Handle high DPI (Retina displays) for razor-sharp visual fidelity
-    const resize = () => {
-      if (!canvas || !containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width;
-      height = Math.max(180, Math.min(260, window.innerHeight * 0.28));
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.scale(dpr, dpr);
-    };
-
-    resize();
-    window.addEventListener("resize", resize);
 
     // Track scroll velocity for gentle dynamic wind
     const handleScroll = () => {
@@ -82,9 +71,11 @@ export function RiceFieldFooterAnimation() {
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
 
-    // Track mouse interaction
+    // Track mouse interaction locally within the footer container
+    const container = containerRef.current;
     const handleMouseMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
+      if (!isVisible || !container) return;
+      const rect = container.getBoundingClientRect();
       mouseX = e.clientX - rect.left;
       mouseY = e.clientY - rect.top;
     };
@@ -92,8 +83,10 @@ export function RiceFieldFooterAnimation() {
       mouseX = -1000;
       mouseY = -1000;
     };
-    window.addEventListener("mousemove", handleMouseMove);
-    canvas.addEventListener("mouseleave", handleMouseLeave);
+    if (container) {
+      container.addEventListener("mousemove", handleMouseMove);
+      container.addEventListener("mouseleave", handleMouseLeave);
+    }
 
     // Generate 55 delicate rice stalks
     const stalks: RiceStalk[] = [];
@@ -138,49 +131,77 @@ export function RiceFieldFooterAnimation() {
 
     let time = 0;
 
-    // Render loop
+    // Render single frame
     const render = () => {
+      if (width === 0 || height === 0) return;
       time += 0.025;
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Conceptual Morning Mist Sky Gradient (Seamlessly blending from page bg #fcfbf8)
+      // Detect dark mode dynamically to adapt atmospheric palette
+      const isDark =
+        typeof document !== "undefined" &&
+        (document.documentElement.dataset.theme === "dark" ||
+          (!document.documentElement.dataset.theme &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches));
+
+      // 1. Sky Gradient (Seamlessly blending from page background into footer)
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, "rgba(252, 251, 248, 0)"); // 100% transparent top!
-      skyGrad.addColorStop(0.45, "rgba(248, 245, 238, 0.4)");
-      skyGrad.addColorStop(0.8, "rgba(243, 239, 229, 0.75)");
-      skyGrad.addColorStop(1, "rgba(240, 235, 224, 0.95)");
+      if (isDark) {
+        skyGrad.addColorStop(0, "rgba(20, 19, 15, 0)"); // 100% transparent top blending from #14130f
+        skyGrad.addColorStop(0.45, "rgba(24, 23, 19, 0.45)");
+        skyGrad.addColorStop(0.8, "rgba(30, 28, 22, 0.75)");
+        skyGrad.addColorStop(1, "rgba(36, 33, 26, 0.95)"); // seamlessly joins #24211a
+      } else {
+        skyGrad.addColorStop(0, "rgba(252, 251, 248, 0)"); // 100% transparent top blending from #fcfbf8
+        skyGrad.addColorStop(0.45, "rgba(248, 245, 238, 0.4)");
+        skyGrad.addColorStop(0.8, "rgba(243, 239, 229, 0.75)");
+        skyGrad.addColorStop(1, "rgba(245, 242, 234, 0.95)");
+      }
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Soft Warm Golden Dawn Reflection
-      const glowGrad = ctx.createRadialGradient(width * 0.5, height * 0.7, 10, width * 0.5, height * 0.7, width * 0.5);
-      glowGrad.addColorStop(0, "rgba(215, 175, 95, 0.12)");
-      glowGrad.addColorStop(0.6, "rgba(185, 140, 50, 0.03)");
-      glowGrad.addColorStop(1, "rgba(252, 251, 248, 0)");
+      // Warm Golden Dawn/Dusk Reflection
+      const glowGrad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.7,
+        10,
+        width * 0.5,
+        height * 0.7,
+        width * 0.5,
+      );
+      if (isDark) {
+        glowGrad.addColorStop(0, "rgba(217, 168, 79, 0.14)");
+        glowGrad.addColorStop(0.6, "rgba(184, 130, 38, 0.03)");
+        glowGrad.addColorStop(1, "rgba(20, 19, 15, 0)");
+      } else {
+        glowGrad.addColorStop(0, "rgba(215, 175, 95, 0.12)");
+        glowGrad.addColorStop(0.6, "rgba(185, 140, 50, 0.03)");
+        glowGrad.addColorStop(1, "rgba(252, 251, 248, 0)");
+      }
       ctx.fillStyle = glowGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Far Misty Alborz Mountain Ridges (Layer 1 - Watercolor Inkwash)
+      // 2. Far Misty Alborz Mountain Ridges (Layer 1)
       ctx.beginPath();
       ctx.moveTo(0, height * 0.62);
       ctx.bezierCurveTo(width * 0.2, height * 0.44, width * 0.35, height * 0.56, width * 0.55, height * 0.48);
       ctx.bezierCurveTo(width * 0.75, height * 0.4, width * 0.9, height * 0.54, width, height * 0.5);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(45, 75, 55, 0.08)";
+      ctx.fillStyle = isDark ? "rgba(123, 168, 116, 0.12)" : "rgba(45, 75, 55, 0.08)";
       ctx.fill();
 
-      // Mid Alborz Mountain Ridges with soft valley mist (Layer 2)
+      // Mid Alborz Mountain Ridges (Layer 2)
       ctx.beginPath();
       ctx.moveTo(0, height * 0.72);
       ctx.bezierCurveTo(width * 0.15, height * 0.62, width * 0.4, height * 0.72, width * 0.6, height * 0.63);
       ctx.bezierCurveTo(width * 0.8, height * 0.55, width * 0.92, height * 0.68, width, height * 0.65);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(35, 65, 45, 0.14)";
+      ctx.fillStyle = isDark ? "rgba(80, 125, 90, 0.2)" : "rgba(35, 65, 45, 0.14)";
       ctx.fill();
 
-      // 3. Migratory Birds Flight (Soft Charcoal/Sage Ink)
+      // 3. Migratory Caspian Birds Flight
       birds.forEach((bird) => {
         bird.x -= bird.speed * (1 + scrollSpeed * 0.3);
         bird.wingPhase += 0.1;
@@ -190,7 +211,7 @@ export function RiceFieldFooterAnimation() {
         ctx.save();
         ctx.translate(bird.x, bird.y);
         ctx.scale(bird.scale, bird.scale);
-        ctx.strokeStyle = "rgba(45, 60, 48, 0.55)";
+        ctx.strokeStyle = isDark ? "rgba(156, 194, 148, 0.6)" : "rgba(45, 60, 48, 0.55)";
         ctx.lineWidth = 1.4;
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -210,15 +231,15 @@ export function RiceFieldFooterAnimation() {
       ctx.bezierCurveTo(width * 0.25, height * 0.8, width * 0.7, height * 0.84, width, height * 0.81);
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
-      ctx.fillStyle = "rgba(235, 229, 216, 0.85)";
+      ctx.fillStyle = isDark ? "rgba(32, 30, 24, 0.9)" : "rgba(235, 229, 216, 0.85)";
       ctx.fill();
 
-      // Traditional Northern Kotam Pavilion (کتام شالیزار) in Earth Ink
+      // Traditional Northern Kotam Pavilion (کتام شالیزار)
       const hutX = width * 0.84;
       const hutY = height * 0.78;
       ctx.save();
       // Stilts
-      ctx.strokeStyle = "rgba(85, 65, 45, 0.55)";
+      ctx.strokeStyle = isDark ? "rgba(140, 115, 85, 0.65)" : "rgba(85, 65, 45, 0.55)";
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(hutX - 15, hutY + 14);
@@ -229,10 +250,10 @@ export function RiceFieldFooterAnimation() {
       ctx.lineTo(hutX, hutY - 4);
       ctx.stroke();
       // Floor
-      ctx.fillStyle = "rgba(90, 70, 50, 0.65)";
+      ctx.fillStyle = isDark ? "rgba(120, 95, 70, 0.75)" : "rgba(90, 70, 50, 0.65)";
       ctx.fillRect(hutX - 18, hutY - 6, 36, 3);
       // Thatched Roof
-      ctx.fillStyle = "rgba(165, 128, 65, 0.75)";
+      ctx.fillStyle = isDark ? "rgba(195, 155, 80, 0.8)" : "rgba(165, 128, 65, 0.75)";
       ctx.beginPath();
       ctx.moveTo(hutX, hutY - 26);
       ctx.lineTo(hutX - 22, hutY - 6);
@@ -241,8 +262,8 @@ export function RiceFieldFooterAnimation() {
       ctx.fill();
       // Warm Amber Lantern Light
       const lanternGlow = ctx.createRadialGradient(hutX, hutY - 11, 1, hutX, hutY - 11, 18);
-      lanternGlow.addColorStop(0, "rgba(225, 165, 55, 0.7)");
-      lanternGlow.addColorStop(0.6, "rgba(200, 135, 35, 0.18)");
+      lanternGlow.addColorStop(0, isDark ? "rgba(245, 190, 70, 0.85)" : "rgba(225, 165, 55, 0.7)");
+      lanternGlow.addColorStop(0.6, isDark ? "rgba(217, 168, 79, 0.3)" : "rgba(200, 135, 35, 0.18)");
       lanternGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = lanternGlow;
       ctx.beginPath();
@@ -285,8 +306,9 @@ export function RiceFieldFooterAnimation() {
             ctx.beginPath();
             ctx.moveTo(stalkBaseX, stalkBaseY);
             ctx.quadraticCurveTo(ctrlX, ctrlY, stalkTipX, stalkTipY);
-            ctx.strokeStyle =
-              stalk.layer === 1 ? "rgba(45, 80, 52, 0.7)" : "rgba(85, 115, 90, 0.4)";
+            ctx.strokeStyle = isDark
+              ? (stalk.layer === 1 ? "rgba(123, 168, 116, 0.75)" : "rgba(90, 130, 100, 0.45)")
+              : (stalk.layer === 1 ? "rgba(45, 80, 52, 0.7)" : "rgba(85, 115, 90, 0.4)");
             ctx.lineWidth = stalk.baseWidth;
             ctx.lineCap = "round";
             ctx.stroke();
@@ -306,8 +328,9 @@ export function RiceFieldFooterAnimation() {
 
               ctx.beginPath();
               ctx.ellipse(gx, gy, 3.2, 1.6, grainAngle, 0, Math.PI * 2);
-              ctx.fillStyle =
-                stalk.layer === 1 ? "rgba(195, 145, 45, 0.85)" : "rgba(165, 125, 55, 0.55)";
+              ctx.fillStyle = isDark
+                ? (stalk.layer === 1 ? "rgba(217, 168, 79, 0.9)" : "rgba(185, 140, 60, 0.6)")
+                : (stalk.layer === 1 ? "rgba(195, 145, 45, 0.85)" : "rgba(165, 125, 55, 0.55)");
               ctx.fill();
             }
           });
@@ -323,21 +346,127 @@ export function RiceFieldFooterAnimation() {
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(195, 145, 40, ${p.alpha * 0.6})`;
+        ctx.fillStyle = isDark
+          ? `rgba(217, 168, 79, ${p.alpha * 0.7})`
+          : `rgba(195, 145, 40, ${p.alpha * 0.6})`;
         ctx.fill();
       });
-
-      animationFrameId = requestAnimationFrame(render);
     };
 
-    render();
+    // Handle high DPI (Retina displays) for razor-sharp visual fidelity
+    const resize = () => {
+      if (!canvas || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = rect.width;
+      height = Math.max(180, Math.min(260, window.innerHeight * 0.28));
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.scale(dpr, dpr);
+
+      // Render static frame on resize if animation is idle
+      if (!isVisible || prefersReducedMotion) {
+        render();
+      }
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    // Animation loop guarded by IntersectionObserver and prefers-reduced-motion
+    const loop = () => {
+      if (!isVisible || prefersReducedMotion) {
+        animationFrameId = 0;
+        return;
+      }
+      render();
+      animationFrameId = requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (prefersReducedMotion) {
+        render();
+        return;
+      }
+      if (isVisible && !animationFrameId) {
+        animationFrameId = requestAnimationFrame(loop);
+      }
+    };
+
+    const stopLoop = () => {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    };
+
+    // IntersectionObserver to preserve battery and CPU when footer is offscreen
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined" && containerRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const [entry] = entries;
+          isVisible = entry?.isIntersecting ?? false;
+          if (isVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { rootMargin: "100px", threshold: 0.05 },
+      );
+      observer.observe(containerRef.current);
+    } else {
+      isVisible = true;
+      startLoop();
+    }
+
+    // Media query listener for prefers-reduced-motion
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const handleMotionChange = (e: MediaQueryListEvent) => {
+      prefersReducedMotion = e.matches;
+      if (prefersReducedMotion) {
+        stopLoop();
+        render();
+      } else if (isVisible) {
+        startLoop();
+      }
+    };
+    motionQuery.addEventListener("change", handleMotionChange);
+
+    // Media query listener for prefers-color-scheme to update dark/light palette immediately
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleColorSchemeChange = () => {
+      render();
+    };
+    colorSchemeQuery.addEventListener("change", handleColorSchemeChange);
+
+    // MutationObserver to detect dataset.theme changes on documentElement
+    let themeObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined") {
+      themeObserver = new MutationObserver(() => {
+        render();
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+    }
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
+      observer?.disconnect();
+      themeObserver?.disconnect();
+      motionQuery.removeEventListener("change", handleMotionChange);
+      colorSchemeQuery.removeEventListener("change", handleColorSchemeChange);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("mousemove", handleMouseMove);
-      canvas.removeEventListener("mouseleave", handleMouseLeave);
+      if (container) {
+        container.removeEventListener("mousemove", handleMouseMove);
+        container.removeEventListener("mouseleave", handleMouseLeave);
+      }
       if (scrollTimeout) clearTimeout(scrollTimeout);
     };
   }, []);
@@ -345,15 +474,34 @@ export function RiceFieldFooterAnimation() {
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-hidden select-none pointer-events-none"
+      className="relative w-full overflow-hidden select-none"
       style={{ minHeight: "180px" }}
       aria-hidden="true"
     >
       <canvas
         ref={canvasRef}
-        className="block w-full"
+        className="block w-full pointer-events-none"
         style={{ display: "block" }}
       />
+
+      {/* Lightweight Provenance Storytelling Overlay Pins (No heavy stalk-event attachments) */}
+      <div className="pointer-events-auto absolute inset-0 mx-auto flex max-w-6xl items-end justify-between px-4 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line/60 bg-surface/85 px-3 py-1 text-[11px] font-semibold text-ink shadow-xs backdrop-blur-xs transition hover:bg-surface">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" />
+            <span>شالیزارهای فریدونکنار و آستانه اشرفیه</span>
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-line/60 bg-surface/85 px-3 py-1 text-[11px] font-medium text-muted shadow-xs backdrop-blur-xs">
+            <span>دامنه مه‌آلود البرز و شالیکوبی سنتی</span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-surface/85 px-3 py-1 text-[11px] font-semibold text-accent shadow-xs backdrop-blur-xs transition hover:bg-surface">
+            <span>🌾 پیوند بی‌واسطه شالیزار تا سفره</span>
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

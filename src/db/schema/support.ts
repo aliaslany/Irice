@@ -48,6 +48,7 @@ export const returnRequests = pgTable(
     resolutionNote: text("resolution_note"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     // One open request per order at a time — see the app-level check before
@@ -89,6 +90,7 @@ export const reviews = pgTable(
      */
     isPublished: boolean("is_published").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     unique("reviews_customer_variety_unique").on(table.customerId, table.varietyId),

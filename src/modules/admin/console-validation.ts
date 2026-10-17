@@ -28,15 +28,15 @@ export interface ConsoleListOptions {
 
 /** Only these fields may be used in SQL ordering/filtering. */
 export const listFields: Record<ConsoleResource, { sorts: readonly string[]; filters: readonly string[]; defaultSort: string }> = {
-  varieties: { sorts: ["id", "slug", "nameFa", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "grainType"], defaultSort: "sortOrder" },
-  lots: { sorts: ["id", "code", "harvestYear", "pricePerKgRial", "quantityOnHandG", "quantityReservedG", "status", "createdAt"], filters: ["id", "ids", "q", "status", "varietyId"], defaultSort: "createdAt" },
-  skus: { sorts: ["id", "packSizeG", "priceRial", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "lotId"], defaultSort: "createdAt" },
-  orders: { sorts: ["id", "orderNumber", "status", "totalRial", "createdAt", "paidAt", "fulfilledAt"], filters: ["id", "ids", "q", "status", "customerId"], defaultSort: "createdAt" },
-  payments: { sorts: ["id", "status", "provider", "amountRial", "requestedAt", "verifiedAt"], filters: ["id", "ids", "q", "status", "provider", "orderId"], defaultSort: "requestedAt" },
-  customers: { sorts: ["id", "mobile", "displayName", "createdAt"], filters: ["id", "ids", "q"], defaultSort: "createdAt" },
-  reviews: { sorts: ["id", "rating", "isPublished", "createdAt"], filters: ["id", "ids", "q", "isPublished", "varietyId"], defaultSort: "createdAt" },
-  returns: { sorts: ["id", "status", "requestedAt", "resolvedAt"], filters: ["id", "ids", "q", "status", "orderId", "customerId"], defaultSort: "requestedAt" },
-  users: { sorts: ["id", "name", "email", "role", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "role", "isActive"], defaultSort: "createdAt" },
+  varieties: { sorts: ["id", "slug", "nameFa", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "grainType", "isDeleted"], defaultSort: "sortOrder" },
+  lots: { sorts: ["id", "code", "harvestYear", "pricePerKgRial", "quantityOnHandG", "quantityReservedG", "status", "createdAt"], filters: ["id", "ids", "q", "status", "varietyId", "isDeleted"], defaultSort: "createdAt" },
+  skus: { sorts: ["id", "packSizeG", "priceRial", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "lotId", "isDeleted"], defaultSort: "createdAt" },
+  orders: { sorts: ["id", "orderNumber", "status", "totalRial", "createdAt", "paidAt", "fulfilledAt"], filters: ["id", "ids", "q", "status", "customerId", "isDeleted"], defaultSort: "createdAt" },
+  payments: { sorts: ["id", "status", "provider", "amountRial", "requestedAt", "verifiedAt"], filters: ["id", "ids", "q", "status", "provider", "orderId", "isDeleted"], defaultSort: "requestedAt" },
+  customers: { sorts: ["id", "mobile", "displayName", "createdAt"], filters: ["id", "ids", "q", "isDeleted"], defaultSort: "createdAt" },
+  reviews: { sorts: ["id", "rating", "isPublished", "createdAt"], filters: ["id", "ids", "q", "isPublished", "varietyId", "isDeleted"], defaultSort: "createdAt" },
+  returns: { sorts: ["id", "status", "requestedAt", "resolvedAt"], filters: ["id", "ids", "q", "status", "orderId", "customerId", "isDeleted"], defaultSort: "requestedAt" },
+  users: { sorts: ["id", "name", "email", "role", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "role", "isActive", "isDeleted"], defaultSort: "createdAt" },
   auditLogs: { sorts: ["id", "actorName", "action", "resource", "createdAt"], filters: ["id", "ids", "q", "resource", "actorId", "action", "recordId"], defaultSort: "createdAt" },
 };
 
@@ -67,6 +67,9 @@ export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOpt
       filter[key] = consoleId(String(value));
     } else if (["isPublished", "isActive"].includes(key)) {
       if (typeof value !== "boolean") throw new DomainError("VALIDATION");
+    } else if (key === "isDeleted") {
+      if (typeof value !== "boolean" && typeof value !== "string") throw new DomainError("VALIDATION");
+      if (typeof value === "string" && !["true", "false", "all"].includes(value)) throw new DomainError("VALIDATION");
     } else if (typeof value !== "string" || value.length > (key === "q" ? 200 : 64)) {
       throw new DomainError("VALIDATION");
     }
@@ -104,7 +107,7 @@ const varietyShape = {
   descriptionFa: z.string().max(30_000).nullable(),
   attributes: z.record(z.string().max(80), z.string().max(2000)).refine((v) => Object.keys(v).length <= 40),
   heroImageUrl: safeImageUrl,
-  sortOrder: z.number().int().min(-10000).max(10000),
+  sortOrder: z.coerce.number().int().min(-10000).max(10000),
   isPublished: z.boolean(),
 };
 export const createVarietySchema = z.object({
@@ -118,8 +121,103 @@ export const createVarietySchema = z.object({
   sortOrder: varietyShape.sortOrder.optional(),
   isPublished: varietyShape.isPublished.optional(),
 }).strict();
-export const updateVarietySchema = z.object(varietyShape).partial().strict().refine((v) => Object.keys(v).length > 0);
-export const updateReviewSchema = z.object({ isPublished: z.boolean() }).strict();
+export const updateVarietySchema = z.object(varietyShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const lotShape = {
+  varietyId: z.string().uuid(),
+  code: z.string().trim().min(1).max(32),
+  originProvince: z.string().trim().min(1).max(64),
+  originCity: z.string().trim().min(1).max(64),
+  millName: z.string().trim().max(128).nullable().optional(),
+  harvestYear: z.coerce.number().int().min(1380).max(1500),
+  cropCycle: z.enum(["first", "ratoon"]),
+  grade: z.enum(["momtaz", "darajeh_yek", "darajeh_do", "daneh_shekasteh"]),
+  pricePerKgRial: z.coerce.number().int().min(1),
+  costPerKgRial: z.coerce.number().int().min(0).nullable().optional(),
+  quantityOnHandG: z.coerce.number().int().min(0),
+  quantityReservedG: z.coerce.number().int().min(0).optional(),
+  moisturePct: z.union([z.string(), z.number()]).nullable().optional(),
+  brokenGrainPct: z.union([z.string(), z.number()]).nullable().optional(),
+  status: z.enum(["incoming", "active", "depleted", "quarantined", "archived"]),
+  notes: z.string().max(2000).nullable().optional(),
+};
+export const createLotSchema = z.object(lotShape).strict();
+export const updateLotSchema = z.object(lotShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const skuShape = {
+  lotId: z.string().uuid(),
+  packSizeG: z.coerce.number().int().min(1),
+  priceRial: z.coerce.number().int().min(1),
+  packagingFeeRial: z.coerce.number().int().min(0).optional(),
+  barcode: z.string().trim().max(32).nullable().optional(),
+  isActive: z.boolean().optional(),
+};
+export const createSkuSchema = z.object(skuShape).strict();
+export const updateSkuSchema = z.object(skuShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const orderShape = {
+  orderNumber: z.string().trim().max(16).optional(),
+  customerId: z.string().uuid(),
+  shipRecipientName: z.string().trim().min(1).max(128),
+  shipRecipientMobile: z.string().trim().regex(/^09[0-9]{9}$/),
+  shipProvince: z.string().trim().min(1).max(64),
+  shipCity: z.string().trim().min(1).max(64),
+  shipLine1: z.string().trim().min(1),
+  shipPostalCode: z.string().trim().max(10).nullable().optional(),
+  status: z.enum(["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"]).optional(),
+  subtotalRial: z.coerce.number().int().min(0),
+  shippingFeeRial: z.coerce.number().int().min(0).optional(),
+  discountRial: z.coerce.number().int().min(0).optional(),
+  totalRial: z.coerce.number().int().min(0),
+  totalWeightG: z.coerce.number().int().min(0),
+};
+export const createOrderSchema = z.object(orderShape).strict();
+export const updateOrderSchema = z.object(orderShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const paymentShape = {
+  orderId: z.string().uuid(),
+  provider: z.enum(["zarinpal", "fake"]),
+  authority: z.string().trim().max(64).optional(),
+  status: z.enum(["pending", "paid", "failed"]).optional(),
+  amountRial: z.coerce.number().int().min(1),
+  refId: z.string().trim().max(64).nullable().optional(),
+  failureReason: z.string().max(2000).nullable().optional(),
+};
+export const createPaymentSchema = z.object(paymentShape).strict();
+export const updatePaymentSchema = z.object(paymentShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const customerShape = {
+  mobile: z.string().trim().regex(/^09[0-9]{9}$/, "شماره موبایل باید ۱۱ رقم با پیش‌شماره ۰۹ باشد."),
+  displayName: z.string().trim().max(128).nullable().optional(),
+};
+export const createCustomerSchema = z.object(customerShape).strict();
+export const updateCustomerSchema = z.object(customerShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const reviewShape = {
+  varietyId: z.string().uuid(),
+  customerId: z.string().uuid(),
+  orderId: z.string().uuid(),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().max(2000).nullable().optional(),
+  isPublished: z.boolean().optional(),
+};
+export const createReviewSchema = z.object(reviewShape).strict();
+export const updateReviewSchema = z.object({
+  isPublished: z.boolean().optional(),
+  restore: z.boolean().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0);
+
+export const returnShape = {
+  orderId: z.string().uuid(),
+  customerId: z.string().uuid(),
+  reason: z.string().trim().min(1),
+  status: z.enum(["requested", "approved", "completed", "rejected"]).optional(),
+  refundRial: z.coerce.number().int().min(0).nullable().optional(),
+  resolutionNote: z.string().trim().max(2000).nullable().optional(),
+};
+export const createReturnSchema = z.object(returnShape).strict();
+export const updateReturnSchema = z.object(returnShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
 

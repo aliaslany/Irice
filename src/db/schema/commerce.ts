@@ -115,6 +115,7 @@ export const orders = pgTable(
      * system actually has to that.
      */
     fulfilledAt: timestamp("fulfilled_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     index("orders_customer_idx").on(table.customerId, table.createdAt),
@@ -181,6 +182,7 @@ export const payments = pgTable(
     failureReason: text("failure_reason"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     index("payments_order_idx").on(table.orderId),

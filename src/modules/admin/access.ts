@@ -7,42 +7,42 @@ export interface AdminIdentity {
   name: string;
   role: AdminRole;
 }
-export type AdminAction = "list" | "show" | "create" | "edit" | "fulfill" | "verify" | "approve" | "reject";
+export type AdminAction = "list" | "show" | "create" | "edit" | "delete" | "fulfill" | "verify" | "approve" | "reject";
 
 const READ: readonly AdminAction[] = ["list", "show"];
 const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   admin: {
     dashboard: READ,
-    varieties: [...READ, "create", "edit"],
-    lots: READ,
-    skus: READ,
-    orders: [...READ, "fulfill"],
-    payments: [...READ, "verify"],
-    customers: READ,
-    reviews: [...READ, "edit"],
-    returns: [...READ, "approve", "reject"],
-    users: [...READ, "create", "edit"],
+    varieties: [...READ, "create", "edit", "delete"],
+    lots: [...READ, "create", "edit", "delete"],
+    skus: [...READ, "create", "edit", "delete"],
+    orders: [...READ, "create", "edit", "delete", "fulfill"],
+    payments: [...READ, "create", "edit", "delete", "verify"],
+    customers: [...READ, "create", "edit", "delete"],
+    reviews: [...READ, "create", "edit", "delete"],
+    returns: [...READ, "create", "edit", "delete", "approve", "reject"],
+    users: [...READ, "create", "edit", "delete"],
     auditLogs: READ,
     certificates: [...READ, "create"],
   },
   content: {
     dashboard: READ,
     varieties: [...READ, "create", "edit"],
-    lots: READ,
-    skus: READ,
-    reviews: [...READ, "edit"],
+    lots: [...READ, "create", "edit"],
+    skus: [...READ, "create", "edit"],
+    reviews: [...READ, "create", "edit"],
     certificates: [...READ, "create"],
   },
   orders: {
     dashboard: READ,
-    orders: [...READ, "fulfill"],
-    returns: [...READ, "approve", "reject"],
-    customers: READ,
+    orders: [...READ, "create", "edit", "fulfill"],
+    returns: [...READ, "create", "edit", "approve", "reject"],
+    customers: [...READ, "create", "edit"],
   },
   finance: {
     dashboard: READ,
-    orders: READ,
-    payments: [...READ, "verify"],
+    orders: [...READ, "create", "edit"],
+    payments: [...READ, "create", "edit", "verify"],
   },
 };
 

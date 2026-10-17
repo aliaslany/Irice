@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema } from "./console-validation";
+import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema } from "./console-validation";
 
 describe("admin input validation", () => {
   it("permits safe content fields and rejects mass assignment into prices or IDs", () => {
@@ -29,5 +29,33 @@ describe("admin input validation", () => {
   it("rejects oversized chunked JSON before parsing it", async () => {
     const request = new Request("https://azdast.ir/api/admin/varieties", { method: "POST", headers: { Origin: "https://azdast.ir", "Content-Type": "application/json" }, body: JSON.stringify({ descriptionFa: "x".repeat(70_000) }) });
     await expect(consoleBody(request, "https://azdast.ir")).rejects.toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("validates lot creation and inventory amounts", () => {
+    const validLot = {
+      varietyId: "964538b3-0fa9-48ad-b2eb-676ec244c025",
+      code: "HSH-1405-01",
+      originProvince: "مازندران",
+      originCity: "فریدونکنار",
+      harvestYear: 1405,
+      cropCycle: "first",
+      grade: "momtaz",
+      pricePerKgRial: 2000000,
+      quantityOnHandG: 500000,
+      status: "active",
+    };
+    expect(createLotSchema.safeParse(validLot).success).toBe(true);
+    expect(createLotSchema.safeParse({ ...validLot, quantityOnHandG: -5 }).success).toBe(false);
+    expect(updateLotSchema.safeParse({ quantityOnHandG: 1000000 }).success).toBe(true);
+  });
+
+  it("accepts isDeleted filter in listOptions", () => {
+    const url = new URL("https://azdast.ir/api/admin/lots");
+    url.searchParams.set("filter", JSON.stringify({ isDeleted: "true" }));
+    const opts = listOptions(url, "lots");
+    expect(opts.filter.isDeleted).toBe("true");
+
+    url.searchParams.set("filter", JSON.stringify({ isDeleted: "invalid" }));
+    expect(() => listOptions(url, "lots")).toThrow();
   });
 });

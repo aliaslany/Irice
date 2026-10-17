@@ -26,7 +26,11 @@ export default function GuidesPage() {
         </p>
       </section>
 
-      <BuyingGuideSection className="mb-12" />
+      <div id="passport">
+        <div id="shipping">
+          <BuyingGuideSection className="mb-12" />
+        </div>
+      </div>
 
       <h2 className="mb-4 text-xl font-bold">مقالات تخصصی شناخت، پخت و نگهداری</h2>
       <GuideList articles={GUIDE_ARTICLES} />

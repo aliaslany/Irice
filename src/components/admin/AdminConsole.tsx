@@ -27,9 +27,11 @@ import { adminI18nProvider } from "./i18n";
 import { AdminDashboard } from "./Dashboard";
 import { AdminLoginPage } from "./LoginPage";
 import {
-  AuditList, AuditShow, CustomerList, CustomerShow, LotList, LotShow, OrderList, OrderShow,
-  PaymentList, PaymentShow, ReturnList, ReturnShow, ReviewEdit, ReviewList,
-  SkuList, SkuShow, UserCreate, UserEdit, UserList, VarietyCreate, VarietyEdit, VarietyList,
+  AuditList, AuditShow, CustomerCreate, CustomerEdit, CustomerList, CustomerShow,
+  LotCreate, LotEdit, LotList, LotShow, OrderCreate, OrderEdit, OrderList, OrderShow,
+  PaymentCreate, PaymentEdit, PaymentList, PaymentShow, ReturnCreate, ReturnEdit, ReturnList, ReturnShow,
+  ReviewCreate, ReviewEdit, ReviewList, ReviewShow, SkuCreate, SkuEdit, SkuList, SkuShow,
+  UserCreate, UserEdit, UserList, UserShow, VarietyCreate, VarietyEdit, VarietyList, VarietyShow,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -93,33 +95,33 @@ function resources(role: AdminRole) {
   return [
     ...(content ? [
       <Resource key="varieties" name="varieties" options={{ label: "محصولات و محتوا" }} icon={Inventory2Icon}
-        list={VarietyList} edit={VarietyEdit} create={VarietyCreate} recordRepresentation="nameFa" />,
+        list={VarietyList} show={VarietyShow} edit={VarietyEdit} create={VarietyCreate} recordRepresentation="nameFa" />,
       <Resource key="lots" name="lots" options={{ label: "محموله‌ها و موجودی" }} icon={WarehouseIcon}
-        list={LotList} show={LotShow} recordRepresentation="code" />,
+        list={LotList} show={LotShow} edit={LotEdit} create={LotCreate} recordRepresentation="code" />,
       <Resource key="skus" name="skus" options={{ label: "بسته‌بندی‌ها" }} icon={ShoppingBagIcon}
-        list={SkuList} show={SkuShow} recordRepresentation="barcode" />,
+        list={SkuList} show={SkuShow} edit={SkuEdit} create={SkuCreate} recordRepresentation="barcode" />,
     ] : []),
     ...((orders || finance) ? [
       <Resource key="orders" name="orders" options={{ label: "سفارش‌ها" }} icon={ReceiptLongIcon}
-        list={OrderList} show={OrderShow} recordRepresentation="orderNumber" />,
+        list={OrderList} show={OrderShow} edit={OrderEdit} create={OrderCreate} recordRepresentation="orderNumber" />,
     ] : []),
     ...(finance ? [
       <Resource key="payments" name="payments" options={{ label: "تراکنش‌ها" }} icon={PaymentsIcon}
-        list={PaymentList} show={PaymentShow} recordRepresentation="orderNumber" />,
+        list={PaymentList} show={PaymentShow} edit={PaymentEdit} create={PaymentCreate} recordRepresentation="orderNumber" />,
     ] : []),
     ...(orders ? [
       <Resource key="returns" name="returns" options={{ label: "مرجوعی‌ها" }} icon={AssignmentReturnIcon}
-        list={ReturnList} show={ReturnShow} recordRepresentation="orderNumber" />,
+        list={ReturnList} show={ReturnShow} edit={ReturnEdit} create={ReturnCreate} recordRepresentation="orderNumber" />,
       <Resource key="customers" name="customers" options={{ label: "مشتریان" }} icon={PeopleIcon}
-        list={CustomerList} show={CustomerShow} recordRepresentation="mobile" />,
+        list={CustomerList} show={CustomerShow} edit={CustomerEdit} create={CustomerCreate} recordRepresentation="mobile" />,
     ] : []),
     ...(content ? [
       <Resource key="reviews" name="reviews" options={{ label: "نظرات مشتریان" }} icon={RateReviewIcon}
-        list={ReviewList} edit={ReviewEdit} recordRepresentation="varietyNameFa" />,
+        list={ReviewList} show={ReviewShow} edit={ReviewEdit} create={ReviewCreate} recordRepresentation="varietyNameFa" />,
     ] : []),
     ...(role === "admin" ? [
       <Resource key="users" name="users" options={{ label: "حساب‌های مدیران" }} icon={ManageAccountsIcon}
-        list={UserList} edit={UserEdit} create={UserCreate} recordRepresentation="name" />,
+        list={UserList} show={UserShow} edit={UserEdit} create={UserCreate} recordRepresentation="name" />,
       <Resource key="auditLogs" name="auditLogs" options={{ label: "سابقه تغییرات" }} icon={HistoryIcon}
         list={AuditList} show={AuditShow} recordRepresentation="action" />,
     ] : []),

@@ -86,3 +86,25 @@ describe("formatPercentFa()", () => {
     expect(formatPercentFa(5.74)).toBe("۵٫۷٪");
   });
 });
+
+describe("OTP and input normalization", () => {
+  it("converts 5-digit Persian and Arabic OTP codes to Latin digits", () => {
+    expect(toLatinDigits("۱۲۳۴۵")).toBe("12345");
+    expect(toLatinDigits("١٢٣٤٥")).toBe("12345");
+    expect(toLatinDigits("۰۸۹۶۴")).toBe("08964");
+  });
+
+  it("handles mixed keyboard lot codes and numerals", () => {
+    expect(toLatinDigits("HSH-۱۴۰۵-۰۲")).toBe("HSH-1405-02");
+    expect(toLatinDigits("TRM-١٤٠٤-٠١")).toBe("TRM-1404-01");
+  });
+
+  it("normalizes Persian and Arabic mobile numbers with whitespace or dashes", () => {
+    expect(normalizeMobile("۰۹۱۲۳۴۵۶۷۸۹")).toBe("09123456789");
+    expect(normalizeMobile("۰۹۱۲ ۳۴۵ ۶۷۸۹")).toBe("09123456789");
+    expect(normalizeMobile("۰۹۱۲-۳۴۵-۶۷۸۹")).toBe("09123456789");
+    expect(normalizeMobile("٠٩١٢٣٤٥٦٧٨٩")).toBe("09123456789");
+    expect(normalizeMobile("+98 912 345 6789")).toBe("09123456789");
+  });
+});
+

@@ -69,6 +69,19 @@ export function StatusField({ source = "status", label = "وضعیت" }: { sourc
   }} />;
 }
 
+export const recordStatusChoices = [
+  { id: "false", name: "فقط فعال‌ها" },
+  { id: "true", name: "حذف‌شده‌ها (سطل زباله)" },
+  { id: "all", name: "همه رکوردها" },
+];
+
+export function DeletedStatusField({ label = "حذف" }: { label?: string }) {
+  return <FunctionField label={label} render={(record) => {
+    if (!record?.deletedAt) return null;
+    return <Chip label="حذف‌شده" color="error" size="small" sx={{ fontWeight: 700, bgcolor: "#ffebee", color: "#c62828", border: "1px solid #ef9a9a" }} />;
+  }} />;
+}
+
 export function JsonField({ source, label }: { source: string; label: string }) {
   return <FunctionField source={source} label={label} render={(record) => <Typography
     component="pre" variant="body2" dir="ltr"

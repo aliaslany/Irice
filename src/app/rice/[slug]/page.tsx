@@ -138,61 +138,75 @@ export default async function VarietyPage({ params }: PageProps) {
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {(() => {
               const seen = new Set<number>();
-              return lots.flatMap(({ lot, skus }) =>
-                skus
-                  .filter((sku) => {
-                    if (seen.has(sku.packSizeG)) return false;
-                    seen.add(sku.packSizeG);
-                    return true;
-                  })
-                  .map((sku) => {
-                    const isSample = sku.packSizeG < 1000;
-                    const kg = Math.round(sku.packSizeG / 1000);
-                    const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
-                    return (
-                      <li
-                        key={sku.id}
-                        className={`group flex flex-col justify-between rounded-xl border p-4 text-center transition-all duration-200 hover:shadow-xs ${
-                          isSample
-                            ? "border-accent/70 bg-accent/5 ring-1 ring-accent/30 hover:border-accent hover:bg-accent/10"
-                            : "border-line/80 bg-surface-sunken/40 hover:border-accent hover:bg-surface"
-                        }`}
-                      >
-                        <div>
-                          {isSample ? (
-                            <span className="inline-block rounded-md bg-accent/20 px-2 py-0.5 text-[11px] font-extrabold text-accent">
-                              ✨ نمونه پخت ({toPersianDigits(String(sku.packSizeG))} گرم)
-                            </span>
-                          ) : (
-                            <span className="inline-block rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
-                              کیسه {toPersianDigits(String(kg))} کیلویی
-                            </span>
-                          )}
+              const allSkus = lots
+                .flatMap(({ lot, skus }) => skus)
+                .filter((sku) => {
+                  if (seen.has(sku.packSizeG)) return false;
+                  seen.add(sku.packSizeG);
+                  return true;
+                })
+                .sort((a, b) => a.packSizeG - b.packSizeG);
 
-                          <div className="mt-2 mb-1">
-                            <Price amountRial={sku.priceRial} className="text-lg font-extrabold text-brand-strong" />
-                          </div>
+              return allSkus.map((sku) => {
+                const isSample = sku.packSizeG < 1000;
+                const kg = Math.round(sku.packSizeG / 1000);
+                const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
+                const isFamilyValue = sku.packSizeG >= 10000;
 
-                          <div className="text-[11px] text-muted mb-3">
-                            هر کیلو <Price amountRial={perKg} />
-                          </div>
+                return (
+                  <li
+                    key={sku.id}
+                    className={`group flex flex-col justify-between rounded-2xl border p-4 sm:p-5 text-center transition-all duration-200 hover:shadow-luxury ${
+                      isSample
+                        ? "border-accent/70 bg-accent/5 ring-1 ring-accent/30 hover:border-accent hover:bg-accent/10"
+                        : isFamilyValue
+                          ? "border-brand/40 bg-surface ring-1 ring-brand/15 hover:border-brand shadow-xs"
+                          : "border-line/80 bg-surface-sunken/40 hover:border-accent hover:bg-surface"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-center gap-1.5 mb-2">
+                        {isSample ? (
+                          <span className="inline-block rounded-md bg-accent/20 px-2.5 py-0.5 text-[11px] font-extrabold text-accent">
+                            ✨ نمونه پخت ({toPersianDigits(String(sku.packSizeG))} گرم)
+                          </span>
+                        ) : isFamilyValue ? (
+                          <span className="inline-block rounded-md bg-brand/15 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-strong">
+                            کیسه {toPersianDigits(String(kg))} کیلویی · صرفه اقتصادی
+                          </span>
+                        ) : (
+                          <span className="inline-block rounded-md bg-brand/10 px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                            کیسه {toPersianDigits(String(kg))} کیلویی
+                          </span>
+                        )}
+                      </div>
 
-                          {isSample && (
-                            <p className="mb-3 text-[10px] text-accent font-medium leading-tight">
-                              مناسب ۲ تا ۳ پیمانه پلو جهت تست عطر
-                            </p>
-                          )}
-                        </div>
+                      <div className="mt-2 mb-1">
+                        <Price amountRial={sku.priceRial} className="text-xl font-extrabold text-brand-strong" />
+                      </div>
 
-                        <AddToCartButton
-                          varietyId={variety.id}
-                          varietyName={variety.nameFa}
-                          packSizeG={sku.packSizeG}
-                        />
-                      </li>
-                    );
-                  }),
-              );
+                      <div className="text-xs text-muted mb-3 flex items-center justify-center gap-1">
+                        <span>نرخ هر کیلوگرم:</span>
+                        <Price amountRial={perKg} className="font-semibold text-ink" />
+                      </div>
+
+                      {isSample && (
+                        <p className="mb-3 text-[11px] text-accent font-medium leading-tight">
+                          مناسب ۲ تا ۳ پیمانه پلو جهت ارزیابی عطر و ری در منزل
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-line/40">
+                      <AddToCartButton
+                        varietyId={variety.id}
+                        varietyName={variety.nameFa}
+                        packSizeG={sku.packSizeG}
+                      />
+                    </div>
+                  </li>
+                );
+              });
             })()}
           </ul>
 

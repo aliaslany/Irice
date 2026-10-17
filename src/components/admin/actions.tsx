@@ -5,7 +5,7 @@ import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, FormControlLabel, Stack, TextField,
 } from "@mui/material";
-import { useNotify, usePermissions, useRecordContext, useRefresh } from "react-admin";
+import { useDataProvider, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
 import { apiRequest } from "./providers";
 
 function ConfirmAction({ label, resource, action, message, success, note, requireGoods, color = "primary" }: {
@@ -108,3 +108,60 @@ export function ReturnOperations() {
     </Stack>
   </Stack>;
 }
+
+export function RestoreButton() {
+  const record = useRecordContext();
+  const resource = useResourceContext();
+  const dataProvider = useDataProvider();
+  const notify = useNotify();
+  const refresh = useRefresh();
+  const [busy, setBusy] = useState(false);
+
+  if (!record?.deletedAt || !resource) return null;
+
+  const handleRestore = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setBusy(true);
+    try {
+      await dataProvider.update(resource, {
+        id: record.id,
+        data: { restore: true },
+        previousData: record,
+      });
+      notify("رکورد با موفقیت بازیابی شد.", { type: "success" });
+      refresh();
+    } catch {
+      notify("خطا در بازیابی رکورد.", { type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button
+      variant="outlined"
+      color="success"
+      size="small"
+      onClick={handleRestore}
+      disabled={busy}
+      sx={{ mx: 0.5 }}
+    >
+      بازیابی
+    </Button>
+  );
+}
+
+export function DeletedRecordBanner() {
+  const record = useRecordContext();
+  if (!record?.deletedAt) return null;
+  return (
+    <Alert
+      severity="warning"
+      sx={{ mb: 2, display: "flex", alignItems: "center", justifyContent: "space-between" }}
+      action={<RestoreButton />}
+    >
+      این رکورد در تاریخ {new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "short", timeStyle: "short" }).format(new Date(String(record.deletedAt)))} حذف شده است و فقط برای مدیر ارشد در دسترس است.
+    </Alert>
+  );
+}
+

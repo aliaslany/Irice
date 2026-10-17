@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { BrandSeal } from "./BrandSeal";
 import { SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
+import { toLatinDigits } from "../globals/digits";
 
 interface CartSummary {
   itemCount: number;
@@ -23,6 +24,9 @@ export function HeaderClient() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isPassportModalOpen, setIsPassportModalOpen] = useState(false);
+  const [passportCode, setPassportCode] = useState("");
+  const [passportError, setPassportError] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Fetch initial summary
@@ -83,30 +87,69 @@ export function HeaderClient() {
     };
   }, []);
 
+  const router = useRouter();
+
   // Close mobile menu on route change
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  // Close passport modal on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isPassportModalOpen) {
+        setIsPassportModalOpen(false);
+        setPassportError(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isPassportModalOpen]);
+
+  const normalizeLotCode = (input: string): string => {
+    return toLatinDigits(input).trim().toUpperCase().replace(/[\s_]+/g, "-");
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
-    const query = searchQuery.trim();
-    // If lot code format, go to lot passport
-    if (query.toUpperCase().includes("-")) {
-      window.location.href = `/lot/${query.toUpperCase()}`;
+    const clean = toLatinDigits(searchQuery).trim();
+    if (!clean) return;
+    const lotCandidate = normalizeLotCode(clean);
+    // If lot code format (e.g. THM-1405-03 or THM-1405), go to lot passport
+    if (/^[A-Z]{2,4}-\d{4}(-\d{1,2})?$/.test(lotCandidate)) {
+      router.push(`/lot/${lotCandidate}`);
     } else {
-      window.location.href = `/?search=${encodeURIComponent(query)}`;
+      router.push(`/?search=${encodeURIComponent(clean)}`);
     }
   };
 
-  const isLotCandidate = searchQuery.trim().includes("-") || /^[a-zA-Z]{2,4}/i.test(searchQuery.trim());
+  const handlePassportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = normalizeLotCode(passportCode);
+    if (!clean) {
+      setPassportError("لطفاً کد محموله را وارد نمایید.");
+      return;
+    }
+    if (!/^[A-Z]{2,4}-\d{4}-\d{1,2}$/.test(clean)) {
+      setPassportError("فرمت کد نامعتبر است (الگوی صحیح: THM-1405-03)");
+      return;
+    }
+    setIsPassportModalOpen(false);
+    setPassportError(null);
+    router.push(`/lot/${clean}`);
+  };
+
+  const normalizedQuery = toLatinDigits(searchQuery).trim();
+  const isLotCandidate =
+    normalizedQuery.includes("-") ||
+    /^[a-zA-Z]{2,4}[\s\-_]\d/i.test(normalizedQuery) ||
+    /^[a-zA-Z]{2,4}$/i.test(normalizedQuery);
 
   return (
     <header className="sticky top-0 z-40 w-full transition-all">
-      {/* Toast Notification for Add-to-cart */}
+      {/* Toast Notification for Add-to-cart (Centered robustly in RTL) */}
       {toastMessage && (
-        <div className="fixed top-24 start-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-accent bg-surface px-5 py-3 text-sm text-ink shadow-[var(--shadow-luxury)] animate-in fade-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-24 inset-x-0 mx-auto w-fit max-w-md z-50 flex items-center gap-3 rounded-xl border border-accent bg-surface px-5 py-3 text-sm text-ink shadow-[var(--shadow-luxury)] animate-in fade-in slide-in-from-top-4 duration-200">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-success/20 text-success font-bold">
             ✓
           </span>
@@ -119,6 +162,7 @@ export function HeaderClient() {
           </a>
         </div>
       )}
+
 
       {/* 1. Top Trust Ribbon (نوار فوقانی اصالت و اعتماد) */}
       <div className="w-full bg-[#11331d] text-[#e3dcce] border-b border-[#255030]/60 text-xs py-1.5 px-4">
@@ -272,12 +316,13 @@ export function HeaderClient() {
 
           {/* Quick link to Lot Passport lookup */}
           <div className="hidden lg:flex items-center gap-3 shrink-0 text-xs">
-            <a
-              href="/guides#passport"
-              className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/5 px-2.5 py-0.5 text-accent font-semibold hover:bg-accent/10 transition"
+            <button
+              type="button"
+              onClick={() => setIsPassportModalOpen(true)}
+              className="btn-press inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/5 px-2.5 py-0.5 text-accent font-semibold hover:bg-accent/15 transition cursor-pointer"
             >
-              <span>📜 سامانه شناسنامه و استعلام QR</span>
-            </a>
+              <span>📜 سامانه استعلام شناسنامه محموله</span>
+            </button>
           </div>
         </div>
       </div>
@@ -313,7 +358,6 @@ export function HeaderClient() {
               { href: "/?cycle=second", label: "کشت دوم معطر" },
               { href: "/?grain=domsiah", label: "دمسیاه استخوانی" },
               { href: "/?grain=broken", label: "نیم‌دانه ممتاز" },
-              { href: "/guides#passport", label: "استعلام شناسنامه QR" },
             ].map(({ href, label }) => (
               <a
                 key={href}
@@ -324,6 +368,16 @@ export function HeaderClient() {
                 {label}
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setIsPassportModalOpen(true);
+              }}
+              className="rounded-lg border border-accent/40 bg-accent/5 p-2 font-semibold text-accent hover:bg-accent/10 text-right"
+            >
+              📜 استعلام شناسنامه
+            </button>
           </div>
 
           <div className="border-t border-line pt-3 flex flex-col gap-2 text-xs">
@@ -340,6 +394,122 @@ export function HeaderClient() {
             >
               {summary?.isLoggedIn ? "🎫 ورود به پنل کاربری" : "🔑 ورود به حساب کاربری"}
             </a>
+          </div>
+        </div>
+      )}
+
+      {/* Lightweight Lot Passport Verifier Modal */}
+      {isPassportModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="passport-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsPassportModalOpen(false);
+              setPassportError(null);
+            }
+          }}
+        >
+          <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-[var(--shadow-luxury)] text-ink">
+            <button
+              type="button"
+              onClick={() => {
+                setIsPassportModalOpen(false);
+                setPassportError(null);
+              }}
+              aria-label="بستن"
+              className="btn-press absolute top-4 left-4 flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted hover:text-ink hover:border-brand"
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent text-lg font-bold">
+                📜
+              </span>
+              <div>
+                <h3 id="passport-modal-title" className="text-lg font-bold text-ink">
+                  استعلام شناسنامه محموله برنج (Lot Passport)
+                </h3>
+                <p className="text-xs text-muted">
+                  شفافیت آزمایشگاهی از شالیزار تا سفره
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-muted leading-relaxed mt-3 mb-5">
+              کد شناسنامه درج‌شده روی کیسه یا بارکد متقال برنج را وارد فرمایید تا شهر و استان شالیزار، سال برداشت دقیق شمسی، درجه استاندارد و گواهی سنجش خلوص را ملاحظه کنید.
+            </p>
+
+            <form onSubmit={handlePassportSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="passport-code-input" className="block text-xs font-semibold text-ink mb-1.5">
+                  کد یکتای محموله:
+                </label>
+                <div className="relative">
+                  <input
+                    id="passport-code-input"
+                    type="text"
+                    autoFocus
+                    placeholder="مثلاً THM-1405-03 یا HSH-1405-02"
+                    value={passportCode}
+                    onChange={(e) => {
+                      setPassportCode(toLatinDigits(e.target.value).toUpperCase());
+                      setPassportError(null);
+                    }}
+                    className="ltr-run w-full rounded-xl border border-line bg-surface-sunken px-4 py-3 text-center text-base font-mono font-bold tracking-wider text-ink focus:border-brand focus:bg-surface focus:outline-none transition"
+                    dir="ltr"
+                  />
+                </div>
+                {passportError && (
+                  <p className="mt-1.5 text-xs text-danger">{passportError}</p>
+                )}
+              </div>
+
+              {/* Sample Chips for Fast Verification */}
+              <div>
+                <span className="text-[11px] text-muted block mb-1.5">
+                  نمونه کدهای فعال شالیزارهای شمال:
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {["THM-1405-03", "HSH-1405-02", "DMS-1405-01", "FJR-1405-05"].map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => {
+                        setPassportCode(code);
+                        setPassportError(null);
+                      }}
+                      className="ltr-run btn-press rounded-lg border border-line/70 bg-surface-sunken/80 px-2.5 py-1 text-xs font-mono text-muted hover:border-brand hover:text-brand"
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-line/50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPassportModalOpen(false);
+                    setPassportError(null);
+                  }}
+                  className="btn-press rounded-xl px-4 py-2 text-xs font-semibold text-muted hover:text-ink"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="btn-press flex items-center gap-1.5 rounded-xl bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-strong shadow-xs transition"
+                >
+                  <span>مشاهده شناسنامه و آزمون آزمایشگاهی</span>
+                  <span>←</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

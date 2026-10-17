@@ -8,8 +8,9 @@ import {
   consoleResource, consoleId, consoleBody, listOptions, validated, emptyActionSchema, returnActionSchema,
 } from "./console-validation";
 import {
-  listConsoleRecords, getConsoleRecord, createConsoleVariety, updateConsoleRecord, fulfillConsoleOrder,
-  verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
+  listConsoleRecords, getConsoleRecord, createConsoleVariety, createConsoleLot, createConsoleSku,
+  createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
+  updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
 } from "./console-data";
 
 const responseHeaders = { "Cache-Control": "no-store", "Vary": "Cookie" };
@@ -27,8 +28,8 @@ export function consoleError(error: unknown): Response {
 export async function handleConsoleList(request: Request, rawResource: string): Promise<Response> {
   try {
     const resource = consoleResource(rawResource);
-    await requireAdminPermission(resource, "list");
-    const result = await listConsoleRecords(resource, listOptions(new URL(request.url), resource));
+    const actor = await requireAdminPermission(resource, "list");
+    const result = await listConsoleRecords(resource, listOptions(new URL(request.url), resource), actor);
     return consoleResponse(result);
   } catch (error) { return consoleError(error); }
 }
@@ -36,8 +37,8 @@ export async function handleConsoleList(request: Request, rawResource: string): 
 export async function handleConsoleShow(_request: Request, rawResource: string, rawId: string): Promise<Response> {
   try {
     const resource = consoleResource(rawResource);
-    await requireAdminPermission(resource, "show");
-    return consoleResponse({ data: await getConsoleRecord(resource, consoleId(rawId)) });
+    const actor = await requireAdminPermission(resource, "show");
+    return consoleResponse({ data: await getConsoleRecord(resource, consoleId(rawId), actor) });
   } catch (error) { return consoleError(error); }
 }
 
@@ -50,17 +51,40 @@ export async function handleConsoleCreate(request: Request, rawResource: string)
     const resource = consoleResource(rawResource);
     const actor = await requireAdminPermission(resource, "create");
     const input = await consoleBody(request, loadEnv().SITE_URL);
-    if (resource === "varieties") {
-      const data = await createConsoleVariety(input, actor);
-      refreshContent();
-      return consoleResponse({ data }, 201);
+    let data: unknown;
+    switch (resource) {
+      case "varieties":
+        data = await createConsoleVariety(input, actor);
+        break;
+      case "lots":
+        data = await createConsoleLot(input, actor);
+        break;
+      case "skus":
+        data = await createConsoleSku(input, actor);
+        break;
+      case "orders":
+        data = await createConsoleOrder(input, actor);
+        break;
+      case "payments":
+        data = await createConsolePayment(input, actor);
+        break;
+      case "customers":
+        data = await createConsoleCustomer(input, actor);
+        break;
+      case "reviews":
+        data = await createConsoleReview(input, actor);
+        break;
+      case "returns":
+        data = await createConsoleReturn(input, actor);
+        break;
+      case "users":
+        data = await createAdminAccount(input as Parameters<typeof createAdminAccount>[0], actor);
+        break;
+      default:
+        throw new DomainError("FORBIDDEN");
     }
-    if (resource === "users") {
-      // Account module validates the allowlisted payload and audits its own write.
-      const data = await createAdminAccount(input as Parameters<typeof createAdminAccount>[0], actor);
-      return consoleResponse({ data }, 201);
-    }
-    throw new DomainError("FORBIDDEN");
+    refreshContent();
+    return consoleResponse({ data }, 201);
   } catch (error) { return consoleError(error); }
 }
 
@@ -75,6 +99,17 @@ export async function handleConsoleUpdate(request: Request, rawResource: string,
       return consoleResponse({ data });
     }
     const data = await updateConsoleRecord(resource, id, input, actor);
+    refreshContent();
+    return consoleResponse({ data });
+  } catch (error) { return consoleError(error); }
+}
+
+export async function handleConsoleDelete(_request: Request, rawResource: string, rawId: string): Promise<Response> {
+  try {
+    const resource = consoleResource(rawResource);
+    const actor = await requireAdminPermission(resource, "delete");
+    const id = consoleId(rawId);
+    const data = await deleteConsoleRecord(resource, id, actor);
     refreshContent();
     return consoleResponse({ data });
   } catch (error) { return consoleError(error); }

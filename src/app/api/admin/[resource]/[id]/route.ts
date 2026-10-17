@@ -1,4 +1,4 @@
-import { handleConsoleShow, handleConsoleUpdate } from "../../../../../modules/admin/console-api";
+import { handleConsoleDelete, handleConsoleShow, handleConsoleUpdate } from "../../../../../modules/admin/console-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,4 +11,8 @@ export async function GET(request: Request, context: Context): Promise<Response>
 export async function PATCH(request: Request, context: Context): Promise<Response> {
   const { resource, id } = await context.params;
   return handleConsoleUpdate(request, resource, id);
+}
+export async function DELETE(request: Request, context: Context): Promise<Response> {
+  const { resource, id } = await context.params;
+  return handleConsoleDelete(request, resource, id);
 }

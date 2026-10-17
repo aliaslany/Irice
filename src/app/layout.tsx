@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="mt-20">
               <RiceFieldFooterAnimation />
 
-              <footer className="border-t border-line/40 bg-[#f4f1ea]/90 text-ink backdrop-blur-xs">
+              <footer className="bg-surface-sunken/90 text-ink border-t border-line/50 backdrop-blur-xs">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-8 px-4 py-12">
                   <div className="min-w-0 flex-1 basis-80 text-sm">
                     <div className="mb-3 flex items-center gap-2.5">

@@ -7,6 +7,7 @@ import { formatPercentFa, toPersianDigits } from "../../../globals/digits";
 import { rial } from "../../../globals/money";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
 import { PriceHistoryChart } from "../../../components/PriceHistoryChart";
+import { AddToCartButton } from "../../../components/AddToCartButton";
 import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
 import { SITE_URL } from "../../../globals/site";
@@ -211,19 +212,39 @@ export default async function LotPassportPage({ params }: PageProps) {
       </section>
 
       {skus.length > 0 && (
-        <section className="mb-8 rounded-lg border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
-          <h2 className="mb-4 text-lg font-semibold">بسته‌بندی‌های این محموله</h2>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {skus.map((sku) => (
-              <li key={sku.id} className="rounded-md border border-line bg-surface-sunken p-4 text-center">
-                <div className="font-semibold">
-                  <Weight valueG={sku.packSizeG} />
-                </div>
-                <div className="mt-2">
-                  <Price amountRial={sku.priceRial} />
-                </div>
-              </li>
-            ))}
+        <section className="mb-8 rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
+            <h2 className="text-lg font-bold text-ink">بسته‌بندی‌های مستقیم این محموله</h2>
+            <span className="text-xs text-muted">تضمین انطباق ۱۰۰٪ با همین شناسنامه آزمایشگاهی</span>
+          </div>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+            {skus.map((sku) => {
+              const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
+              return (
+                <li key={sku.id} className="flex flex-col justify-between rounded-xl border border-line bg-surface-sunken p-4 text-center">
+                  <div>
+                    <div className="font-bold text-sm text-ink mb-1">
+                      <Weight valueG={sku.packSizeG} />
+                    </div>
+                    <div className="mt-1 mb-1">
+                      <Price amountRial={sku.priceRial} className="text-base font-extrabold text-brand-strong" />
+                    </div>
+                    <div className="text-[11px] text-muted mb-3">
+                      هر کیلو <Price amountRial={perKg} />
+                    </div>
+                  </div>
+                  {lot.status === "active" && (
+                    <div className="mt-2 pt-2 border-t border-line/40">
+                      <AddToCartButton
+                        varietyId={variety.id}
+                        varietyName={variety.nameFa}
+                        packSizeG={sku.packSizeG}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

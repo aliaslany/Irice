@@ -13,6 +13,7 @@ export const adminUsers = pgTable("admin_users", {
   sessionVersion: integer("session_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => [
   check("admin_users_email_normalized", sql`${table.email} = lower(trim(${table.email}))`),
   check("admin_users_session_version_positive", sql`${table.sessionVersion} > 0`),

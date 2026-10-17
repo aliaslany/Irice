@@ -43,6 +43,8 @@ function niceTicks(min: number, max: number, count: number): number[] {
 }
 
 export function PriceHistoryChart({ points }: { points: PriceHistoryPoint[] }) {
+  if (!points || points.length === 0) return null;
+
   const gradientId = useId();
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
@@ -124,7 +126,7 @@ export function PriceHistoryChart({ points }: { points: PriceHistoryPoint[] }) {
                   fill="var(--color-muted)"
                   fontSize={10}
                 >
-                  {toPersianDigits(tick.toLocaleString("en-US"))}
+                  {toPersianDigits(Math.round(tick / 10).toLocaleString("en-US"))}
                 </text>
               </g>
             );

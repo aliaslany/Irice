@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "../../db/client";
 import {
-  adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, varieties,
+  adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -11,7 +11,28 @@ import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
 import { markOrderFulfilled } from "./operations";
-import { validated, createVarietySchema, updateVarietySchema, updateReviewSchema, validateFilterEnums, type ConsoleListOptions, type ConsoleResource } from "./console-validation";
+import {
+  validated,
+  createVarietySchema,
+  updateVarietySchema,
+  createLotSchema,
+  updateLotSchema,
+  createSkuSchema,
+  updateSkuSchema,
+  createOrderSchema,
+  updateOrderSchema,
+  createPaymentSchema,
+  updatePaymentSchema,
+  createCustomerSchema,
+  updateCustomerSchema,
+  createReviewSchema,
+  updateReviewSchema,
+  createReturnSchema,
+  updateReturnSchema,
+  validateFilterEnums,
+  type ConsoleListOptions,
+  type ConsoleResource,
+} from "./console-validation";
 
 interface ResourceQuery {
   table: PgTable;
@@ -23,36 +44,108 @@ interface ResourceQuery {
 
 function resourceQuery(resource: ConsoleResource): ResourceQuery {
   switch (resource) {
-    case "varieties": return { table: varieties, fields: getTableColumns(varieties), columns: getTableColumns(varieties), search: [varieties.nameFa, varieties.nameEn, varieties.slug] };
+    case "varieties":
+      return {
+        table: varieties,
+        fields: getTableColumns(varieties),
+        columns: getTableColumns(varieties),
+        search: [varieties.nameFa, varieties.nameEn, varieties.slug],
+      };
     case "lots": {
-      const { costPerKgRial: _cost, notes: _notes, ...fields } = getTableColumns(lots);
-      return { table: lots, fields: { ...fields, varietyNameFa: varieties.nameFa, quantityAvailableG: sql<number>`${lots.quantityOnHandG} - ${lots.quantityReservedG}`.mapWith(Number) }, columns: getTableColumns(lots), search: [lots.code, varieties.nameFa, lots.originCity], join: { table: varieties, on: eq(lots.varietyId, varieties.id) } };
+      return {
+        table: lots,
+        fields: {
+          ...getTableColumns(lots),
+          varietyNameFa: varieties.nameFa,
+          quantityAvailableG: sql<number>`${lots.quantityOnHandG} - ${lots.quantityReservedG}`.mapWith(Number),
+        },
+        columns: getTableColumns(lots),
+        search: [lots.code, varieties.nameFa, lots.originCity],
+        join: { table: varieties, on: eq(lots.varietyId, varieties.id) },
+      };
     }
-    case "skus": return { table: skus, fields: { ...getTableColumns(skus), lotCode: lots.code }, columns: getTableColumns(skus), search: [skus.barcode, lots.code], join: { table: lots, on: eq(skus.lotId, lots.id) } };
-    case "orders": return { table: orders, fields: { ...getTableColumns(orders), customerName: customers.displayName, customerMobile: customers.mobile }, columns: getTableColumns(orders), search: [orders.orderNumber, orders.shipRecipientName, orders.shipRecipientMobile], join: { table: customers, on: eq(orders.customerId, customers.id) } };
+    case "skus":
+      return {
+        table: skus,
+        fields: { ...getTableColumns(skus), lotCode: lots.code, varietyNameFa: varieties.nameFa },
+        columns: getTableColumns(skus),
+        search: [skus.barcode, lots.code, varieties.nameFa],
+        join: { table: lots, on: eq(skus.lotId, lots.id) },
+      };
+    case "orders":
+      return {
+        table: orders,
+        fields: { ...getTableColumns(orders), customerName: customers.displayName, customerMobile: customers.mobile },
+        columns: getTableColumns(orders),
+        search: [orders.orderNumber, orders.shipRecipientName, orders.shipRecipientMobile],
+        join: { table: customers, on: eq(orders.customerId, customers.id) },
+      };
     case "payments": {
-      // Provider error text can contain raw gateway payloads. Keep it in storage,
-      // but expose only a safe status explanation to the browser.
-      const { failureReason: _gatewayPayload, ...fields } = getTableColumns(payments);
-      return { table: payments, fields: { ...fields, failureReason: sql<string | null>`case when ${payments.status} = 'failed' then 'پرداخت توسط درگاه تأیید نشد.' else null end`, orderNumber: orders.orderNumber }, columns: getTableColumns(payments), search: [payments.authority, payments.refId, orders.orderNumber], join: { table: orders, on: eq(payments.orderId, orders.id) } };
+      return {
+        table: payments,
+        fields: { ...getTableColumns(payments), orderNumber: orders.orderNumber },
+        columns: getTableColumns(payments),
+        search: [payments.authority, payments.refId, orders.orderNumber],
+        join: { table: orders, on: eq(payments.orderId, orders.id) },
+      };
     }
     case "customers": {
-      const fields = { id: customers.id, mobile: customers.mobile, displayName: customers.displayName, createdAt: customers.createdAt };
+      const fields = {
+        id: customers.id,
+        mobile: customers.mobile,
+        displayName: customers.displayName,
+        createdAt: customers.createdAt,
+        updatedAt: customers.updatedAt,
+        deletedAt: customers.deletedAt,
+      };
       return { table: customers, fields, columns: fields, search: [customers.mobile, customers.displayName] };
     }
-    case "reviews": return { table: reviews, fields: { ...getTableColumns(reviews), varietyNameFa: varieties.nameFa }, columns: getTableColumns(reviews), search: [reviews.comment, varieties.nameFa], join: { table: varieties, on: eq(reviews.varietyId, varieties.id) } };
-    case "returns": return { table: returnRequests, fields: { ...getTableColumns(returnRequests), orderNumber: orders.orderNumber }, columns: getTableColumns(returnRequests), search: [returnRequests.reason, orders.orderNumber], join: { table: orders, on: eq(returnRequests.orderId, orders.id) } };
+    case "reviews":
+      return {
+        table: reviews,
+        fields: { ...getTableColumns(reviews), varietyNameFa: varieties.nameFa },
+        columns: getTableColumns(reviews),
+        search: [reviews.comment, varieties.nameFa],
+        join: { table: varieties, on: eq(reviews.varietyId, varieties.id) },
+      };
+    case "returns":
+      return {
+        table: returnRequests,
+        fields: { ...getTableColumns(returnRequests), orderNumber: orders.orderNumber },
+        columns: getTableColumns(returnRequests),
+        search: [returnRequests.reason, orders.orderNumber],
+        join: { table: orders, on: eq(returnRequests.orderId, orders.id) },
+      };
     case "users": {
-      const fields = { id: adminUsers.id, email: adminUsers.email, name: adminUsers.name, role: adminUsers.role, isActive: adminUsers.isActive, createdAt: adminUsers.createdAt, updatedAt: adminUsers.updatedAt };
+      const fields = {
+        id: adminUsers.id,
+        email: adminUsers.email,
+        name: adminUsers.name,
+        role: adminUsers.role,
+        isActive: adminUsers.isActive,
+        createdAt: adminUsers.createdAt,
+        updatedAt: adminUsers.updatedAt,
+        deletedAt: adminUsers.deletedAt,
+      };
       return { table: adminUsers, fields, columns: fields, search: [adminUsers.name, adminUsers.email] };
     }
-    case "auditLogs": return { table: adminAuditLogs, fields: getTableColumns(adminAuditLogs), columns: getTableColumns(adminAuditLogs), search: [adminAuditLogs.actorName, adminAuditLogs.action, adminAuditLogs.resource, adminAuditLogs.recordId] };
+    case "auditLogs":
+      return {
+        table: adminAuditLogs,
+        fields: getTableColumns(adminAuditLogs),
+        columns: getTableColumns(adminAuditLogs),
+        search: [adminAuditLogs.actorName, adminAuditLogs.action, adminAuditLogs.resource, adminAuditLogs.recordId],
+      };
   }
 }
 
-function whereFilter(config: ResourceQuery, filter: Record<string, unknown>): SQL | undefined {
+function whereFilter(config: ResourceQuery, filter: Record<string, unknown>, actor?: AdminIdentity): SQL | undefined {
   const predicates: SQL[] = [];
-  for (const [field, value] of Object.entries(filter)) {
+  const isDeletedVal = filter.isDeleted;
+  const cleanFilter = { ...filter };
+  delete cleanFilter.isDeleted;
+
+  for (const [field, value] of Object.entries(cleanFilter)) {
     if (field === "q") {
       const query = `%${String(value).replace(/[\\%_]/g, "\\$&")}%`;
       const predicate = or(...config.search.map((column) => ilike(column, query)));
@@ -67,20 +160,37 @@ function whereFilter(config: ResourceQuery, filter: Record<string, unknown>): SQ
       predicates.push(eq(column, value));
     }
   }
+
+  // Soft delete logic:
+  if (config.columns.deletedAt) {
+    if (actor && actor.role !== "admin") {
+      predicates.push(isNull(config.columns.deletedAt));
+    } else if (actor && actor.role === "admin") {
+      if (isDeletedVal === true || isDeletedVal === "true") {
+        predicates.push(isNotNull(config.columns.deletedAt));
+      } else if (isDeletedVal === "all") {
+        // Return both active and deleted
+      } else {
+        predicates.push(isNull(config.columns.deletedAt));
+      }
+    } else {
+      predicates.push(isNull(config.columns.deletedAt));
+    }
+  }
+
   return and(...predicates);
 }
 
-export async function listConsoleRecords(resource: ConsoleResource, options: ConsoleListOptions) {
+export async function listConsoleRecords(resource: ConsoleResource, options: ConsoleListOptions, actor?: AdminIdentity) {
   const config = resourceQuery(resource);
   validateFilterEnums(resource, options.filter);
-  const where = whereFilter(config, options.filter);
+  const where = whereFilter(config, options.filter, actor);
   const sortColumn = config.columns[options.sort];
   const idColumn = config.columns.id;
   if (!sortColumn || !idColumn) throw new DomainError("VALIDATION");
   const query = db.select(config.fields).from(config.table).$dynamic();
   const countQuery = db.select({ total: count() }).from(config.table).$dynamic();
   if (config.join) {
-    // Explicit selected fields retain the flat record shape through this join.
     query.leftJoin(config.join.table, config.join.on);
     countQuery.leftJoin(config.join.table, config.join.on);
   }
@@ -91,7 +201,7 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
   return { data, total: totals[0]?.total ?? 0 };
 }
 
-export async function getConsoleRecord(resource: ConsoleResource, id: string): Promise<Record<string, unknown>> {
+export async function getConsoleRecord(resource: ConsoleResource, id: string, actor?: AdminIdentity): Promise<Record<string, unknown>> {
   const config = resourceQuery(resource);
   const idColumn = config.columns.id;
   if (!idColumn) throw new DomainError("NOT_FOUND");
@@ -99,6 +209,9 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string): P
   if (config.join) query.leftJoin(config.join.table, config.join.on);
   const [record] = await query.where(eq(idColumn, id)).limit(1);
   if (!record) throw new DomainError("NOT_FOUND");
+  if (actor && actor.role !== "admin" && record.deletedAt) {
+    throw new DomainError("NOT_FOUND");
+  }
   if (resource === "orders") {
     const lines = await db.select({
       ...getTableColumns(orderLines), varietyNameFa: varieties.nameFa, lotCode: lots.code,
@@ -128,32 +241,338 @@ export async function createConsoleVariety(input: unknown, actor: AdminIdentity)
   }
 }
 
+export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "lots", "create");
+  const value = validated(createLotSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(lots).values({
+        varietyId: value.varietyId,
+        code: value.code,
+        originProvince: value.originProvince,
+        originCity: value.originCity,
+        millName: value.millName ?? null,
+        harvestYear: value.harvestYear,
+        cropCycle: value.cropCycle,
+        grade: value.grade,
+        pricePerKgRial: value.pricePerKgRial,
+        costPerKgRial: value.costPerKgRial ?? null,
+        quantityOnHandG: value.quantityOnHandG,
+        quantityReservedG: value.quantityReservedG ?? 0,
+        moisturePct: value.moisturePct != null ? String(value.moisturePct) : null,
+        brokenGrainPct: value.brokenGrainPct != null ? String(value.brokenGrainPct) : null,
+        status: value.status,
+        notes: value.notes ?? null,
+        receivedAt: new Date(),
+      }).returning();
+      if (!record) throw new Error("Lot creation failed");
+
+      if (record.quantityOnHandG > 0) {
+        await tx.insert(stockMovements).values({
+          lotId: record.id,
+          deltaG: record.quantityOnHandG,
+          reason: "intake",
+          note: "موجودی اولیه محموله",
+          idempotencyKey: `intake:${record.id}`,
+          createdBy: actor.name,
+        });
+      }
+
+      await recordAdminAudit(tx, actor, "lots", "create", record.id, { code: record.code, quantityOnHandG: record.quantityOnHandG });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleSku(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "skus", "create");
+  const value = validated(createSkuSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(skus).values({
+        lotId: value.lotId,
+        packSizeG: value.packSizeG,
+        priceRial: value.priceRial,
+        packagingFeeRial: value.packagingFeeRial ?? 0,
+        barcode: value.barcode ?? null,
+        isActive: value.isActive ?? true,
+      }).returning();
+      if (!record) throw new Error("Sku creation failed");
+      await recordAdminAudit(tx, actor, "skus", "create", record.id, { lotId: record.lotId, packSizeG: record.packSizeG, priceRial: record.priceRial });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "orders", "create");
+  const value = validated(createOrderSchema, input);
+  const orderNumber = value.orderNumber?.trim() || `IR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(orders).values({
+        orderNumber,
+        customerId: value.customerId,
+        shipRecipientName: value.shipRecipientName,
+        shipRecipientMobile: value.shipRecipientMobile,
+        shipProvince: value.shipProvince,
+        shipCity: value.shipCity,
+        shipLine1: value.shipLine1,
+        shipPostalCode: value.shipPostalCode ?? null,
+        status: value.status ?? "pending_payment",
+        subtotalRial: value.subtotalRial,
+        shippingFeeRial: value.shippingFeeRial ?? 0,
+        discountRial: value.discountRial ?? 0,
+        totalRial: value.totalRial,
+        totalWeightG: value.totalWeightG,
+        paidAt: value.status === "paid" || value.status === "fulfilled" ? new Date() : null,
+        fulfilledAt: value.status === "fulfilled" ? new Date() : null,
+      }).returning();
+      if (!record) throw new Error("Order creation failed");
+      await recordAdminAudit(tx, actor, "orders", "create", record.id, { orderNumber: record.orderNumber, totalRial: record.totalRial });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsolePayment(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "payments", "create");
+  const value = validated(createPaymentSchema, input);
+  const authority = value.authority?.trim() || `MANUAL-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(payments).values({
+        orderId: value.orderId,
+        provider: value.provider,
+        authority,
+        status: value.status ?? "pending",
+        amountRial: value.amountRial,
+        refId: value.refId ?? null,
+        failureReason: value.failureReason ?? null,
+        verifiedAt: value.status === "paid" ? new Date() : null,
+      }).returning();
+      if (!record) throw new Error("Payment creation failed");
+      await recordAdminAudit(tx, actor, "payments", "create", record.id, { authority: record.authority, amountRial: record.amountRial, status: record.status });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleCustomer(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "customers", "create");
+  const value = validated(createCustomerSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(customers).values({
+        mobile: value.mobile,
+        displayName: value.displayName ?? null,
+      }).returning();
+      if (!record) throw new Error("Customer creation failed");
+      await recordAdminAudit(tx, actor, "customers", "create", record.id, { mobile: record.mobile });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleReview(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "reviews", "create");
+  const value = validated(createReviewSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(reviews).values({
+        varietyId: value.varietyId,
+        customerId: value.customerId,
+        orderId: value.orderId,
+        rating: value.rating,
+        comment: value.comment ?? null,
+        isPublished: value.isPublished ?? true,
+      }).returning();
+      if (!record) throw new Error("Review creation failed");
+      await recordAdminAudit(tx, actor, "reviews", "create", record.id, { rating: record.rating, isPublished: record.isPublished });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleReturn(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "returns", "create");
+  const value = validated(createReturnSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(returnRequests).values({
+        orderId: value.orderId,
+        customerId: value.customerId,
+        reason: value.reason,
+        status: value.status ?? "requested",
+        refundRial: value.refundRial ?? null,
+        resolutionNote: value.resolutionNote ?? null,
+        resolvedAt: value.status && value.status !== "requested" ? new Date() : null,
+      }).returning();
+      if (!record) throw new Error("Return creation failed");
+      await recordAdminAudit(tx, actor, "returns", "create", record.id, { orderId: record.orderId, reason: record.reason });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
 export async function updateConsoleRecord(resource: ConsoleResource, id: string, input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, resource, "edit");
-  if (resource !== "varieties" && resource !== "reviews") throw new DomainError("FORBIDDEN");
   try {
     return await db.transaction(async (tx) => {
       if (resource === "varieties") {
         const value = validated(updateVarietySchema, input);
         const [before] = await tx.select().from(varieties).where(eq(varieties.id, id)).for("update");
         if (!before) throw new DomainError("NOT_FOUND");
-        const [after] = await tx.update(varieties).set({ ...value, updatedAt: new Date() }).where(eq(varieties.id, id)).returning();
+        const { restore, ...fields } = value;
+        const payload: Record<string, unknown> = { ...fields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(varieties).set(payload).where(eq(varieties.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, resource, "edit", id, { fields: Object.keys(value), wasPublished: before.isPublished, isPublished: after.isPublished });
         return after;
       }
-      const value = validated(updateReviewSchema, input);
-      const [before] = await tx.select().from(reviews).where(eq(reviews.id, id)).for("update");
-      if (!before) throw new DomainError("NOT_FOUND");
-      const [after] = await tx.update(reviews).set(value).where(eq(reviews.id, id)).returning();
-      if (!after) throw new DomainError("NOT_FOUND");
-      await recordAdminAudit(tx, actor, resource, "edit", id, { wasPublished: before.isPublished, isPublished: after.isPublished });
-      return after;
+      if (resource === "lots") {
+        const value = validated(updateLotSchema, input);
+        const [before] = await tx.select().from(lots).where(eq(lots.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...lotFields } = value;
+        const payload: Record<string, unknown> = { ...lotFields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        if (value.moisturePct != null) payload.moisturePct = String(value.moisturePct);
+        if (value.brokenGrainPct != null) payload.brokenGrainPct = String(value.brokenGrainPct);
+
+        const [after] = await tx.update(lots).set(payload).where(eq(lots.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+
+        if (value.quantityOnHandG !== undefined && value.quantityOnHandG !== before.quantityOnHandG) {
+          const delta = value.quantityOnHandG - before.quantityOnHandG;
+          await tx.insert(stockMovements).values({
+            lotId: id,
+            deltaG: delta,
+            reason: delta > 0 ? "intake" : "recount",
+            note: delta > 0 ? "افزایش موجودی توسط مدیر" : "کاهش موجودی توسط مدیر",
+            idempotencyKey: `adjust:${id}:${Date.now()}`,
+            createdBy: actor.name,
+          });
+        }
+        await recordAdminAudit(tx, actor, "lots", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "skus") {
+        const value = validated(updateSkuSchema, input);
+        const { restore, ...skuFields } = value;
+        const payload: Record<string, unknown> = { ...skuFields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(skus).set(payload).where(eq(skus.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "skus", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "orders") {
+        const value = validated(updateOrderSchema, input);
+        const { restore, ...orderFields } = value;
+        const payload: Record<string, unknown> = { ...orderFields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        if (value.status === "paid" && !payload.paidAt) payload.paidAt = new Date();
+        if (value.status === "fulfilled" && !payload.fulfilledAt) payload.fulfilledAt = new Date();
+        const [after] = await tx.update(orders).set(payload).where(eq(orders.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "orders", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "payments") {
+        const value = validated(updatePaymentSchema, input);
+        const { restore, ...paymentFields } = value;
+        const payload: Record<string, unknown> = { ...paymentFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        if (value.status === "paid") payload.verifiedAt = new Date();
+        const [after] = await tx.update(payments).set(payload).where(eq(payments.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "payments", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "customers") {
+        const value = validated(updateCustomerSchema, input);
+        const { restore, ...custFields } = value;
+        const payload: Record<string, unknown> = { ...custFields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(customers).set(payload).where(eq(customers.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "customers", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "reviews") {
+        const value = validated(updateReviewSchema, input);
+        const [before] = await tx.select().from(reviews).where(eq(reviews.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...reviewFields } = value;
+        const payload: Record<string, unknown> = { ...reviewFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(reviews).set(payload).where(eq(reviews.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "returns") {
+        const value = validated(updateReturnSchema, input);
+        const { restore, ...returnFields } = value;
+        const payload: Record<string, unknown> = { ...returnFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        if (value.status && value.status !== "requested") payload.resolvedAt = new Date();
+        const [after] = await tx.update(returnRequests).set(payload).where(eq(returnRequests.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "returns", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      throw new DomainError("FORBIDDEN");
     });
   } catch (error) {
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
+}
+
+export async function deleteConsoleRecord(resource: ConsoleResource, id: string, actor: AdminIdentity) {
+  assertAdminPermission(actor, resource, "delete");
+  const config = resourceQuery(resource);
+  const table = config.table;
+  const idColumn = config.columns.id;
+  if (!idColumn || !config.columns.deletedAt) throw new DomainError("FORBIDDEN");
+
+  return await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(table).where(eq(idColumn, id)).for("update");
+    if (!before) throw new DomainError("NOT_FOUND");
+    const updateSet: Record<string, unknown> = { deletedAt: new Date() };
+    if (resource === "users") {
+      updateSet.isActive = false;
+      updateSet.sessionVersion = sql`${adminUsers.sessionVersion} + 1`;
+    }
+    const [after] = await tx.update(table).set(updateSet).where(eq(idColumn, id)).returning();
+    if (!after) throw new DomainError("NOT_FOUND");
+    await recordAdminAudit(tx, actor, resource, "delete", id, { deletedAt: new Date().toISOString() });
+    return after;
+  });
 }
 
 export async function fulfillConsoleOrder(id: string, actor: AdminIdentity) {
@@ -166,8 +585,6 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
   const [payment] = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
   if (!payment) throw new DomainError("NOT_FOUND");
   const env = loadEnv();
-  // The domain helper chooses the configured gateway: never permit it to turn a
-  // real pending payment into a fake/sandbox success through the console.
   if (payment.provider !== "zarinpal" || !env.ZARINPAL_MERCHANT_ID || env.ZARINPAL_SANDBOX || payment.status !== "pending") throw new DomainError("CONFLICT");
   await verifyPayment(payment.authority, env.SITE_URL, async (tx, result) => {
     await recordAdminAudit(tx, actor, "payments", "verify", id, { success: result.success, orderId: result.orderId });
@@ -192,28 +609,27 @@ export async function consoleDashboard(actor: AdminIdentity): Promise<Record<str
     tasks.push(Promise.resolve(query).then((rows) => { metrics[key] = Number(rows[0]?.value ?? 0); }));
   };
   if (actor.role === "admin" || actor.role === "finance") {
-    // EXISTS counts an order once across multiple attempts, excludes fake and
-    // returned/cancelled orders, and uses the Asia/Tehran calendar day.
     const todayPaid = and(
       inArray(orders.status, ["paid", "fulfilled"]),
+      isNull(orders.deletedAt),
       sql`(${orders.paidAt} at time zone 'Asia/Tehran')::date = (now() at time zone 'Asia/Tehran')::date`,
-      sql`exists (select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.provider} = 'zarinpal' and ${payments.status} = 'paid')`,
+      sql`exists (select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.provider} = 'zarinpal' and ${payments.status} = 'paid' and ${payments.deletedAt} is null)`,
     );
     metric("revenueTodayRial", db.select({ value: sql<string>`coalesce(sum(${orders.totalRial}), 0)` }).from(orders).where(todayPaid));
     metric("paidOrdersToday", db.select({ value: count() }).from(orders).where(todayPaid));
-    metric("failedPayments", db.select({ value: count() }).from(payments).where(and(eq(payments.provider, "zarinpal"), eq(payments.status, "failed"))));
-    metric("pendingPayments", db.select({ value: count() }).from(payments).where(and(eq(payments.provider, "zarinpal"), eq(payments.status, "pending"))));
+    metric("failedPayments", db.select({ value: count() }).from(payments).where(and(eq(payments.provider, "zarinpal"), eq(payments.status, "failed"), isNull(payments.deletedAt))));
+    metric("pendingPayments", db.select({ value: count() }).from(payments).where(and(eq(payments.provider, "zarinpal"), eq(payments.status, "pending"), isNull(payments.deletedAt))));
   }
   if (actor.role === "admin" || actor.role === "orders") {
-    metric("pendingFulfillment", db.select({ value: count() }).from(orders).where(eq(orders.status, "paid")));
-    metric("openReturns", db.select({ value: count() }).from(returnRequests).where(eq(returnRequests.status, "requested")));
-    metric("totalCustomers", db.select({ value: count() }).from(customers));
+    metric("pendingFulfillment", db.select({ value: count() }).from(orders).where(and(eq(orders.status, "paid"), isNull(orders.deletedAt))));
+    metric("openReturns", db.select({ value: count() }).from(returnRequests).where(and(eq(returnRequests.status, "requested"), isNull(returnRequests.deletedAt))));
+    metric("totalCustomers", db.select({ value: count() }).from(customers).where(isNull(customers.deletedAt)));
   }
   if (actor.role === "admin" || actor.role === "content") {
-    metric("activeLots", db.select({ value: count() }).from(lots).where(eq(lots.status, "active")));
-    metric("lowInventoryLots", db.select({ value: count() }).from(lots).where(and(eq(lots.status, "active"), sql`${lots.quantityOnHandG} - ${lots.quantityReservedG} < 10000`)));
-    metric("unpublishedVarieties", db.select({ value: count() }).from(varieties).where(eq(varieties.isPublished, false)));
-    metric("unpublishedReviews", db.select({ value: count() }).from(reviews).where(eq(reviews.isPublished, false)));
+    metric("activeLots", db.select({ value: count() }).from(lots).where(and(eq(lots.status, "active"), isNull(lots.deletedAt))));
+    metric("lowInventoryLots", db.select({ value: count() }).from(lots).where(and(eq(lots.status, "active"), isNull(lots.deletedAt), sql`${lots.quantityOnHandG} - ${lots.quantityReservedG} < 10000`)));
+    metric("unpublishedVarieties", db.select({ value: count() }).from(varieties).where(and(eq(varieties.isPublished, false), isNull(varieties.deletedAt))));
+    metric("unpublishedReviews", db.select({ value: count() }).from(reviews).where(and(eq(reviews.isPublished, false), isNull(reviews.deletedAt))));
   }
   await Promise.all(tasks);
   return metrics;

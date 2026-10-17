@@ -85,18 +85,18 @@ async function session(): Promise<AdminSession> {
 const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string[]>> = {
   content: {
     varieties: ['list', 'show', 'create', 'edit'],
-    lots: ['list', 'show'],
-    skus: ['list', 'show'],
-    reviews: ['list', 'show', 'edit'],
+    lots: ['list', 'show', 'create', 'edit'],
+    skus: ['list', 'show', 'create', 'edit'],
+    reviews: ['list', 'show', 'create', 'edit'],
   },
   orders: {
-    orders: ['list', 'show', 'fulfill'],
-    returns: ['list', 'show', 'approve', 'reject'],
-    customers: ['list', 'show'],
+    orders: ['list', 'show', 'create', 'edit', 'fulfill'],
+    returns: ['list', 'show', 'create', 'edit', 'approve', 'reject'],
+    customers: ['list', 'show', 'create', 'edit'],
   },
   finance: {
-    payments: ['list', 'show', 'verify'],
-    orders: ['list', 'show'],
+    payments: ['list', 'show', 'create', 'edit', 'verify'],
+    orders: ['list', 'show', 'create', 'edit'],
   },
 };
 
@@ -124,10 +124,10 @@ export const adminAuthProvider: AuthProvider = {
   getPermissions: async () => (await session()).role,
   canAccess: async ({ resource, action }) => {
     const { role } = await session();
-    if (action === 'delete' || action === 'deleteMany') return false;
     if (role === 'admin') return true;
+    if (action === 'delete' || action === 'deleteMany') return false;
     if (resource === 'dashboard') return action === 'list' || action === 'show';
-    return grants[role][resource]?.includes(action) ?? false;
+    return grants[role]?.[resource]?.includes(action) ?? false;
   },
 };
 
@@ -158,10 +158,6 @@ function listQuery(params: GetListParams, extraFilter?: Record<string, unknown>)
 
 function requestSignal(signal: AbortSignal | undefined): RequestInit {
   return signal ? { signal } : {};
-}
-
-function rejectDelete(): Promise<never> {
-  return Promise.reject(new HttpError('حذف مستقیم اطلاعات در این پنل مجاز نیست.', 403));
 }
 
 export type AdminDataProvider = DataProvider & {
@@ -210,7 +206,6 @@ export const adminDataProvider: AdminDataProvider = {
     if (params.ids.length > 100) {
       throw new HttpError('در هر درخواست حداکثر ۱۰۰ مورد قابل تغییر است.', 400);
     }
-    // No bulk endpoint is assumed. Each edit follows the server's normal validation.
     const results = await Promise.all(params.ids.map(id =>
       apiRequest<{ data: RaRecord }>(resourcePath(resource, id), {
         method: 'PATCH',
@@ -219,7 +214,22 @@ export const adminDataProvider: AdminDataProvider = {
     ));
     return { data: results.map(result => result.data.id) };
   },
-  delete: rejectDelete,
-  deleteMany: rejectDelete,
+  delete: async <RecordType extends RaRecord = RaRecord>(resource: string, params: { id: string | number; previousData?: RecordType }) => {
+    const result = await apiRequest<{ data: RecordType }>(resourcePath(resource, params.id), {
+      method: 'DELETE',
+    });
+    return { data: result.data };
+  },
+  deleteMany: async (resource: string, params: { ids: (string | number)[] }) => {
+    if (params.ids.length > 100) {
+      throw new HttpError('در هر درخواست حداکثر ۱۰۰ مورد قابل حذف است.', 400);
+    }
+    const results = await Promise.all(params.ids.map(id =>
+      apiRequest<{ data: RaRecord }>(resourcePath(resource, id), {
+        method: 'DELETE',
+      }),
+    ));
+    return { data: results.map(result => result.data.id) };
+  },
   supportAbortSignal: true,
 };

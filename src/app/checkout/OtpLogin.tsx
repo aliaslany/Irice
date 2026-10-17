@@ -12,6 +12,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { requestOtpAction, verifyOtpAction } from "../_actions/identity-actions";
+import { toLatinDigits } from "../../globals/digits";
 
 /** Dev/staging convenience only — see /api/dev/last-otp; a 404 (ALLOW_DEV_OTP_PEEK unset) is silent here. */
 async function peekDevCode(mobile: string): Promise<string | null> {
@@ -37,16 +38,17 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
   function submitPhone(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const normalizedMobile = toLatinDigits(mobile).replace(/[\s\-]/g, "").trim();
     startTransition(async () => {
-      const result = await requestOtpAction(mobile);
+      const result = await requestOtpAction(normalizedMobile);
       if (!result.ok) {
         setError(result.error ?? "خطایی رخ داد.");
         return;
       }
       setStep("code");
       if (isDev) {
-        const devCode = await peekDevCode(mobile);
-        if (devCode) setCode(devCode);
+        const devCode = await peekDevCode(normalizedMobile);
+        if (devCode) setCode(toLatinDigits(devCode));
       }
     });
   }
@@ -54,8 +56,10 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
   function submitCode(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const normalizedMobile = toLatinDigits(mobile).replace(/[\s\-]/g, "").trim();
+    const normalizedCode = toLatinDigits(code).replace(/[\s\-]/g, "").trim();
     startTransition(async () => {
-      const result = await verifyOtpAction(mobile, code);
+      const result = await verifyOtpAction(normalizedMobile, normalizedCode);
       if (!result.ok) {
         setError(result.error ?? "کد نامعتبر است.");
         return;
@@ -77,9 +81,10 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
           <input
             type="tel"
             inputMode="numeric"
+            autoComplete="tel"
             placeholder="۰۹۱۲۳۴۵۶۷۸۹"
             value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
+            onChange={(e) => setMobile(toLatinDigits(e.target.value))}
             className="ltr-run rounded-md border border-line bg-surface-sunken px-3 py-2 text-left"
             dir="ltr"
             required
@@ -98,9 +103,10 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
           <input
             type="text"
             inputMode="numeric"
+            autoComplete="one-time-code"
             maxLength={5}
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => setCode(toLatinDigits(e.target.value))}
             className="ltr-run rounded-md border border-line bg-surface-sunken px-3 py-2 text-center text-lg tracking-widest"
             dir="ltr"
             required

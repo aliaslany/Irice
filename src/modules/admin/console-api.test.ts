@@ -4,7 +4,11 @@ import { assertAdminPermission, type AdminIdentity, type AdminAction } from "./a
 
 const state = vi.hoisted(() => ({ identity: null as AdminIdentity | null }));
 const data = vi.hoisted(() => ({
-  listConsoleRecords: vi.fn(), getConsoleRecord: vi.fn(), createConsoleVariety: vi.fn(), updateConsoleRecord: vi.fn(),
+  listConsoleRecords: vi.fn(), getConsoleRecord: vi.fn(), createConsoleVariety: vi.fn(),
+  createConsoleLot: vi.fn(), createConsoleSku: vi.fn(), createConsoleOrder: vi.fn(),
+  createConsolePayment: vi.fn(), createConsoleCustomer: vi.fn(), createConsoleReview: vi.fn(),
+  createConsoleReturn: vi.fn(),
+  updateConsoleRecord: vi.fn(), deleteConsoleRecord: vi.fn(),
   fulfillConsoleOrder: vi.fn(), verifyConsolePayment: vi.fn(), resolveConsoleReturn: vi.fn(), consoleDashboard: vi.fn(),
 }));
 const accounts = vi.hoisted(() => ({ createAdminAccount: vi.fn(), updateAdminAccount: vi.fn() }));
@@ -21,14 +25,14 @@ vi.mock("./console-data", () => data);
 vi.mock("./accounts", () => accounts);
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { handleConsoleAction, handleConsoleCreate, handleConsoleDashboard, handleConsoleList, handleConsoleShow, handleConsoleUpdate } from "./console-api";
+import { handleConsoleAction, handleConsoleCreate, handleConsoleDashboard, handleConsoleDelete, handleConsoleList, handleConsoleShow, handleConsoleUpdate } from "./console-api";
 
 const id = "964538b3-0fa9-48ad-b2eb-676ec244c025";
 const request = (method = "GET", body: unknown = {}, origin: string | null = "https://azdast.ir", url = "https://azdast.ir/api/admin/varieties") => new Request(url, {
   method,
   ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json", ...(origin === null ? {} : { Origin: origin }) }, body: JSON.stringify(body) }),
 });
-const mutations = () => [data.createConsoleVariety, data.updateConsoleRecord, data.fulfillConsoleOrder, data.verifyConsolePayment, data.resolveConsoleReturn, accounts.createAdminAccount, accounts.updateAdminAccount];
+const mutations = () => [data.createConsoleVariety, data.createConsoleLot, data.createConsoleSku, data.createConsoleOrder, data.createConsolePayment, data.createConsoleCustomer, data.createConsoleReview, data.createConsoleReturn, data.updateConsoleRecord, data.deleteConsoleRecord, data.fulfillConsoleOrder, data.verifyConsolePayment, data.resolveConsoleReturn, accounts.createAdminAccount, accounts.updateAdminAccount];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -36,7 +40,15 @@ beforeEach(() => {
   data.listConsoleRecords.mockResolvedValue({ data: [{ id }], total: 1 });
   data.getConsoleRecord.mockResolvedValue({ id });
   data.createConsoleVariety.mockResolvedValue({ id });
+  data.createConsoleLot.mockResolvedValue({ id });
+  data.createConsoleSku.mockResolvedValue({ id });
+  data.createConsoleOrder.mockResolvedValue({ id });
+  data.createConsolePayment.mockResolvedValue({ id });
+  data.createConsoleCustomer.mockResolvedValue({ id });
+  data.createConsoleReview.mockResolvedValue({ id });
+  data.createConsoleReturn.mockResolvedValue({ id });
   data.updateConsoleRecord.mockResolvedValue({ id });
+  data.deleteConsoleRecord.mockResolvedValue({ id });
   data.fulfillConsoleOrder.mockResolvedValue({ id, status: "fulfilled" });
   data.verifyConsolePayment.mockResolvedValue({ id, status: "paid" });
   data.resolveConsoleReturn.mockResolvedValue({ id, status: "completed" });
@@ -82,11 +94,17 @@ describe("admin REST authentication and permissions", () => {
     expect(await response.json()).toEqual({ data: { id, status: "fulfilled" } });
   });
 
-  it("does not allow direct financial, stock or order-state edits even for a full administrator", async () => {
+  it("allows direct edits and creates for a full administrator", async () => {
     for (const resource of ["orders", "payments", "lots", "skus", "customers", "returns"]) {
-      expect((await handleConsoleUpdate(request("PATCH", { status: "paid", quantityOnHandG: 1000 }), resource, id)).status).toBe(403);
+      expect((await handleConsoleUpdate(request("PATCH", { status: "paid", quantityOnHandG: 1000 }), resource, id)).status).toBe(200);
     }
-    for (const mutation of mutations()) expect(mutation).not.toHaveBeenCalled();
+    expect(data.updateConsoleRecord).toHaveBeenCalled();
+  });
+
+  it("allows an administrator to soft delete records", async () => {
+    const response = await handleConsoleDelete(request("DELETE"), "lots", id);
+    expect(response.status).toBe(200);
+    expect(data.deleteConsoleRecord).toHaveBeenCalledWith("lots", id, state.identity);
   });
 });
 
