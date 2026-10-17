@@ -11,6 +11,9 @@ import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
 import { markOrderFulfilled } from "./operations";
+import { grams, PACK_SIZES_G } from "../../globals/weight";
+import { fromToman, rial } from "../../globals/money";
+import { derivePrice, roundToDisplayStep } from "../pricing/price";
 import {
   validated,
   createVarietySchema,
@@ -241,6 +244,14 @@ export async function createConsoleVariety(input: unknown, actor: AdminIdentity)
   }
 }
 
+export const DEFAULT_PACKAGING_FEES_TOMAN: Record<number, number> = {
+  350: 15_000,
+  1000: 20_000,
+  5000: 35_000,
+  10000: 45_000,
+  20000: 60_000,
+};
+
 export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "lots", "create");
   const value = validated(createLotSchema, input);
@@ -275,6 +286,24 @@ export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
           note: "موجودی اولیه محموله",
           idempotencyKey: `intake:${record.id}`,
           createdBy: actor.name,
+        });
+      }
+
+      // Automatically generate standard sellable SKUs (packages) for the lot
+      for (const packSizeG of PACK_SIZES_G) {
+        const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
+        const { totalRial } = derivePrice({
+          pricePerKgRial: rial(record.pricePerKgRial),
+          packSizeG,
+          packagingFeeRial,
+        });
+        const priceRial = roundToDisplayStep(totalRial);
+        await tx.insert(skus).values({
+          lotId: record.id,
+          packSizeG,
+          priceRial,
+          packagingFeeRial,
+          isActive: true,
         });
       }
 
@@ -476,6 +505,39 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
             createdBy: actor.name,
           });
         }
+        // If this lot currently has no SKUs, generate standard SKUs automatically
+        const lotSkus = await tx.select().from(skus).where(eq(skus.lotId, id));
+        if (lotSkus.length === 0) {
+          const currentPrice = value.pricePerKgRial ?? before.pricePerKgRial;
+          for (const packSizeG of PACK_SIZES_G) {
+            const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
+            const { totalRial } = derivePrice({
+              pricePerKgRial: rial(currentPrice),
+              packSizeG,
+              packagingFeeRial,
+            });
+            const priceRial = roundToDisplayStep(totalRial);
+            await tx.insert(skus).values({
+              lotId: id,
+              packSizeG,
+              priceRial,
+              packagingFeeRial,
+              isActive: true,
+            });
+          }
+        } else if (value.pricePerKgRial !== undefined && value.pricePerKgRial !== before.pricePerKgRial) {
+          // If price per kg changed, recalculate prices for all existing SKUs of this lot
+          for (const item of lotSkus) {
+            const { totalRial } = derivePrice({
+              pricePerKgRial: rial(value.pricePerKgRial),
+              packSizeG: grams(item.packSizeG),
+              packagingFeeRial: rial(item.packagingFeeRial),
+            });
+            const priceRial = roundToDisplayStep(totalRial);
+            await tx.update(skus).set({ priceRial, updatedAt: new Date() }).where(eq(skus.id, item.id));
+          }
+        }
+
         await recordAdminAudit(tx, actor, "lots", "edit", id, { changedFields: Object.keys(value) });
         return after;
       }

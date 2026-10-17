@@ -11,7 +11,7 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
+import { guideComments, lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
 import { fromToman, rial } from "../src/globals/money";
 import { kg, PACK_SIZES_G } from "../src/globals/weight";
 import { derivePrice, roundToDisplayStep } from "../src/modules/pricing/price";
@@ -327,11 +327,52 @@ async function seed(): Promise<void> {
     }
   }
 
+  // Seed sample reader comments on guide articles
+  const sampleComments = [
+    {
+      guideSlug: "choosing-rice",
+      authorName: "مهدی کاظمی",
+      authorContact: "09121112233",
+      content: "توضیحات درباره تفاوت عطر و پخت طارم و دمسیاه بسیار شفاف و دقیق بود. به ما در انتخاب رقم مناسب برای مهمانی خیلی کمک کرد.",
+      rating: 5,
+    },
+    {
+      guideSlug: "rice-passport",
+      authorName: "فاطمه شمس",
+      authorContact: "shams@example.com",
+      content: "شفافیت شناسنامه محموله و درج درصد خرد و رطوبت واقعاً قابل تحسین هست. تا حالا هیچ فروشگاهی اینقدر دقیق اطلاعات شالیزار رو ارائه نداده بود.",
+      rating: 5,
+    },
+    {
+      guideSlug: "storing-rice",
+      authorName: "کامران راد",
+      content: "نکته نگهداری در کیسه متقال نخی و دور از نور آفتاب خیلی موثر بود. برنج من بعد از چند ماه کاملاً تازه موند.",
+      rating: 4,
+    },
+    {
+      guideSlug: "cooking-rice",
+      authorName: "سارا اسدی",
+      content: "برای پخت کته دمسیاه دقیقا طبق نسبت آب توصیه شده عمل کردم، نتیجه عالی شد و دانه‌ها کاملاً قد کشیدند.",
+      rating: 5,
+    },
+  ];
+
+  for (const c of sampleComments) {
+    const existing = await db
+      .select({ id: guideComments.id })
+      .from(guideComments)
+      .where(sql`${guideComments.guideSlug} = ${c.guideSlug} and ${guideComments.authorName} = ${c.authorName}`);
+    if (existing.length === 0) {
+      await db.insert(guideComments).values(c);
+    }
+  }
+
   const [counts] = await db
     .select({
       varieties: sql<string>`(select count(*) from ${varieties})`,
       lots: sql<string>`(select count(*) from ${lots})`,
       skus: sql<string>`(select count(*) from ${skus})`,
+      guideComments: sql<string>`(select count(*) from ${guideComments})`,
     })
     .from(sql`(select 1) as t`);
   console.log("seeded:", counts);

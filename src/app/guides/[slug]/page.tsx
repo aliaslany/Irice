@@ -4,11 +4,14 @@ import { JsonLd } from "../../../components/JsonLd";
 import { SITE_URL } from "../../../globals/site";
 import { GUIDE_ARTICLES, getGuideArticle } from "../../../modules/help/content";
 import { breadcrumbLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
+import { listGuideComments, getGuideCommentSummary } from "../../../modules/comments/guide-comments";
+import { GuideCommentSection } from "./GuideCommentSection";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+export const revalidate = 60;
 export const dynamicParams = false;
 
 export function generateStaticParams() {
@@ -31,6 +34,10 @@ export default async function GuidePage({ params }: PageProps) {
   const { slug } = await params;
   const article = getGuideArticle(slug);
   if (!article) notFound();
+  const [comments, summary] = await Promise.all([
+    listGuideComments(article.slug),
+    getGuideCommentSummary(article.slug),
+  ]);
   const related = article.relatedSlugs.map(getGuideArticle).filter((item) => item !== undefined);
 
   return (
@@ -82,6 +89,13 @@ export default async function GuidePage({ params }: PageProps) {
               </section>
             ))}
           </div>
+
+          <GuideCommentSection
+            slug={article.slug}
+            guideTitle={article.title}
+            initialComments={comments}
+            summary={summary}
+          />
         </article>
 
         <aside className="space-y-5 lg:sticky lg:top-6">

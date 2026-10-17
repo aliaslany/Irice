@@ -317,9 +317,29 @@ export default async function VarietyPage({ params }: PageProps) {
           )}
         </div>
 
-        {canSubmitReview && (
+        {canSubmitReview ? (
           <div className="mb-6">
             <ReviewForm varietyId={variety.id} varietySlug={variety.slug} />
+          </div>
+        ) : (
+          <div className="mb-6 rounded-xl border border-line/70 bg-surface-sunken/40 p-4 text-sm">
+            {customer ? (
+              <p className="text-muted">
+                ثبت نظر پس از خرید و پرداخت موفق سفارش حاوی این محصول فعال می‌شود تا نظرات خریداران کاملاً واقعی و مستند باشند.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-muted">
+                  برای ثبت نظر خریداران درباره این محصول، لطفاً با شماره همراه خود وارد شوید.
+                </p>
+                <a
+                  href={`/login`}
+                  className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-strong"
+                >
+                  ورود به حساب کاربری
+                </a>
+              </div>
+            )}
           </div>
         )}
 

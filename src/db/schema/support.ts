@@ -74,14 +74,15 @@ export const reviews = pgTable(
       .notNull()
       .references(() => varieties.id, { onDelete: "cascade" }),
     customerId: uuid("customer_id")
-      .notNull()
       .references(() => customers.id, { onDelete: "cascade" }),
-    /** The purchase that earned the right to review — kept for auditability. */
+    guestName: text("guest_name"),
+    guestMobile: text("guest_mobile"),
+    /** The purchase that earned the right to review — kept for auditability. Nullable for unverified reviews/inquiries. */
     orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "restrict" }),
+      .references(() => orders.id, { onDelete: "set null" }),
     rating: smallint("rating").notNull(),
     comment: text("comment"),
+    isVerified: boolean("is_verified").notNull().default(false),
     /**
      * Published immediately: there is no moderation queue or admin review
      * surface yet (see the admin-tooling note in modules/admin/auth.ts). A
@@ -99,7 +100,31 @@ export const reviews = pgTable(
   ],
 );
 
+/**
+ * Comments and community questions on guide posts / articles.
+ */
+export const guideComments = pgTable(
+  "guide_comments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    guideSlug: text("guide_slug").notNull(),
+    authorName: text("author_name").notNull(),
+    authorContact: text("author_contact"),
+    content: text("content").notNull(),
+    rating: smallint("rating"),
+    isPublished: boolean("is_published").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("guide_comments_slug_idx").on(table.guideSlug, table.isPublished),
+  ],
+);
+
 export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type NewReturnRequest = typeof returnRequests.$inferInsert;
 export type Review = typeof reviews.$inferSelect;
 export type NewReview = typeof reviews.$inferInsert;
+export type GuideComment = typeof guideComments.$inferSelect;
+export type NewGuideComment = typeof guideComments.$inferInsert;
+

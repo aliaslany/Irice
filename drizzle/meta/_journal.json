@@ -57,6 +57,13 @@
       "when": 1792244677024,
       "tag": "0007_fresh_old_lace",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792267696162,
+      "tag": "0008_rainy_hellfire_club",
+      "breakpoints": true
     }
   ]
 }
