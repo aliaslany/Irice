@@ -37,6 +37,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Deployment regression tests
+        run: python3 -m unittest discover -s deploy/tests -v
 
       - uses: pnpm/action-setup@v4
         with:
