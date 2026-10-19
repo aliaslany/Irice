@@ -11,6 +11,7 @@ import { zoneForProvince } from "../../modules/shipping/zones";
 import { Price, Weight } from "../../components/primitives";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { addAddressAction } from "../_actions/identity-actions";
+import { getActivePickupLocations } from "../../modules/catalog/queries";
 import { CheckoutForm } from "./CheckoutForm";
 import { OtpLogin } from "./OtpLogin";
 
@@ -46,7 +47,10 @@ export default async function CheckoutPage() {
   }
 
   const env = loadEnv();
-  const customerAddresses = await db.select().from(addresses).where(eq(addresses.customerId, customer.id));
+  const [customerAddresses, pickupLocations] = await Promise.all([
+    db.select().from(addresses).where(eq(addresses.customerId, customer.id)),
+    getActivePickupLocations(),
+  ]);
   const defaultAddress = customerAddresses.find((a) => a.isDefault) ?? customerAddresses[0];
 
   const maxPoints = maxRedeemablePoints(totals.subtotalRial, customer.pointsBalanceCache);
@@ -131,6 +135,7 @@ export default async function CheckoutPage() {
           subtotalRial={totals.subtotalRial}
           totalWeightG={totals.totalWeightG}
           initialShipping={initialShipping ? { feeRial: initialShipping.feeRial, isFree: initialShipping.isFree } : null}
+          pickupLocations={pickupLocations}
         />
       </div>
     </div>

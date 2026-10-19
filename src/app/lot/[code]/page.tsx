@@ -11,6 +11,7 @@ import { AddToCartButton } from "../../../components/AddToCartButton";
 import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
 import { SITE_URL } from "../../../globals/site";
+import { LotMediaGallery } from "../../../components/LotMediaGallery";
 
 /** A passport is near-immutable once the lot ships; cache it hard. */
 export const revalidate = 3600;
@@ -29,6 +30,8 @@ const CERT_LABEL_FA: Record<string, string> = {
 const CROP_CYCLE_FA: Record<string, string> = {
   first: "کشت اول",
   ratoon: "کشت دوم (راتون)",
+  single: "تک‌کشت",
+  days_120: "کشت ۱۲۰ روزه",
 };
 
 const STATUS_NOTE_FA: Record<string, string> = {
@@ -66,7 +69,7 @@ export default async function LotPassportPage({ params }: PageProps) {
   const passport = await getLotPassport(code);
   if (!passport) notFound();
 
-  const { lot, variety, skus, certificates, priceHistory } = passport;
+  const { lot, variety, skus, certificates, priceHistory, media } = passport;
   const first = priceHistory[0];
   const last = priceHistory[priceHistory.length - 1];
   const change =
@@ -210,6 +213,12 @@ export default async function LotPassportPage({ params }: PageProps) {
           </>
         )}
       </section>
+
+      {media && media.length > 0 && (
+        <section className="mb-8">
+          <LotMediaGallery media={media} lotCode={lot.code} />
+        </section>
+      )}
 
       {skus.length > 0 && (
         <section className="mb-8 rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)]">

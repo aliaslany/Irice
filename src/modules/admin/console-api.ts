@@ -6,10 +6,12 @@ import { createAdminAccount, updateAdminAccount } from "./accounts";
 import type { AdminAction } from "./access";
 import {
   consoleResource, consoleId, consoleBody, listOptions, validated, emptyActionSchema, returnActionSchema,
+  ValidationErrorWithIssues, formatZodErrorsForReactAdmin,
 } from "./console-validation";
 import {
   listConsoleRecords, getConsoleRecord, createConsoleVariety, createConsoleLot, createConsoleSku,
   createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
+  createConsoleHomeGallery, createConsolePackagingOption, createConsoleProductBadge, createConsoleCoupon, createConsolePickupLocation,
   updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
 } from "./console-data";
 
@@ -21,6 +23,17 @@ export function consoleResponse(body: unknown, status = 200): Response {
 
 /** Expected domain failures expose only translated messages, never SQL/detail. */
 export function consoleError(error: unknown): Response {
+  if (error instanceof ValidationErrorWithIssues) {
+    const formatted = formatZodErrorsForReactAdmin(error.issues);
+    return consoleResponse(
+      {
+        error: { code: "VALIDATION", message: formatted.message, errors: formatted.errors },
+        message: formatted.message,
+        errors: formatted.errors,
+      },
+      422,
+    );
+  }
   if (isDomainError(error)) return consoleResponse({ error: { code: error.code, message: error.messageFa } }, error.status);
   return consoleResponse({ error: { code: "INTERNAL", message: "خطای غیرمنتظره‌ای رخ داد." } }, 500);
 }
@@ -79,6 +92,21 @@ export async function handleConsoleCreate(request: Request, rawResource: string)
         break;
       case "users":
         data = await createAdminAccount(input as Parameters<typeof createAdminAccount>[0], actor);
+        break;
+      case "home_gallery":
+        data = await createConsoleHomeGallery(input, actor);
+        break;
+      case "packaging_options":
+        data = await createConsolePackagingOption(input, actor);
+        break;
+      case "product_badges":
+        data = await createConsoleProductBadge(input, actor);
+        break;
+      case "coupons":
+        data = await createConsoleCoupon(input, actor);
+        break;
+      case "pickup_locations":
+        data = await createConsolePickupLocation(input, actor);
         break;
       default:
         throw new DomainError("FORBIDDEN");

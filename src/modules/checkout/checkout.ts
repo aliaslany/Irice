@@ -17,7 +17,7 @@
  * under a row lock before any stock or points move, which is what makes a
  * replay a no-op instead of a double-sale.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Transaction } from "../../db/client";
 import {
   addresses,
@@ -28,6 +28,8 @@ import {
   orderLines,
   payments,
   skus,
+  coupons,
+  pickupLocations,
 } from "../../db/schema/index";
 import { loadEnv } from "../../globals/config";
 import { DomainError } from "../../globals/errors";
@@ -74,9 +76,12 @@ export interface PlaceOrderInput {
   cartId: string;
   customerId: string;
   addressId: string;
-  shippingMethod?: ShippingMethodCode;
+  shippingMethod?: ShippingMethodCode | undefined;
   /** Requested redemption; silently clamped to what's actually allowed. */
   pointsToRedeem: number;
+  deliveryMethod?: "shipping" | "pickup" | undefined;
+  pickupLocationId?: string | undefined;
+  couponCode?: string | undefined;
   siteUrl: string;
 }
 
@@ -198,7 +203,49 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     if (!customer) throw new DomainError("VALIDATION", "customer not found", { customerId: input.customerId });
 
     const redemption = applyRedemption(subtotalRial, customer.pointsBalanceCache, input.pointsToRedeem);
-    const totalRial = addRial(redemption.totalAfterDiscountRial, shippingQuote.feeRial);
+
+    const isPickup = input.deliveryMethod === "pickup";
+    const shippingFeeRial = isPickup ? 0 : shippingQuote.feeRial;
+
+    let couponDiscountRial = 0;
+    let couponId: string | null = null;
+    let validatedCouponCode: string | null = null;
+
+    if (input.couponCode) {
+      const cleanCode = input.couponCode.trim().toUpperCase();
+      const [foundCoupon] = await tx
+        .select()
+        .from(coupons)
+        .where(and(eq(coupons.code, cleanCode), eq(coupons.isActive, true), isNull(coupons.deletedAt)));
+
+      if (foundCoupon) {
+        const now = new Date();
+        const expired = foundCoupon.expiresAt && foundCoupon.expiresAt < now;
+        const limitReached = foundCoupon.usageLimit !== null && foundCoupon.usageLimit !== undefined && foundCoupon.usageCount >= foundCoupon.usageLimit;
+        const minNotMet = subtotalRial < foundCoupon.minOrderToman * 10;
+
+        if (!expired && !limitReached && !minNotMet) {
+          couponId = foundCoupon.id;
+          validatedCouponCode = foundCoupon.code;
+          if (foundCoupon.discountType === "percentage") {
+            couponDiscountRial = Math.floor(subtotalRial * (foundCoupon.discountValue / 100));
+            if (foundCoupon.maxDiscountToman) {
+              couponDiscountRial = Math.min(couponDiscountRial, foundCoupon.maxDiscountToman * 10);
+            }
+          } else {
+            couponDiscountRial = Math.min(foundCoupon.discountValue * 10, subtotalRial);
+          }
+          await tx
+            .update(coupons)
+            .set({ usageCount: sql`${coupons.usageCount} + 1` })
+            .where(eq(coupons.id, foundCoupon.id));
+        }
+      }
+    }
+
+    const totalDiscountRial = Math.min(subtotalRial, redemption.discountRial + couponDiscountRial);
+    const subtotalAfterDiscount = Math.max(0, subtotalRial - totalDiscountRial);
+    const totalRial = addRial(rial(subtotalAfterDiscount), rial(shippingFeeRial));
 
     const orderNumber = generateOrderNumber();
     const [order] = await tx
@@ -213,10 +260,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         shipCity: address.city,
         shipLine1: address.line1,
         shipPostalCode: address.postalCode,
+        couponId,
+        couponCode: validatedCouponCode,
+        deliveryMethod: isPickup ? "pickup" : "shipping",
+        pickupLocationId: isPickup ? (input.pickupLocationId ?? null) : null,
         status: "pending_payment",
         subtotalRial,
-        shippingFeeRial: shippingQuote.feeRial,
-        discountRial: redemption.discountRial,
+        shippingFeeRial,
+        discountRial: totalDiscountRial,
         totalRial,
         totalWeightG,
         pointsRedeemed: redemption.pointsRedeemed,

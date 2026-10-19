@@ -21,6 +21,7 @@ import {
   grainTypeEnum,
   lotGradeEnum,
   lotStatusEnum,
+  mediaTypeEnum,
 } from "./enums";
 
 /**
@@ -216,3 +217,45 @@ export type Sku = typeof skus.$inferSelect;
 export type NewSku = typeof skus.$inferInsert;
 export type LotCertificate = typeof lotCertificates.$inferSelect;
 export type NewLotCertificate = typeof lotCertificates.$inferInsert;
+
+export const homeGallery = pgTable(
+  "home_gallery",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    titleFa: varchar("title_fa", { length: 160 }).notNull(),
+    mediaType: mediaTypeEnum("media_type").notNull().default("image"),
+    mediaUrl: text("media_url").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    descriptionFa: text("description_fa"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isPublished: boolean("is_published").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("home_gallery_published_sort_idx").on(table.isPublished, table.sortOrder),
+  ],
+);
+
+export const productBadges = pgTable(
+  "product_badges",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    titleFa: varchar("title_fa", { length: 128 }).notNull(),
+    subtitleFa: varchar("subtitle_fa", { length: 256 }).notNull(),
+    iconEmoji: varchar("icon_emoji", { length: 16 }).notNull().default("🌾"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("product_badges_active_sort_idx").on(table.isActive, table.sortOrder),
+  ],
+);
+
+export type HomeGallery = typeof homeGallery.$inferSelect;
+export type NewHomeGallery = typeof homeGallery.$inferInsert;
+export type ProductBadge = typeof productBadges.$inferSelect;
+export type NewProductBadge = typeof productBadges.$inferInsert;
+

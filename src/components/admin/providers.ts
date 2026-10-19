@@ -69,7 +69,11 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       : response.status === 403
         ? 'اجازه انجام این کار را ندارید.'
         : 'درخواست انجام نشد. لطفاً دوباره تلاش کنید.';
-    throw new HttpError(responseMessage(body, fallback), response.status, body);
+    const errorBody = (body && typeof body === 'object') ? {
+      ...(body as Record<string, unknown>),
+      errors: (body as any).errors || (body as any).error?.errors,
+    } : body;
+    throw new HttpError(responseMessage(body, fallback), response.status, errorBody);
   }
   return body as T;
 }

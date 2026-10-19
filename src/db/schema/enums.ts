@@ -1,7 +1,15 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
 /** Grain shape. Drives cooking guidance and the comparison table. */
-export const grainTypeEnum = pgEnum("grain_type", ["long", "medium", "short"]);
+export const grainTypeEnum = pgEnum("grain_type", [
+  "long",
+  "medium",
+  "short",
+  "nim_daneh",
+  "laasheh",
+  "sar_laasheh",
+  "makhloot",
+]);
 
 /**
  * Commercial grade as the Iranian market uses it. `daneh_shekasteh` (broken
@@ -27,7 +35,41 @@ export const lotStatusEnum = pgEnum("lot_status", [
 ]);
 
 /** Milling/cropping cycle — کشت اول is the premium first crop. */
-export const cropCycleEnum = pgEnum("crop_cycle", ["first", "ratoon"]);
+export const cropCycleEnum = pgEnum("crop_cycle", [
+  "first",
+  "ratoon",
+  "single",
+  "days_120",
+]);
+
+export const mediaTypeEnum = pgEnum("media_type", ["image", "video"]);
+
+export const discountTypeEnum = pgEnum("discount_type", [
+  "percentage",
+  "fixed_toman",
+]);
+
+export const deliveryMethodEnum = pgEnum("delivery_method", [
+  "shipping",
+  "pickup",
+]);
+
+export const GRAIN_TYPE_LABELS_FA: Record<string, string> = {
+  long: "دانه‌بلند",
+  medium: "دانه‌متوسط",
+  short: "دانه‌کوتاه",
+  nim_daneh: "نیم‌دانه",
+  laasheh: "لاشه",
+  sar_laasheh: "سرلاشه",
+  makhloot: "مخلوط (برای الک کارخانه‌ای و سورت‌نشده)",
+};
+
+export const CROP_CYCLE_LABELS_FA: Record<string, string> = {
+  first: "کشت اول",
+  ratoon: "کشت دوم (راتون)",
+  single: "تک‌کشت",
+  days_120: "کشت ۱۲۰ روزه",
+};
 
 /** Documents attached to a lot; the evidence behind the provenance claim. */
 export const certificateKindEnum = pgEnum("certificate_kind", [

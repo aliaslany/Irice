@@ -16,7 +16,27 @@ type ContactSource = Record<string, string | undefined>;
 
 /** Public business contact supplied by the store owner; an env value can override it. */
 const DEFAULT_SUPPORT_PHONE = "09917540350";
+const DEFAULT_SUPPORT_PHONE_SECONDARY = "09922434338";
 const DEFAULT_SUPPORT_EMAIL = "info@azdast.ir";
+
+export const BRAND_NAME_FA = "از دست";
+
+export const SUPPORT_CONTACTS = {
+  phonePrimary: DEFAULT_SUPPORT_PHONE,
+  phonePrimaryFa: "۰۹۹۱۷۵۴۰۳۵۰",
+  phonePrimaryTel: `tel:${DEFAULT_SUPPORT_PHONE}`,
+
+  phoneSecondary: DEFAULT_SUPPORT_PHONE_SECONDARY,
+  phoneSecondaryFa: "۰۹۹۲۲۴۳۴۳۳۸",
+  phoneSecondaryTel: `tel:${DEFAULT_SUPPORT_PHONE_SECONDARY}`,
+
+  hoursFa: "همه‌روزه از ۸ صبح تا ۹ شب",
+  email: DEFAULT_SUPPORT_EMAIL,
+  social: {
+    basalamUrl: "https://basalam.com/azdast",
+    instagramUrl: "https://instagram.com/p/DegvvG2CI7o?exln=MTB4OHB0NXV5eDRjcw==",
+  },
+} as const;
 
 function cleanValue(raw: string | undefined, maxLength: number): string | null {
   if (!raw || /[\u0000-\u001f\u007f]/u.test(raw)) return null;
@@ -72,6 +92,7 @@ export function getSupportContacts(source: ContactSource = process.env): Support
   const channels: SupportContact[] = [];
   const email = normalizeEmail(source.SUPPORT_EMAIL ?? DEFAULT_SUPPORT_EMAIL);
   const phone = normalizePhone(source.SUPPORT_PHONE ?? DEFAULT_SUPPORT_PHONE);
+  const phoneSecondary = normalizePhone(source.SUPPORT_PHONE_SECONDARY ?? DEFAULT_SUPPORT_PHONE_SECONDARY);
   const whatsapp = normalizePhone(source.SUPPORT_WHATSAPP);
 
   if (email) {
@@ -83,6 +104,7 @@ export function getSupportContacts(source: ContactSource = process.env): Support
     });
   }
   if (phone) channels.push({ kind: "phone", label: "تماس تلفنی", value: phone, href: `tel:${phone}` });
+  if (phoneSecondary) channels.push({ kind: "phone", label: "شماره دوم پشتیبانی", value: phoneSecondary, href: `tel:${phoneSecondary}` });
   if (whatsapp) {
     channels.push({
       kind: "whatsapp",

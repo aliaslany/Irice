@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../modules/seo/structured-data";
 import { getSupportContacts } from "../../modules/support/contacts";
+import { OfficialSocialLinks } from "../../components/SocialBrandButtons";
 
 const description = "راهنمای پیگیری سفارش، پرداخت، ورود به حساب و درخواست مرجوعی در از دست؛ پاسخ پرسش‌های متداول و راه‌های ارتباطی.";
 
@@ -101,6 +102,10 @@ export default function SupportPage() {
                 <bdi dir="ltr" className="mt-1 block break-all text-sm font-semibold text-brand-strong">{contact.value}</bdi>
               </a>
             ))}
+          </div>
+          <div className="mt-6 border-t border-line/60 pt-5">
+            <p className="mb-3 text-xs font-bold text-ink">شبکه‌ها و غرفه رسمی ما:</p>
+            <OfficialSocialLinks />
           </div>
           {contacts.hours && <p className="mt-4 text-xs text-muted font-medium">ساعات پاسخ‌گویی تلفنی: {contacts.hours}</p>}
         </section>

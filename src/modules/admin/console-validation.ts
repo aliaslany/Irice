@@ -3,12 +3,14 @@ import { DomainError } from "../../globals/errors";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
+  "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
 export function consoleResource(value: string): ConsoleResource {
-  if (!(CONSOLE_RESOURCES as readonly string[]).includes(value)) throw new DomainError("NOT_FOUND");
-  return value as ConsoleResource;
+  const normalized = value.replace(/-/g, "_");
+  if (!(CONSOLE_RESOURCES as readonly string[]).includes(normalized)) throw new DomainError("NOT_FOUND");
+  return normalized as ConsoleResource;
 }
 
 export const uuidSchema = z.string().uuid();
@@ -38,6 +40,11 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   returns: { sorts: ["id", "status", "requestedAt", "resolvedAt"], filters: ["id", "ids", "q", "status", "orderId", "customerId", "isDeleted"], defaultSort: "requestedAt" },
   users: { sorts: ["id", "name", "email", "role", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "role", "isActive", "isDeleted"], defaultSort: "createdAt" },
   auditLogs: { sorts: ["id", "actorName", "action", "resource", "createdAt"], filters: ["id", "ids", "q", "resource", "actorId", "action", "recordId"], defaultSort: "createdAt" },
+  home_gallery: { sorts: ["id", "titleFa", "sortOrder", "isPublished", "createdAt"], filters: ["id", "ids", "q", "isPublished", "mediaType", "isDeleted"], defaultSort: "sortOrder" },
+  packaging_options: { sorts: ["id", "nameFa", "weightG", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  product_badges: { sorts: ["id", "titleFa", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  coupons: { sorts: ["id", "code", "discountValue", "usageCount", "expiresAt", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "discountType", "isDeleted"], defaultSort: "createdAt" },
+  pickup_locations: { sorts: ["id", "titleFa", "city", "province", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "city", "province", "isDeleted"], defaultSort: "sortOrder" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -97,11 +104,35 @@ const safeImageUrl = z.string().max(2048).refine((value) => {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
 }, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.").nullable();
 
+export const lotMediaItemSchema = z.object({
+  id: z.string().uuid().optional(),
+  mediaType: z.enum(["image", "video"], {
+    errorMap: () => ({ message: "نوع رسانه باید تصویر یا ویدیو باشد" }),
+  }),
+  url: z.string().trim().min(5, "وارد کردن آدرس فایل تصویر یا ویدیو الزامی است"),
+  thumbnailUrl: z.string().trim().optional().nullable(),
+  titleFa: z
+    .string()
+    .trim()
+    .max(128, "عنوان رسانه نمی‌تواند بیشتر از ۱۲۸ کاراکتر باشد")
+    .optional()
+    .nullable(),
+  sortOrder: z.coerce.number().int().default(0),
+});
+
 const varietyShape = {
   slug: z.string().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   nameFa: z.string().trim().min(1).max(128),
   nameEn: z.string().trim().max(128).nullable(),
-  grainType: z.enum(["long", "medium", "short"]),
+  grainType: z.enum([
+    "long",
+    "medium",
+    "short",
+    "nim_daneh",
+    "laasheh",
+    "sar_laasheh",
+    "makhloot",
+  ]),
   isImported: z.boolean(),
   summaryFa: z.string().max(2000).nullable(),
   descriptionFa: z.string().max(30_000).nullable(),
@@ -130,7 +161,7 @@ export const lotShape = {
   originCity: z.string().trim().min(1).max(64),
   millName: z.string().trim().max(128).nullable().optional(),
   harvestYear: z.coerce.number().int().min(1380).max(1500),
-  cropCycle: z.enum(["first", "ratoon"]),
+  cropCycle: z.enum(["first", "ratoon", "single", "days_120"]),
   grade: z.enum(["momtaz", "darajeh_yek", "darajeh_do", "daneh_shekasteh"]),
   pricePerKgRial: z.coerce.number().int().min(1),
   costPerKgRial: z.coerce.number().int().min(0).nullable().optional(),
@@ -140,6 +171,7 @@ export const lotShape = {
   brokenGrainPct: z.union([z.string(), z.number()]).nullable().optional(),
   status: z.enum(["incoming", "active", "depleted", "quarantined", "archived"]),
   notes: z.string().max(2000).nullable().optional(),
+  mediaItems: z.array(lotMediaItemSchema).optional(),
 };
 export const createLotSchema = z.object(lotShape).strict();
 export const updateLotSchema = z.object(lotShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
@@ -221,9 +253,126 @@ export const updateReturnSchema = z.object(returnShape).partial().extend({ resto
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
 
+export const homeGalleryShape = {
+  titleFa: z.string().trim().min(2, "عنوان باید حداقل ۲ کاراکتر باشد").max(160),
+  mediaType: z.enum(["image", "video"]),
+  mediaUrl: z.string().trim().min(5, "لینک فایل تصویر یا ویدیو معتبر نیست"),
+  thumbnailUrl: z.string().trim().optional().nullable(),
+  descriptionFa: z.string().trim().optional().nullable(),
+  sortOrder: z.coerce.number().int().default(0),
+  isPublished: z.boolean().default(true),
+};
+export const createHomeGallerySchema = z.object(homeGalleryShape).strict();
+export const updateHomeGallerySchema = z.object(homeGalleryShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const packagingOptionShape = {
+  nameFa: z.string().trim().min(3, "نام بسته‌بندی باید حداقل ۳ کاراکتر باشد"),
+  weightG: z.coerce.number().int().min(50, "وزن بسته نمی‌تواند کمتر از ۵۰ گرم باشد").max(100000),
+  bagMaterialFa: z.string().trim().min(2, "جنس کیسه را مشخص کنید").default("کیسه متقال سنتی"),
+  defaultPackagingFeeRial: z.coerce.number().int().min(0).default(0),
+  defaultPackagingFeeToman: z.coerce.number().int().min(0).optional(),
+  sortOrder: z.coerce.number().int().default(0),
+  isActive: z.boolean().default(true),
+};
+export const createPackagingOptionSchema = z.object(packagingOptionShape).strict();
+export const updatePackagingOptionSchema = z.object(packagingOptionShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const productBadgeShape = {
+  titleFa: z.string().trim().min(2, "عنوان نشان باید حداقل ۲ کاراکتر باشد").max(128),
+  subtitleFa: z.string().trim().min(4, "توضیح زیرعنوان باید حداقل ۴ کاراکتر باشد").max(256),
+  iconEmoji: z.string().trim().min(1, "انتخاب آیکون/ایموجی الزامی است").max(16).default("🌾"),
+  sortOrder: z.coerce.number().int().default(0),
+  isActive: z.boolean().default(true),
+};
+export const createProductBadgeSchema = z.object(productBadgeShape).strict();
+export const updateProductBadgeSchema = z.object(productBadgeShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const couponShape = {
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(3, "کد تخفیف باید حداقل ۳ کاراکتر باشد")
+    .max(64)
+    .regex(/^[A-Z0-9_-]+$/, "کد تخفیف فقط می‌تواند شامل حروف انگلیسی بزرگ، اعداد و خط تیره باشد"),
+  discountType: z.enum(["percentage", "fixed_toman"]),
+  discountValue: z.coerce.number().int().min(1, "مقدار تخفیف باید بزرگتر از صفر باشد"),
+  maxDiscountToman: z.coerce.number().int().min(1000).optional().nullable(),
+  minOrderToman: z.coerce.number().int().min(0).default(0),
+  usageLimit: z.coerce.number().int().min(1).optional().nullable(),
+  expiresAt: z.union([z.string(), z.date()]).optional().nullable(),
+  isActive: z.boolean().default(true),
+};
+export const couponValidationRefinement = z.object(couponShape).superRefine((val, ctx) => {
+  if (val.discountType === "percentage" && val.discountValue > 100) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["discountValue"],
+      message: "درصد تخفیف نمی‌تواند بیشتر از ۱۰۰٪ باشد",
+    });
+  }
+  if (val.discountType === "fixed_toman" && val.discountValue < 1000) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["discountValue"],
+      message: "مبلغ تخفیف ثابت نمی‌تواند کمتر از ۱,۰۰۰ تومان باشد",
+    });
+  }
+});
+export const createCouponSchema = couponValidationRefinement;
+export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const pickupLocationShape = {
+  titleFa: z.string().trim().min(3, "عنوان مرکز باید حداقل ۳ کاراکتر باشد"),
+  addressFa: z.string().trim().min(10, "نشانی دقیق مرکز باید حداقل ۱۰ کاراکتر باشد"),
+  city: z.string().trim().min(2, "نام شهر الزامی است"),
+  province: z.string().trim().min(2, "نام استان الزامی است"),
+  phone: z.string().trim().regex(/^0\d{9,10}$/, "شماره تماس باید ۱۱ رقم و با صفر شروع شود (مثال: 09917540350)"),
+  operatingHoursFa: z.string().trim().min(3, "ساعات کاری مرکز را وارد کنید"),
+  mapUrl: z.string().trim().optional().nullable().or(z.literal("")),
+  isActive: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().default(0),
+};
+export const createPickupLocationSchema = z.object(pickupLocationShape).strict();
+export const updatePickupLocationSchema = z.object(pickupLocationShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+// Compatibility export
+export const couponSchema = couponValidationRefinement;
+export const packagingOptionSchema = z.object(packagingOptionShape);
+export const pickupLocationSchema = z.object(pickupLocationShape);
+export const productBadgeSchema = z.object(productBadgeShape);
+export const homeGallerySchema = z.object(homeGalleryShape);
+
+export class ValidationErrorWithIssues extends DomainError {
+  public issues: z.ZodIssue[];
+  constructor(issues: z.ZodIssue[]) {
+    super("VALIDATION");
+    this.issues = issues;
+  }
+}
+
+export function formatZodErrorsForReactAdmin(error: z.ZodError | z.ZodIssue[]): {
+  message: string;
+  errors: Record<string, string>;
+} {
+  const issues = Array.isArray(error) ? error : error.issues;
+  const errors: Record<string, string> = {};
+  for (const issue of issues) {
+    const fieldPath = issue.path.join(".") || "root";
+    if (!errors[fieldPath]) {
+      errors[fieldPath] = issue.message;
+    }
+  }
+  const firstError = issues[0]?.message ?? "لطفاً خطاهای مشخص‌شده در فرم را برطرف نمایید.";
+  return {
+    message: `خطای اعتبارسنجی: ${firstError}`,
+    errors,
+  };
+}
+
 export function validated<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new DomainError("VALIDATION");
+  if (!result.success) throw new ValidationErrorWithIssues(result.error.issues);
   return result.data;
 }
 

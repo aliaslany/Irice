@@ -10,7 +10,7 @@
  * never reach a page by accident, so that filter lives here rather than in
  * each caller. The one deliberate exception is documented on getLotPassport.
  */
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   lotCertificates,
@@ -18,9 +18,19 @@ import {
   lots,
   skus,
   varieties,
+  homeGallery,
+  productBadges,
+  packagingOptions,
+  pickupLocations,
+  lotMedia,
   type Lot,
   type Sku,
   type Variety,
+  type HomeGallery,
+  type ProductBadge,
+  type PackagingOption,
+  type PickupLocation,
+  type LotMedia,
 } from "../../db/schema/index";
 
 /** Free stock: on hand minus what other carts are holding. */
@@ -132,6 +142,7 @@ export interface LotPassport {
   skus: Sku[];
   certificates: (typeof lotCertificates.$inferSelect)[];
   priceHistory: (typeof lotPriceHistory.$inferSelect)[];
+  media: LotMedia[];
 }
 
 /**
@@ -153,7 +164,7 @@ export async function getLotPassport(code: string): Promise<LotPassport | null> 
   )[0];
   if (!found) return null;
 
-  const [lotSkus, certificates, priceHistory] = await Promise.all([
+  const [lotSkus, certificates, priceHistory, media] = await Promise.all([
     db.select().from(skus).where(eq(skus.lotId, found.lot.id)).orderBy(asc(skus.packSizeG)),
     db
       .select()
@@ -165,9 +176,50 @@ export async function getLotPassport(code: string): Promise<LotPassport | null> 
       .from(lotPriceHistory)
       .where(eq(lotPriceHistory.lotId, found.lot.id))
       .orderBy(asc(lotPriceHistory.effectiveFrom)),
+    db
+      .select()
+      .from(lotMedia)
+      .where(and(eq(lotMedia.lotId, found.lot.id), isNull(lotMedia.deletedAt)))
+      .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt)),
   ]);
 
-  return { lot: found.lot, variety: found.variety, skus: lotSkus, certificates, priceHistory };
+  return { lot: found.lot, variety: found.variety, skus: lotSkus, certificates, priceHistory, media };
+}
+
+/** Get published gallery items for the homepage (stories, milling, harvest). */
+export async function getPublishedHomeGallery(): Promise<HomeGallery[]> {
+  return await db
+    .select()
+    .from(homeGallery)
+    .where(and(eq(homeGallery.isPublished, true), isNull(homeGallery.deletedAt)))
+    .orderBy(asc(homeGallery.sortOrder), desc(homeGallery.createdAt));
+}
+
+/** Get active badges / margin guarantees for products and lot pages. */
+export async function getActiveProductBadges(): Promise<ProductBadge[]> {
+  return await db
+    .select()
+    .from(productBadges)
+    .where(and(eq(productBadges.isActive, true), isNull(productBadges.deletedAt)))
+    .orderBy(asc(productBadges.sortOrder), asc(productBadges.createdAt));
+}
+
+/** Get active packaging options and bag materials configured by admin. */
+export async function getActivePackagingOptions(): Promise<PackagingOption[]> {
+  return await db
+    .select()
+    .from(packagingOptions)
+    .where(and(eq(packagingOptions.isActive, true), isNull(packagingOptions.deletedAt)))
+    .orderBy(asc(packagingOptions.sortOrder), asc(packagingOptions.weightG));
+}
+
+/** Get active pickup locations for checkout. */
+export async function getActivePickupLocations(): Promise<PickupLocation[]> {
+  return await db
+    .select()
+    .from(pickupLocations)
+    .where(and(eq(pickupLocations.isActive, true), isNull(pickupLocations.deletedAt)))
+    .orderBy(asc(pickupLocations.sortOrder), asc(pickupLocations.createdAt));
 }
 
 /** Everything the sitemap lists. */

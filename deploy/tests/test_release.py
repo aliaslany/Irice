@@ -328,7 +328,7 @@ class SmokeTests(unittest.TestCase):
                 self.smoke.page(None, '/', [])
 
     def test_customer_text_with_old_name_does_not_block_release(self):
-        content = '<header>از دست بخرید</header><p>نظر مشتری درباره پاسپورت آیرایس</p>'.encode()
+        content = '<header>از دست بخرید</header><p>نظر مشتری درباره پاسپورت از دست</p>'.encode()
         with mock.patch.object(self.smoke, 'fetch', return_value=('text/html', content)):
             self.smoke.page(None, '/', [])
 

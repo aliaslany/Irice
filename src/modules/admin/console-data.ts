@@ -3,6 +3,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
+  homeGallery, packagingOptions, productBadges, coupons, pickupLocations, lotMedia,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -32,6 +33,16 @@ import {
   updateReviewSchema,
   createReturnSchema,
   updateReturnSchema,
+  createHomeGallerySchema,
+  updateHomeGallerySchema,
+  createPackagingOptionSchema,
+  updatePackagingOptionSchema,
+  createProductBadgeSchema,
+  updateProductBadgeSchema,
+  createCouponSchema,
+  updateCouponSchema,
+  createPickupLocationSchema,
+  updatePickupLocationSchema,
   validateFilterEnums,
   type ConsoleListOptions,
   type ConsoleResource,
@@ -139,6 +150,41 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         columns: getTableColumns(adminAuditLogs),
         search: [adminAuditLogs.actorName, adminAuditLogs.action, adminAuditLogs.resource, adminAuditLogs.recordId],
       };
+    case "home_gallery":
+      return {
+        table: homeGallery,
+        fields: getTableColumns(homeGallery),
+        columns: getTableColumns(homeGallery),
+        search: [homeGallery.titleFa, homeGallery.descriptionFa],
+      };
+    case "packaging_options":
+      return {
+        table: packagingOptions,
+        fields: getTableColumns(packagingOptions),
+        columns: getTableColumns(packagingOptions),
+        search: [packagingOptions.nameFa, packagingOptions.bagMaterialFa],
+      };
+    case "product_badges":
+      return {
+        table: productBadges,
+        fields: getTableColumns(productBadges),
+        columns: getTableColumns(productBadges),
+        search: [productBadges.titleFa, productBadges.subtitleFa],
+      };
+    case "coupons":
+      return {
+        table: coupons,
+        fields: getTableColumns(coupons),
+        columns: getTableColumns(coupons),
+        search: [coupons.code],
+      };
+    case "pickup_locations":
+      return {
+        table: pickupLocations,
+        fields: getTableColumns(pickupLocations),
+        columns: getTableColumns(pickupLocations),
+        search: [pickupLocations.titleFa, pickupLocations.addressFa, pickupLocations.city, pickupLocations.province],
+      };
   }
 }
 
@@ -221,6 +267,14 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
     }).from(orderLines).leftJoin(varieties, eq(orderLines.varietyId, varieties.id)).leftJoin(lots, eq(orderLines.lotId, lots.id)).where(eq(orderLines.orderId, id)).orderBy(orderLines.id).limit(500);
     return { ...record, lines };
   }
+  if (resource === "lots") {
+    const mediaItems = await db
+      .select(getTableColumns(lotMedia))
+      .from(lotMedia)
+      .where(and(eq(lotMedia.lotId, id), isNull(lotMedia.deletedAt)))
+      .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt));
+    return { ...record, mediaItems };
+  }
   return record;
 }
 
@@ -289,22 +343,60 @@ export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
         });
       }
 
-      // Automatically generate standard sellable SKUs (packages) for the lot
-      for (const packSizeG of PACK_SIZES_G) {
-        const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
-        const { totalRial } = derivePrice({
-          pricePerKgRial: rial(record.pricePerKgRial),
-          packSizeG,
-          packagingFeeRial,
-        });
-        const priceRial = roundToDisplayStep(totalRial);
-        await tx.insert(skus).values({
-          lotId: record.id,
-          packSizeG,
-          priceRial,
-          packagingFeeRial,
-          isActive: true,
-        });
+      // Automatically generate SKUs (packages) for the lot using active packaging options
+      const activePacks = await tx
+        .select()
+        .from(packagingOptions)
+        .where(and(eq(packagingOptions.isActive, true), isNull(packagingOptions.deletedAt)))
+        .orderBy(asc(packagingOptions.sortOrder));
+
+      if (activePacks.length > 0) {
+        for (const pack of activePacks) {
+          const { totalRial } = derivePrice({
+            pricePerKgRial: rial(record.pricePerKgRial),
+            packSizeG: grams(pack.weightG),
+            packagingFeeRial: rial(pack.defaultPackagingFeeRial),
+          });
+          const priceRial = roundToDisplayStep(totalRial);
+          await tx.insert(skus).values({
+            lotId: record.id,
+            packSizeG: pack.weightG,
+            priceRial,
+            packagingFeeRial: pack.defaultPackagingFeeRial,
+            isActive: true,
+          });
+        }
+      } else {
+        for (const packSizeG of PACK_SIZES_G) {
+          const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
+          const { totalRial } = derivePrice({
+            pricePerKgRial: rial(record.pricePerKgRial),
+            packSizeG,
+            packagingFeeRial,
+          });
+          const priceRial = roundToDisplayStep(totalRial);
+          await tx.insert(skus).values({
+            lotId: record.id,
+            packSizeG,
+            priceRial,
+            packagingFeeRial,
+            isActive: true,
+          });
+        }
+      }
+
+      // Save lot media items if provided
+      if (value.mediaItems && value.mediaItems.length > 0) {
+        for (const [i, item] of value.mediaItems.entries()) {
+          await tx.insert(lotMedia).values({
+            lotId: record.id,
+            mediaType: item.mediaType,
+            url: item.url,
+            thumbnailUrl: item.thumbnailUrl ?? null,
+            titleFa: item.titleFa ?? null,
+            sortOrder: item.sortOrder ?? i,
+          });
+        }
       }
 
       await recordAdminAudit(tx, actor, "lots", "create", record.id, { code: record.code, quantityOnHandG: record.quantityOnHandG });
@@ -465,6 +557,126 @@ export async function createConsoleReturn(input: unknown, actor: AdminIdentity) 
   }
 }
 
+export async function createConsoleHomeGallery(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "home_gallery", "create");
+  const value = validated(createHomeGallerySchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(homeGallery).values({
+        titleFa: value.titleFa,
+        mediaType: value.mediaType ?? "image",
+        mediaUrl: value.mediaUrl,
+        thumbnailUrl: value.thumbnailUrl ?? null,
+        descriptionFa: value.descriptionFa ?? null,
+        sortOrder: value.sortOrder ?? 0,
+        isPublished: value.isPublished ?? true,
+      }).returning();
+      if (!record) throw new Error("Home gallery item creation failed");
+      await recordAdminAudit(tx, actor, "home_gallery", "create", record.id, { titleFa: record.titleFa });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsolePackagingOption(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "packaging_options", "create");
+  const value = validated(createPackagingOptionSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(packagingOptions).values({
+        nameFa: value.nameFa,
+        weightG: value.weightG,
+        bagMaterialFa: value.bagMaterialFa ?? "کیسه متقال سنتی",
+        defaultPackagingFeeRial: value.defaultPackagingFeeRial ?? 0,
+        sortOrder: value.sortOrder ?? 0,
+        isActive: value.isActive ?? true,
+      }).returning();
+      if (!record) throw new Error("Packaging option creation failed");
+      await recordAdminAudit(tx, actor, "packaging_options", "create", record.id, { nameFa: record.nameFa, weightG: record.weightG });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleProductBadge(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "product_badges", "create");
+  const value = validated(createProductBadgeSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(productBadges).values({
+        titleFa: value.titleFa,
+        subtitleFa: value.subtitleFa,
+        iconEmoji: value.iconEmoji ?? "🌾",
+        sortOrder: value.sortOrder ?? 0,
+        isActive: value.isActive ?? true,
+      }).returning();
+      if (!record) throw new Error("Product badge creation failed");
+      await recordAdminAudit(tx, actor, "product_badges", "create", record.id, { titleFa: record.titleFa });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleCoupon(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "coupons", "create");
+  const value = validated(createCouponSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(coupons).values({
+        code: value.code.toUpperCase(),
+        discountType: value.discountType,
+        discountValue: value.discountValue,
+        maxDiscountToman: value.maxDiscountToman ?? null,
+        minOrderToman: value.minOrderToman ?? 0,
+        usageLimit: value.usageLimit ?? null,
+        expiresAt: value.expiresAt ? new Date(value.expiresAt) : null,
+        isActive: value.isActive ?? true,
+      }).returning();
+      if (!record) throw new Error("Coupon creation failed");
+      await recordAdminAudit(tx, actor, "coupons", "create", record.id, { code: record.code });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsolePickupLocation(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "pickup_locations", "create");
+  const value = validated(createPickupLocationSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(pickupLocations).values({
+        titleFa: value.titleFa,
+        addressFa: value.addressFa,
+        city: value.city,
+        province: value.province,
+        phone: value.phone,
+        operatingHoursFa: value.operatingHoursFa,
+        mapUrl: value.mapUrl || null,
+        sortOrder: value.sortOrder ?? 0,
+        isActive: value.isActive ?? true,
+      }).returning();
+      if (!record) throw new Error("Pickup location creation failed");
+      await recordAdminAudit(tx, actor, "pickup_locations", "create", record.id, { titleFa: record.titleFa, city: record.city });
+      return record;
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
 export async function updateConsoleRecord(resource: ConsoleResource, id: string, input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, resource, "edit");
   try {
@@ -485,7 +697,7 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const value = validated(updateLotSchema, input);
         const [before] = await tx.select().from(lots).where(eq(lots.id, id)).for("update");
         if (!before) throw new DomainError("NOT_FOUND");
-        const { restore, ...lotFields } = value;
+        const { restore, mediaItems, ...lotFields } = value;
         const payload: Record<string, unknown> = { ...lotFields, updatedAt: new Date() };
         if (restore && actor.role === "admin") payload.deletedAt = null;
         if (value.moisturePct != null) payload.moisturePct = String(value.moisturePct);
@@ -493,6 +705,20 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
 
         const [after] = await tx.update(lots).set(payload).where(eq(lots.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
+
+        if (mediaItems !== undefined) {
+          await tx.delete(lotMedia).where(eq(lotMedia.lotId, id));
+          for (const [i, item] of mediaItems.entries()) {
+            await tx.insert(lotMedia).values({
+              lotId: id,
+              mediaType: item.mediaType,
+              url: item.url,
+              thumbnailUrl: item.thumbnailUrl ?? null,
+              titleFa: item.titleFa ?? null,
+              sortOrder: item.sortOrder ?? i,
+            });
+          }
+        }
 
         if (value.quantityOnHandG !== undefined && value.quantityOnHandG !== before.quantityOnHandG) {
           const delta = value.quantityOnHandG - before.quantityOnHandG;
@@ -509,21 +735,45 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const lotSkus = await tx.select().from(skus).where(eq(skus.lotId, id));
         if (lotSkus.length === 0) {
           const currentPrice = value.pricePerKgRial ?? before.pricePerKgRial;
-          for (const packSizeG of PACK_SIZES_G) {
-            const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
-            const { totalRial } = derivePrice({
-              pricePerKgRial: rial(currentPrice),
-              packSizeG,
-              packagingFeeRial,
-            });
-            const priceRial = roundToDisplayStep(totalRial);
-            await tx.insert(skus).values({
-              lotId: id,
-              packSizeG,
-              priceRial,
-              packagingFeeRial,
-              isActive: true,
-            });
+          const activePacks = await tx
+            .select()
+            .from(packagingOptions)
+            .where(and(eq(packagingOptions.isActive, true), isNull(packagingOptions.deletedAt)))
+            .orderBy(asc(packagingOptions.sortOrder));
+
+          if (activePacks.length > 0) {
+            for (const pack of activePacks) {
+              const { totalRial } = derivePrice({
+                pricePerKgRial: rial(currentPrice),
+                packSizeG: grams(pack.weightG),
+                packagingFeeRial: rial(pack.defaultPackagingFeeRial),
+              });
+              const priceRial = roundToDisplayStep(totalRial);
+              await tx.insert(skus).values({
+                lotId: id,
+                packSizeG: pack.weightG,
+                priceRial,
+                packagingFeeRial: pack.defaultPackagingFeeRial,
+                isActive: true,
+              });
+            }
+          } else {
+            for (const packSizeG of PACK_SIZES_G) {
+              const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
+              const { totalRial } = derivePrice({
+                pricePerKgRial: rial(currentPrice),
+                packSizeG,
+                packagingFeeRial,
+              });
+              const priceRial = roundToDisplayStep(totalRial);
+              await tx.insert(skus).values({
+                lotId: id,
+                packSizeG,
+                priceRial,
+                packagingFeeRial,
+                isActive: true,
+              });
+            }
           }
         } else if (value.pricePerKgRial !== undefined && value.pricePerKgRial !== before.pricePerKgRial) {
           // If price per kg changed, recalculate prices for all existing SKUs of this lot
@@ -605,6 +855,58 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const [after] = await tx.update(returnRequests).set(payload).where(eq(returnRequests.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, "returns", "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "home_gallery") {
+        const value = validated(updateHomeGallerySchema, input);
+        const { restore, ...galleryFields } = value;
+        const payload: Record<string, unknown> = { ...galleryFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(homeGallery).set(payload).where(eq(homeGallery.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "packaging_options") {
+        const value = validated(updatePackagingOptionSchema, input);
+        const { restore, ...packFields } = value;
+        const payload: Record<string, unknown> = { ...packFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(packagingOptions).set(payload).where(eq(packagingOptions.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "product_badges") {
+        const value = validated(updateProductBadgeSchema, input);
+        const { restore, ...badgeFields } = value;
+        const payload: Record<string, unknown> = { ...badgeFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(productBadges).set(payload).where(eq(productBadges.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "coupons") {
+        const value = validated(updateCouponSchema, input);
+        const { restore, ...couponFields } = value;
+        const payload: Record<string, unknown> = { ...couponFields };
+        if (couponFields.code) payload.code = couponFields.code.toUpperCase();
+        if (couponFields.expiresAt) payload.expiresAt = new Date(couponFields.expiresAt);
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(coupons).set(payload).where(eq(coupons.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "pickup_locations") {
+        const value = validated(updatePickupLocationSchema, input);
+        const { restore, ...locFields } = value;
+        const payload: Record<string, unknown> = { ...locFields };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(pickupLocations).set(payload).where(eq(pickupLocations.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
         return after;
       }
       throw new DomainError("FORBIDDEN");

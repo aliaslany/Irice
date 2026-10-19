@@ -22,7 +22,20 @@ export const roleChoices = [
   { id: "orders", name: "مسئول سفارش‌ها" }, { id: "finance", name: "مسئول مالی" },
 ];
 export const grainChoices = [
-  { id: "long", name: "دانه‌بلند" }, { id: "medium", name: "دانه‌متوسط" }, { id: "short", name: "دانه‌کوتاه" },
+  { id: "long", name: "دانه‌بلند" },
+  { id: "medium", name: "دانه‌متوسط" },
+  { id: "short", name: "دانه‌کوتاه" },
+  { id: "nim_daneh", name: "نیم‌دانه" },
+  { id: "laasheh", name: "لاشه" },
+  { id: "sar_laasheh", name: "سرلاشه" },
+  { id: "makhloot", name: "مخلوط (برای الک کارخانه‌ای و سورت‌نشده)" },
+];
+
+export const cropCycleChoices = [
+  { id: "first", name: "کشت اول" },
+  { id: "ratoon", name: "کشت دوم (راتون / دونوج)" },
+  { id: "single", name: "تک‌کشت" },
+  { id: "days_120", name: "کشت ۱۲۰ روزه" },
 ];
 
 export function formatDate(value: unknown): string {

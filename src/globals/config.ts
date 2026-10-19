@@ -22,6 +22,9 @@ const envSchema = z.object({
   KAVENEGAR_API_KEY: z.string().min(1).optional(),
   KAVENEGAR_OTP_TEMPLATE: z.string().min(1).default("irice-otp"),
 
+  SUPPORT_PHONE_PRIMARY: z.string().default("09917540350"),
+  SUPPORT_PHONE_SECONDARY: z.string().default("09922434338"),
+
   /** Free shipping threshold in RIAL. Never store Toman in config either. */
   FREE_SHIPPING_THRESHOLD_RIAL: z.coerce.number().int().nonnegative().default(0),
 
@@ -105,3 +108,18 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 export function resetEnvCache(): void {
   cached = undefined;
 }
+
+export const SUPPORT_PHONE_PRIMARY = "09917540350";
+export const SUPPORT_PHONE_SECONDARY = "09922434338";
+
+export const envConfig = {
+  get SUPPORT_PHONE_PRIMARY() {
+    return process.env.SUPPORT_PHONE_PRIMARY?.trim() || SUPPORT_PHONE_PRIMARY;
+  },
+  get SUPPORT_PHONE_SECONDARY() {
+    return process.env.SUPPORT_PHONE_SECONDARY?.trim() || SUPPORT_PHONE_SECONDARY;
+  },
+  SITE_NAME_FA: "از دست",
+  SITE_TAGLINE_FA: "خرید مستقیم برنج اصیل ایرانی از دست شالیکار با شناسنامه رهگیری محموله",
+} as const;
+

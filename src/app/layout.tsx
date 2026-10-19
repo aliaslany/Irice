@@ -7,6 +7,8 @@ import { htmlAttributes } from "../globals/rtl";
 import { SITE_URL } from "../globals/site";
 import { OPEN_GRAPH_BASE, SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
 import { RiceFieldFooterAnimation } from "../components/RiceFieldFooterAnimation";
+import { OfficialSocialLinks } from "../components/SocialBrandButtons";
+import { SUPPORT_CONTACTS } from "../modules/support/contacts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -67,16 +69,25 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                   <div className="flex flex-col gap-3 text-xs text-muted">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-muted">سفارش و مشاوره تلفنی:</span>
-                      <a href="tel:02188223344" dir="ltr" className="font-bold text-brand-strong hover:underline">
-                        ۰۲۱ - ۸۸ ۲۲ ۳۳ ۴۴
+                      <span className="font-medium text-muted">شماره تماس اصلی:</span>
+                      <a href={SUPPORT_CONTACTS.phonePrimaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
+                        {SUPPORT_CONTACTS.phonePrimaryFa}
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-muted">شماره تماس دوم:</span>
+                      <a href={SUPPORT_CONTACTS.phoneSecondaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
+                        {SUPPORT_CONTACTS.phoneSecondaryFa}
                       </a>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-muted">مکاتبات سازمانی:</span>
-                      <a href="mailto:info@azdast.ir" dir="ltr" className="text-brand-strong hover:underline">
-                        info@azdast.ir
+                      <a href={`mailto:${SUPPORT_CONTACTS.email}`} dir="ltr" className="text-brand-strong hover:underline">
+                        {SUPPORT_CONTACTS.email}
                       </a>
+                    </div>
+                    <div className="mt-1">
+                      <OfficialSocialLinks />
                     </div>
                     <div className="mt-2">
                       <EnamadBadge />

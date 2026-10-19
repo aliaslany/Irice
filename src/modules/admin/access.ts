@@ -24,6 +24,11 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     users: [...READ, "create", "edit", "delete"],
     auditLogs: READ,
     certificates: [...READ, "create"],
+    home_gallery: [...READ, "create", "edit", "delete"],
+    packaging_options: [...READ, "create", "edit", "delete"],
+    product_badges: [...READ, "create", "edit", "delete"],
+    coupons: [...READ, "create", "edit", "delete"],
+    pickup_locations: [...READ, "create", "edit", "delete"],
   },
   content: {
     dashboard: READ,
@@ -32,17 +37,24 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     skus: [...READ, "create", "edit"],
     reviews: [...READ, "create", "edit"],
     certificates: [...READ, "create"],
+    home_gallery: [...READ, "create", "edit", "delete"],
+    packaging_options: [...READ, "create", "edit"],
+    product_badges: [...READ, "create", "edit", "delete"],
+    pickup_locations: [...READ, "create", "edit"],
   },
   orders: {
     dashboard: READ,
     orders: [...READ, "create", "edit", "fulfill"],
     returns: [...READ, "create", "edit", "approve", "reject"],
     customers: [...READ, "create", "edit"],
+    pickup_locations: [...READ, "create", "edit"],
+    coupons: [...READ, "create", "edit"],
   },
   finance: {
     dashboard: READ,
     orders: [...READ, "create", "edit"],
     payments: [...READ, "create", "edit", "verify"],
+    coupons: [...READ, "create", "edit"],
   },
 };
 

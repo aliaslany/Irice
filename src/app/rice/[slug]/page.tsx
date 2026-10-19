@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getVarietyBySlug } from "../../../modules/catalog/queries";
+import { getVarietyBySlug, getActiveProductBadges } from "../../../modules/catalog/queries";
 import { derivePrice } from "../../../modules/pricing/price";
 import { rial } from "../../../globals/money";
 import { grams } from "../../../globals/weight";
@@ -69,10 +69,11 @@ export default async function VarietyPage({ params }: PageProps) {
   const { variety, lots } = detail;
   const lead = lots[0];
 
-  const [reviewSummary, reviewList, customer] = await Promise.all([
+  const [reviewSummary, reviewList, customer, badges] = await Promise.all([
     getVarietyReviewSummary(variety.id),
     listVarietyReviews(variety.id),
     getCurrentCustomer(),
+    getActiveProductBadges(),
   ]);
   const canSubmitReview = customer ? await canReview(customer.id, variety.id) : false;
 
@@ -210,26 +211,42 @@ export default async function VarietyPage({ params }: PageProps) {
             })()}
           </ul>
 
-          {/* Three-point Trust Reassurance Banner */}
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-5 text-xs text-muted">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-xs">
-                🛡️
-              </span>
-              <span><strong>ضمانت ۱۰ روزه پخت:</strong> امکان مرجوعی بی‌قیدوشرط کیسه</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand text-xs">
-                🌾
-              </span>
-              <span><strong>۱۰۰٪ یکدست و خالص:</strong> بدون هیچ‌گونه اختلاط</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-success text-xs">
-                📦
-              </span>
-              <span><strong>کیسه متقال سنتی:</strong> محافظ عطر و رطوبت برنج</span>
-            </div>
+          {/* Trust Reassurance Badges Banner (Admin Manageable) */}
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 border-t border-line/50 pt-5 text-xs text-muted">
+            {badges && badges.length > 0 ? (
+              badges.map((badge) => (
+                <div key={badge.id} className="flex items-center gap-2 rounded-xl bg-surface-sunken/40 p-2.5 border border-line/40">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-sm">
+                    {badge.iconEmoji}
+                  </span>
+                  <div>
+                    <strong className="block text-ink text-xs">{badge.titleFa}:</strong>
+                    <span className="text-[11px] text-muted leading-tight">{badge.subtitleFa}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-xs">
+                    🛡️
+                  </span>
+                  <span><strong>ضمانت ۱۰ روزه پخت:</strong> امکان مرجوعی بی‌قیدوشرط کیسه</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand text-xs">
+                    🌾
+                  </span>
+                  <span><strong>۱۰۰٪ یکدست و خالص:</strong> بدون هیچ‌گونه اختلاط</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-success text-xs">
+                    📦
+                  </span>
+                  <span><strong>کیسه متقال سنتی:</strong> محافظ عطر و رطوبت برنج</span>
+                </div>
+              </>
+            )}
           </div>
         </section>
       )}

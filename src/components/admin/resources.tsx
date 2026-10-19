@@ -1,18 +1,18 @@
 "use client";
 
-import { Alert, Box, Typography } from "@mui/material";
+import { Alert, Box, Typography, Button } from "@mui/material";
 import {
-  ArrayField, ArrayInput, BooleanField, BooleanInput, Create, Datagrid, DeleteButton, Edit, EditButton,
+  ArrayField, ArrayInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
   FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
   SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout,
   TextField, TextInput, Toolbar, TopToolbar, email, maxLength, minLength, number, required,
-  useRecordContext, type RaRecord,
+  useCreate, useNotify, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
 import { ImageUploadInput } from "./ImageUploadInput";
 import { OrderOperations, PaymentOperations, ReturnOperations, RestoreButton, DeletedRecordBanner } from "./actions";
 import {
   JsonField, PersianDateField, ResponsiveRows, StatusField, TomanField, WeightField,
-  formatToman, grainChoices, lotStatuses, orderStatuses, paymentStatuses, returnStatuses, roleChoices, statusNames,
+  formatToman, formatKg, grainChoices, cropCycleChoices, lotStatuses, orderStatuses, paymentStatuses, returnStatuses, roleChoices, statusNames,
   recordStatusChoices, DeletedStatusField,
 } from "./fields";
 
@@ -228,7 +228,15 @@ export function LotShow() {
     <TextField source="originProvince" label="استان" /><TextField source="originCity" label="شهر" />
     <TextField source="millName" label="کارخانه" />
     <NumberField source="harvestYear" label="سال برداشت شمسی" locales="fa-IR" options={{ useGrouping: false }} />
-    <FunctionField source="cropCycle" label="چرخه کشت" render={(record) => record.cropCycle === "first" ? "کشت اول" : "کشت دوم"} />
+    <FunctionField source="cropCycle" label="چرخه کشت" render={(record) => {
+      const map: Record<string, string> = {
+        first: "کشت اول",
+        ratoon: "کشت دوم (راتون)",
+        single: "تک‌کشت",
+        days_120: "کشت ۱۲۰ روزه",
+      };
+      return map[record.cropCycle as string] ?? record.cropCycle;
+    }} />
     <FunctionField source="grade" label="درجه" render={(record) => ({ momtaz: "ممتاز", darajeh_yek: "درجه یک", darajeh_do: "درجه دو", daneh_shekasteh: "دانه شکسته" }[record.grade as string] ?? record.grade)} />
     <TextField source="moisturePct" label="درصد رطوبت" /><TextField source="brokenGrainPct" label="درصد شکستگی" />
     <TomanField source="pricePerKgRial" label="قیمت فروش هر کیلوگرم" />
@@ -237,6 +245,14 @@ export function LotShow() {
     <FunctionField label="موجودی قابل فروش" render={(record) => `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 3 }).format(((record.quantityOnHandG ?? 0) - (record.quantityReservedG ?? 0)) / 1000)} کیلوگرم`} />
     <StatusField /><PersianDateField source="receivedAt" label="زمان دریافت" />
     <TextField source="notes" label="یادداشت" sx={{ whiteSpace: "pre-wrap" }} />
+    <ArrayField source="mediaItems" label="فیلم‌ها و عکس‌های محموله">
+      <Datagrid bulkActionButtons={false}>
+        <TextField source="titleFa" label="عنوان" />
+        <FunctionField source="mediaType" label="نوع" render={(r) => r.mediaType === "video" ? "ویدیو" : "تصویر"} />
+        <TextField source="url" label="نشانی فایل" />
+        <NumberField source="sortOrder" label="ترتیب" />
+      </Datagrid>
+    </ArrayField>
   </SimpleShowLayout></Show>;
 }
 
@@ -255,7 +271,7 @@ function LotForm() {
       <TextInput source="originCity" label="شهر / شالیزار خاستگاه" validate={[required(), maxLength(64)]} fullWidth />
       <TextInput source="millName" label="کارخانه / شالیکوبی" validate={maxLength(128)} fullWidth />
       <NumberInput source="harvestYear" label="سال برداشت شمسی" defaultValue={1405} validate={[required(), number()]} min={1380} max={1500} fullWidth />
-      <SelectInput source="cropCycle" label="چرخه کشت" choices={[{ id: "first", name: "کشت اول" }, { id: "ratoon", name: "کشت دوم (راتون)" }]} defaultValue="first" validate={required()} fullWidth />
+      <SelectInput source="cropCycle" label="چرخه کشت" choices={cropCycleChoices} defaultValue="first" validate={required()} fullWidth />
       <SelectInput source="grade" label="درجه کیفی" choices={[{ id: "momtaz", name: "ممتاز" }, { id: "darajeh_yek", name: "درجه یک" }, { id: "darajeh_do", name: "درجه دو" }, { id: "daneh_shekasteh", name: "دانه شکسته" }]} defaultValue="momtaz" validate={required()} fullWidth />
       <NumberInput source="pricePerKgRial" label="قیمت فروش هر کیلوگرم (ریال)" helperText="مثال: ۲,۰۰۰,۰۰۰ ریال برای ۲۰۰ هزار تومان" validate={[required(), number()]} min={1} fullWidth />
       <NumberInput source="costPerKgRial" label="بهای تمام‌شده هر کیلوگرم (ریال)" validate={number()} min={0} fullWidth />
@@ -265,6 +281,51 @@ function LotForm() {
       <NumberInput source="brokenGrainPct" label="درصد شکستگی دانه" validate={number()} min={0} max={100} step={0.1} fullWidth />
       <SelectInput source="status" label="وضعیت محموله" choices={lotStatuses} defaultValue="active" validate={required()} fullWidth />
       <TextInput source="notes" label="یادداشت‌ها و نتایج آزمایشگاه" multiline minRows={3} fullWidth />
+
+      <Box sx={{ mt: 3, mb: 2, p: 2, border: "1px solid #e0e0e0", borderRadius: 2, bgcolor: "#fafafa" }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
+          📸 فیلم‌ها و عکس‌های مستند محموله (بدون محدودیت)
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
+          امکان افزودن تعداد نامحدود تصاویر و ویدیوهای محموله (مزرعه، شالیکوبی، نمونه‌برداری آزمایشگاه و کیسه‌بندی).
+        </Typography>
+        <ArrayInput source="mediaItems" label="فهرست رسانه‌ها">
+          <SimpleFormIterator inline sx={{ mb: 1 }}>
+            <SelectInput
+              source="mediaType"
+              label="نوع رسانه"
+              choices={[
+                { id: "image", name: "تصویر" },
+                { id: "video", name: "ویدیو (MP4/HLS)" },
+              ]}
+              defaultValue="image"
+              sx={{ minWidth: 120 }}
+            />
+            <TextInput
+              source="url"
+              label="آدرس فایل رسانه (URL)"
+              validate={[required()]}
+              sx={{ minWidth: 260 }}
+            />
+            <TextInput
+              source="thumbnailUrl"
+              label="آدرس پیش‌نمایش / کاور"
+              sx={{ minWidth: 200 }}
+            />
+            <TextInput
+              source="titleFa"
+              label="عنوان رسانه"
+              sx={{ minWidth: 180 }}
+            />
+            <NumberInput
+              source="sortOrder"
+              label="ترتیب"
+              defaultValue={0}
+              sx={{ width: 80 }}
+            />
+          </SimpleFormIterator>
+        </ArrayInput>
+      </Box>
     </>
   );
 }
@@ -784,4 +845,439 @@ export function AuditShow() {
     <TextField source="resource" label="بخش" /><TextField source="recordId" label="شناسه رکورد" sx={mobileStyle} />
     <JsonField source="details" label="جزئیات" />
   </SimpleShowLayout></Show>;
+}
+
+// ==================== HOME GALLERY ====================
+export function HomeGalleryList() {
+  return (
+    <List title="گالری صفحه اصلی" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+      filters={[search("جست‌وجوی عنوان یا توضیحات"), <NullableBooleanInput key="published" source="isPublished" label="انتشار در سایت" />, isDeletedFilter]}>
+      <ResponsiveRows rowClick="show" primary={(record) => record.titleFa} secondary={(record) => record.mediaType === "video" ? "ویدیو" : "عکس"}>
+        <TextField source="titleFa" label="عنوان" />
+        <FunctionField source="mediaType" label="نوع رسانه" render={(r) => r.mediaType === "video" ? "ویدیو" : "تصویر"} />
+        <TextField source="mediaUrl" label="آدرس فایل" sx={mobileStyle} />
+        <BooleanField source="isPublished" label="منتشرشده" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" locales="fa-IR" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function HomeGalleryShow() {
+  return (
+    <Show title="جزئیات آیتم گالری" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="titleFa" label="عنوان فارسی" />
+        <FunctionField source="mediaType" label="نوع رسانه" render={(r) => r.mediaType === "video" ? "ویدیو" : "تصویر"} />
+        <TextField source="mediaUrl" label="آدرس فایل یا ویدیو" sx={mobileStyle} />
+        <TextField source="thumbnailUrl" label="آدرس پیش‌نمایش" sx={mobileStyle} />
+        <TextField source="descriptionFa" label="توضیحات" sx={{ whiteSpace: "pre-wrap" }} />
+        <BooleanField source="isPublished" label="منتشرشده در صفحه اصلی" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+function HomeGalleryForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="titleFa" label="عنوان آیتم گالری" validate={[required(), maxLength(160)]} fullWidth />
+      <SelectInput
+        source="mediaType"
+        label="نوع رسانه"
+        choices={[
+          { id: "image", name: "عکس" },
+          { id: "video", name: "ویدیو (MP4/HLS/Aparat)" },
+        ]}
+        defaultValue="image"
+        validate={required()}
+        fullWidth
+      />
+      <TextInput source="mediaUrl" label="آدرس فایل رسانه (URL)" helperText="https://... یا /uploads/..." validate={[required()]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="thumbnailUrl" label="آدرس تصویر پیش‌نمایش (اختیاری)" fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="descriptionFa" label="توضیحات کوتاه / داستان شالیکوبی" multiline minRows={2} fullWidth />
+      <NumberInput source="sortOrder" label="ترتیب نمایش (عدد کمتر = اولویت بالاتر)" defaultValue={0} fullWidth />
+      <BooleanInput source="isPublished" label="انتشار در صفحه اصلی" defaultValue={true} />
+    </>
+  );
+}
+
+export function HomeGalleryCreate() {
+  return (
+    <Create title="افزودن آیتم جدید به گالری">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ mediaType: "image", isPublished: true, sortOrder: 0 }}>
+        <HomeGalleryForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function HomeGalleryEdit() {
+  return (
+    <Edit title="ویرایش آیتم گالری" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <HomeGalleryForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+// ==================== PACKAGING OPTIONS ====================
+export function PackagingOptionList() {
+  return (
+    <List title="انواع بسته‌بندی و وزن‌ها" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+      filters={[search("جست‌وجوی عنوان یا جنس کیسه"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
+      <ResponsiveRows rowClick="show" primary={(record) => record.nameFa} secondary={(record) => `${formatKg(record.weightG)} · ${record.bagMaterialFa}`}>
+        <TextField source="nameFa" label="نام بسته" />
+        <WeightField source="weightG" label="وزن بسته" />
+        <TextField source="bagMaterialFa" label="نوع و جنس کیسه" />
+        <TomanField source="defaultPackagingFeeRial" label="هزینه پیش‌فرض بسته‌بندی" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" locales="fa-IR" />
+        <BooleanField source="isActive" label="فعال" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function PackagingOptionShow() {
+  return (
+    <Show title="جزئیات نوع بسته‌بندی" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="nameFa" label="عنوان بسته" />
+        <WeightField source="weightG" label="وزن" />
+        <TextField source="bagMaterialFa" label="جنس کیسه و مشخصات" />
+        <TomanField source="defaultPackagingFeeRial" label="هزینه بسته‌بندی (ریال)" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" />
+        <BooleanField source="isActive" label="فعال" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+function PackagingOptionForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="nameFa" label="عنوان بسته" helperText="مثال: کیسه متقال سنتی ۱۰ کیلویی" validate={[required(), maxLength(128)]} fullWidth />
+      <NumberInput source="weightG" label="وزن خالص بسته به گرم (یکتا)" helperText="مثال: 10000 برای ۱۰ کیلوگرم، 350 برای ۳۵۰ گرم" validate={[required(), number()]} min={1} fullWidth />
+      <TextInput source="bagMaterialFa" label="نوع و جنس کیسه" defaultValue="کیسه متقال سنتی" validate={[required(), maxLength(128)]} fullWidth />
+      <NumberInput source="defaultPackagingFeeRial" label="هزینه پیش‌فرض بسته‌بندی (ریال)" helperText="مثال: ۶۵۰,۰۰۰ ریال برای ۶۵ هزار تومان" defaultValue={0} validate={[number()]} min={0} fullWidth />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
+      <BooleanInput source="isActive" label="فعال و قابل انتخاب توسط مشتریان" defaultValue={true} />
+    </>
+  );
+}
+
+export function PackagingOptionCreate() {
+  return (
+    <Create title="افزودن نوع بسته‌بندی جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ bagMaterialFa: "کیسه متقال سنتی", defaultPackagingFeeRial: 0, sortOrder: 0, isActive: true }}>
+        <PackagingOptionForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function PackagingOptionEdit() {
+  return (
+    <Edit title="ویرایش نوع بسته‌بندی" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <PackagingOptionForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+// ==================== PRODUCT BADGES ====================
+export function ProductBadgeList() {
+  return (
+    <List title="نشان‌ها و مزایای حاشیه صفحه" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+      filters={[search("جست‌وجوی عنوان یا توضیح"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
+      <ResponsiveRows rowClick="show" primary={(record) => `${record.iconEmoji} ${record.titleFa}`} secondary={(record) => record.subtitleFa}>
+        <TextField source="iconEmoji" label="آیکون" />
+        <TextField source="titleFa" label="عنوان نشان" />
+        <TextField source="subtitleFa" label="توضیح کوتاه" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" locales="fa-IR" />
+        <BooleanField source="isActive" label="فعال" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function ProductBadgeShow() {
+  return (
+    <Show title="جزئیات نشان حاشیه صفحه" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="iconEmoji" label="آیکون / اموجی" />
+        <TextField source="titleFa" label="عنوان" />
+        <TextField source="subtitleFa" label="توضیح کامل" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" />
+        <BooleanField source="isActive" label="فعال" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+function ProductBadgeForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="iconEmoji" label="اموجی یا آیکون" helperText="مثال: 🌾 یا 🛡️ یا ✨" defaultValue="🌾" validate={[required(), maxLength(16)]} fullWidth />
+      <TextInput source="titleFa" label="عنوان نشان" helperText="مثال: کیسه متقال سنتی یا ضمانت ۱۰ روزه پخت" validate={[required(), maxLength(128)]} fullWidth />
+      <TextInput source="subtitleFa" label="توضیح زیر عنوان" helperText="مثال: محافظ عطر و رطوبت طبیعی برنج بدون تعریق دانه" validate={[required(), maxLength(256)]} fullWidth />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
+      <BooleanInput source="isActive" label="نمایش فعال در صفحه محصول و محموله" defaultValue={true} />
+    </>
+  );
+}
+
+export function ProductBadgeCreate() {
+  return (
+    <Create title="افزودن نشان جدید به حاشیه محصول">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ iconEmoji: "🌾", isActive: true, sortOrder: 0 }}>
+        <ProductBadgeForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function ProductBadgeEdit() {
+  return (
+    <Edit title="ویرایش نشان حاشیه محصول" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <ProductBadgeForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+// ==================== COUPONS ====================
+export function OneClickCouponGeneratorButton() {
+  const [create, { isLoading }] = useCreate();
+  const notify = useNotify();
+  const refresh = useRefresh();
+
+  const handleGenerate = async () => {
+    const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const code = `AZDAST-${randomSuffix}`;
+    const nextMonth = new Date();
+    nextMonth.setDate(nextMonth.getDate() + 30);
+
+    try {
+      await create("coupons", {
+        data: {
+          code,
+          discountType: "percentage",
+          discountValue: 15,
+          maxDiscountToman: 200000,
+          minOrderToman: 500000,
+          usageLimit: 100,
+          expiresAt: nextMonth.toISOString(),
+          isActive: true,
+        },
+      });
+      notify(`کد تخفیف ${code} (۱۵٪ تا سقف ۲۰۰ هزار تومان) با ۱ کلیک ساخته شد.`, { type: "success" });
+      refresh();
+    } catch (err: any) {
+      notify(err?.message || "خطا در ساخت کد تخفیف", { type: "error" });
+    }
+  };
+
+  return (
+    <Button
+      variant="contained"
+      color="secondary"
+      onClick={handleGenerate}
+      disabled={isLoading}
+      sx={{ fontWeight: 700, ml: 1 }}
+    >
+      ⚡ ایجاد اتوماتیک کد تخفیف (۱ کلیک)
+    </Button>
+  );
+}
+
+function CouponListActions() {
+  return (
+    <TopToolbar>
+      <OneClickCouponGeneratorButton />
+      <CreateButton label="ساخت کد دستی" />
+    </TopToolbar>
+  );
+}
+
+export function CouponList() {
+  return (
+    <List title="کدهای تخفیف" sort={{ field: "createdAt", order: "DESC" }} actions={<CouponListActions />} exporter={false}
+      filters={[search("جست‌وجوی کد تخفیف"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
+      <ResponsiveRows rowClick="show" primary={(record) => record.code} secondary={(record) => record.discountType === "percentage" ? `${record.discountValue}٪ تخفیف` : `${formatToman(record.discountValue * 10)} تخفیف`}>
+        <TextField source="code" label="کد تخفیف" sx={{ fontWeight: 700, direction: "ltr" }} />
+        <FunctionField source="discountType" label="نوع تخفیف" render={(r) => r.discountType === "percentage" ? "درصدی" : "مبلغ ثابت (تومان)"} />
+        <FunctionField source="discountValue" label="مقدار تخفیف" render={(r) => r.discountType === "percentage" ? `${r.discountValue}٪` : `${new Intl.NumberFormat("fa-IR").format(r.discountValue)} تومان`} />
+        <FunctionField source="maxDiscountToman" label="سقف تخفیف" render={(r) => r.maxDiscountToman ? `${new Intl.NumberFormat("fa-IR").format(r.maxDiscountToman)} تومان` : "نامحدود"} />
+        <FunctionField source="minOrderToman" label="حداقل خرید" render={(r) => r.minOrderToman ? `${new Intl.NumberFormat("fa-IR").format(r.minOrderToman)} تومان` : "بدون شرط"} />
+        <FunctionField label="تعداد مصرف" render={(r) => `${r.usageCount ?? 0} از ${r.usageLimit ?? "نامحدود"}`} />
+        <PersianDateField source="expiresAt" label="تاریخ انقضا" />
+        <BooleanField source="isActive" label="فعال" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function CouponShow() {
+  return (
+    <Show title="جزئیات کد تخفیف" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="code" label="کد تخفیف" sx={{ fontWeight: 700, direction: "ltr" }} />
+        <FunctionField source="discountType" label="نوع تخفیف" render={(r) => r.discountType === "percentage" ? "درصدی" : "مبلغ ثابت (تومان)"} />
+        <FunctionField source="discountValue" label="مقدار تخفیف" render={(r) => r.discountType === "percentage" ? `${r.discountValue}٪` : `${new Intl.NumberFormat("fa-IR").format(r.discountValue)} تومان`} />
+        <FunctionField source="maxDiscountToman" label="سقف تخفیف (تومان)" render={(r) => r.maxDiscountToman ? `${new Intl.NumberFormat("fa-IR").format(r.maxDiscountToman)} تومان` : "نامحدود"} />
+        <FunctionField source="minOrderToman" label="حداقل مبلغ خرید (تومان)" render={(r) => r.minOrderToman ? `${new Intl.NumberFormat("fa-IR").format(r.minOrderToman)} تومان` : "بدون شرط"} />
+        <NumberField source="usageLimit" label="سقف تعداد استفاده کل" />
+        <NumberField source="usageCount" label="تعداد استفاده‌شده تا کنون" />
+        <PersianDateField source="expiresAt" label="زمان انقضا" />
+        <BooleanField source="isActive" label="فعال" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+function CouponForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="code" label="کد تخفیف (انگلیسی و عدد)" helperText="مثال: NOWRUZ1405 یا AZDAST-VIP" validate={[required(), minLength(3), maxLength(64)]} fullWidth sx={{ "& input": { direction: "ltr", textTransform: "uppercase" } }} />
+      <SelectInput
+        source="discountType"
+        label="نوع تخفیف"
+        choices={[
+          { id: "percentage", name: "درصدی (مثلاً ۱۰٪)" },
+          { id: "fixed_toman", name: "مبلغ ثابت به تومان (مثلاً ۵۰,۰۰۰ تومان)" },
+        ]}
+        defaultValue="percentage"
+        validate={required()}
+        fullWidth
+      />
+      <NumberInput source="discountValue" label="مقدار تخفیف (درصد یا تومان)" helperText="اگر درصدی است مثلاً 15 و اگر ثابت است مثلاً 50000" validate={[required(), number()]} min={1} fullWidth />
+      <NumberInput source="maxDiscountToman" label="سقف تخفیف به تومان (مخصوص درصدی، اختیاری)" helperText="مثال: 200000 برای حداکثر ۲۰۰ هزار تومان تخفیف" min={1000} fullWidth />
+      <NumberInput source="minOrderToman" label="حداقل سبد خرید برای اعمال (تومان)" defaultValue={0} min={0} fullWidth />
+      <NumberInput source="usageLimit" label="حداکثر دفعات قابل استفاده (اختیاری)" min={1} fullWidth />
+      <TextInput source="expiresAt" label="تاریخ انقضا (فرمت ISO یا خالی برای نامحدود)" helperText="مثال: 2026-12-31T23:59:59Z" fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <BooleanInput source="isActive" label="کد تخفیف فعال و قابل استفاده است" defaultValue={true} />
+    </>
+  );
+}
+
+export function CouponCreate() {
+  return (
+    <Create title="تعریف کد تخفیف جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ discountType: "percentage", discountValue: 10, minOrderToman: 0, isActive: true }}>
+        <CouponForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function CouponEdit() {
+  return (
+    <Edit title="ویرایش کد تخفیف" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <CouponForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+// ==================== PICKUP LOCATIONS ====================
+export function PickupLocationList() {
+  return (
+    <List title="مراکز تحویل حضوری" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+      filters={[search("جست‌وجوی عنوان یا آدرس"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
+      <ResponsiveRows rowClick="show" primary={(record) => record.titleFa} secondary={(record) => `${record.province}، ${record.city} · ${record.phone}`}>
+        <TextField source="titleFa" label="عنوان مرکز" />
+        <TextField source="city" label="شهر" />
+        <TextField source="province" label="استان" />
+        <TextField source="phone" label="شماره تماس" sx={mobileStyle} />
+        <TextField source="operatingHoursFa" label="ساعات کاری" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" locales="fa-IR" />
+        <BooleanField source="isActive" label="فعال" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function PickupLocationShow() {
+  return (
+    <Show title="جزئیات مرکز تحویل حضوری" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="titleFa" label="عنوان مرکز تحویل" />
+        <TextField source="province" label="استان" /><TextField source="city" label="شهر" />
+        <TextField source="addressFa" label="نشانی کامل" sx={{ whiteSpace: "pre-wrap" }} />
+        <TextField source="phone" label="تلفن تماس هماهنگی" sx={mobileStyle} />
+        <TextField source="operatingHoursFa" label="ساعات کاری و تحویل" />
+        <TextField source="mapUrl" label="لینک نشان یا گوگل‌مپ" sx={mobileStyle} />
+        <NumberField source="sortOrder" label="ترتیب نمایش" />
+        <BooleanField source="isActive" label="فعال" />
+        <PersianDateField source="createdAt" label="زمان ایجاد" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+function PickupLocationForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="titleFa" label="عنوان مرکز تحویل" helperText="مثال: انبار مرکزی فریدونکنار یا دفتر تهران" validate={[required(), maxLength(160)]} fullWidth />
+      <TextInput source="province" label="استان" validate={[required(), maxLength(64)]} fullWidth />
+      <TextInput source="city" label="شهر" validate={[required(), maxLength(64)]} fullWidth />
+      <TextInput source="addressFa" label="نشانی دقیق" multiline minRows={2} validate={[required()]} fullWidth />
+      <TextInput source="phone" label="شماره تلفن هماهنگی تحویل" helperText="مثال: 09917540350" validate={[required()]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="operatingHoursFa" label="ساعات کاری تحویل" helperText="مثال: شنبه تا چهارشنبه ۹ تا ۱۷" validate={[required(), maxLength(160)]} fullWidth />
+      <TextInput source="mapUrl" label="لینک نقشه (گوگل‌مپ یا نشان، اختیاری)" fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
+      <BooleanInput source="isActive" label="مرکز فعال و قابل انتخاب در تسویه‌حساب" defaultValue={true} />
+    </>
+  );
+}
+
+export function PickupLocationCreate() {
+  return (
+    <Create title="افزودن مرکز تحویل حضوری جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: true, sortOrder: 0 }}>
+        <PickupLocationForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function PickupLocationEdit() {
+  return (
+    <Edit title="ویرایش مرکز تحویل حضوری" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <PickupLocationForm />
+      </SimpleForm>
+    </Edit>
+  );
 }

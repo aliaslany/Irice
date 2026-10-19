@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { listVarietyCards } from "../modules/catalog/queries";
+import { listVarietyCards, getPublishedHomeGallery } from "../modules/catalog/queries";
 import { Price } from "../components/primitives";
 import { toPersianDigits } from "../globals/digits";
 import { JsonLd } from "../components/JsonLd";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
+import { HomeGallerySection } from "../components/HomeGallerySection";
 
 export const revalidate = 300;
 
@@ -29,7 +30,10 @@ interface HomePageProps {
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = searchParams ? await searchParams : {};
-  const allCards = await listVarietyCards();
+  const [allCards, galleryItems] = await Promise.all([
+    listVarietyCards(),
+    getPublishedHomeGallery(),
+  ]);
 
   // Filter based on search query or category tabs
   const cards = allCards.filter(({ variety }) => {
@@ -204,6 +208,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </li>
           ))}
         </ul>
+      )}
+
+      {galleryItems && galleryItems.length > 0 && (
+        <div className="-mx-4 -mb-12 mt-16 sm:-mx-6 lg:-mx-8">
+          <HomeGallerySection items={galleryItems} />
+        </div>
       )}
     </>
   );

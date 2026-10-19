@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -13,7 +14,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { lots, skus, varieties } from "./catalog";
 import { addresses, customers } from "./identity";
-import { orderStatusEnum, paymentProviderEnum, paymentStatusEnum } from "./enums";
+import {
+  deliveryMethodEnum,
+  discountTypeEnum,
+  orderStatusEnum,
+  paymentProviderEnum,
+  paymentStatusEnum,
+} from "./enums";
 
 /**
  * A cart is identified by an opaque cookie token, not a login — carrying
@@ -64,6 +71,50 @@ export const cartItems = pgTable(
 );
 
 /**
+ * Coupon codes for percentage or fixed Toman discounts.
+ */
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    code: varchar("code", { length: 64 }).notNull().unique(),
+    discountType: discountTypeEnum("discount_type").notNull().default("percentage"),
+    discountValue: integer("discount_value").notNull(),
+    maxDiscountToman: integer("max_discount_toman"),
+    minOrderToman: integer("min_order_toman").notNull().default(0),
+    usageLimit: integer("usage_limit"),
+    usageCount: integer("usage_count").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("coupons_code_idx").on(table.code)],
+);
+
+/**
+ * In-person pickup locations for direct collection.
+ */
+export const pickupLocations = pgTable(
+  "pickup_locations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    titleFa: varchar("title_fa", { length: 160 }).notNull(),
+    addressFa: text("address_fa").notNull(),
+    city: varchar("city", { length: 64 }).notNull(),
+    province: varchar("province", { length: 64 }).notNull(),
+    phone: varchar("phone", { length: 32 }).notNull(),
+    operatingHoursFa: varchar("operating_hours_fa", { length: 160 }).notNull(),
+    mapUrl: text("map_url"),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("pickup_locations_active_sort_idx").on(table.isActive, table.sortOrder)],
+);
+
+/**
  * An order and its money are both frozen at checkout. Every rial and gram on
  * this table is a snapshot; nothing here is ever recomputed by joining back
  * to the current lot price, because a price change six months from now must
@@ -90,11 +141,18 @@ export const orders = pgTable(
     shipLine1: text("ship_line1").notNull(),
     shipPostalCode: varchar("ship_postal_code", { length: 10 }),
 
+    couponId: uuid("coupon_id").references(() => coupons.id, { onDelete: "set null" }),
+    couponCode: varchar("coupon_code", { length: 64 }),
+    deliveryMethod: deliveryMethodEnum("delivery_method").notNull().default("shipping"),
+    pickupLocationId: uuid("pickup_location_id").references(() => pickupLocations.id, {
+      onDelete: "set null",
+    }),
+
     status: orderStatusEnum("status").notNull().default("pending_payment"),
 
     subtotalRial: bigint("subtotal_rial", { mode: "number" }).notNull(),
     shippingFeeRial: bigint("shipping_fee_rial", { mode: "number" }).notNull(),
-    /** Rial value of redeemed loyalty points; see modules/loyalty/points.ts. */
+    /** Rial value of redeemed loyalty points or applied coupons. */
     discountRial: bigint("discount_rial", { mode: "number" }).notNull().default(0),
     totalRial: bigint("total_rial", { mode: "number" }).notNull(),
     totalWeightG: bigint("total_weight_g", { mode: "number" }).notNull(),
@@ -221,3 +279,8 @@ export const fakePaymentOutcomes = pgTable("fake_payment_outcomes", {
 export type Payment = typeof payments.$inferSelect;
 export type NewPayment = typeof payments.$inferInsert;
 export type FakePaymentOutcome = typeof fakePaymentOutcomes.$inferSelect;
+export type Coupon = typeof coupons.$inferSelect;
+export type NewCoupon = typeof coupons.$inferInsert;
+export type PickupLocation = typeof pickupLocations.$inferSelect;
+export type NewPickupLocation = typeof pickupLocations.$inferInsert;
+

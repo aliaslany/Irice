@@ -18,6 +18,11 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import HistoryIcon from "@mui/icons-material/History";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import CollectionsIcon from "@mui/icons-material/Collections";
+import LocalOfferIcon from "@mui/icons-material/LocalOffer";
+import PinDropIcon from "@mui/icons-material/PinDrop";
+import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
+import ScaleIcon from "@mui/icons-material/Scale";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -32,6 +37,11 @@ import {
   PaymentCreate, PaymentEdit, PaymentList, PaymentShow, ReturnCreate, ReturnEdit, ReturnList, ReturnShow,
   ReviewCreate, ReviewEdit, ReviewList, ReviewShow, SkuCreate, SkuEdit, SkuList, SkuShow,
   UserCreate, UserEdit, UserList, UserShow, VarietyCreate, VarietyEdit, VarietyList, VarietyShow,
+  HomeGalleryCreate, HomeGalleryEdit, HomeGalleryList, HomeGalleryShow,
+  PackagingOptionCreate, PackagingOptionEdit, PackagingOptionList, PackagingOptionShow,
+  ProductBadgeCreate, ProductBadgeEdit, ProductBadgeList, ProductBadgeShow,
+  CouponCreate, CouponEdit, CouponList, CouponShow,
+  PickupLocationCreate, PickupLocationEdit, PickupLocationList, PickupLocationShow,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -100,8 +110,16 @@ function resources(role: AdminRole) {
         list={LotList} show={LotShow} edit={LotEdit} create={LotCreate} recordRepresentation="code" />,
       <Resource key="skus" name="skus" options={{ label: "بسته‌بندی‌ها" }} icon={ShoppingBagIcon}
         list={SkuList} show={SkuShow} edit={SkuEdit} create={SkuCreate} recordRepresentation="barcode" />,
+      <Resource key="home_gallery" name="home_gallery" options={{ label: "گالری صفحه اصلی" }} icon={CollectionsIcon}
+        list={HomeGalleryList} show={HomeGalleryShow} edit={HomeGalleryEdit} create={HomeGalleryCreate} recordRepresentation="titleFa" />,
+      <Resource key="packaging_options" name="packaging_options" options={{ label: "انواع بسته‌بندی و وزن‌ها" }} icon={ScaleIcon}
+        list={PackagingOptionList} show={PackagingOptionShow} edit={PackagingOptionEdit} create={PackagingOptionCreate} recordRepresentation="nameFa" />,
+      <Resource key="product_badges" name="product_badges" options={{ label: "نشان‌های حاشیه صفحه" }} icon={WorkspacePremiumIcon}
+        list={ProductBadgeList} show={ProductBadgeShow} edit={ProductBadgeEdit} create={ProductBadgeCreate} recordRepresentation="titleFa" />,
     ] : []),
     ...((orders || finance) ? [
+      <Resource key="coupons" name="coupons" options={{ label: "کدهای تخفیف" }} icon={LocalOfferIcon}
+        list={CouponList} show={CouponShow} edit={CouponEdit} create={CouponCreate} recordRepresentation="code" />,
       <Resource key="orders" name="orders" options={{ label: "سفارش‌ها" }} icon={ReceiptLongIcon}
         list={OrderList} show={OrderShow} edit={OrderEdit} create={OrderCreate} recordRepresentation="orderNumber" />,
     ] : []),
@@ -114,6 +132,10 @@ function resources(role: AdminRole) {
         list={ReturnList} show={ReturnShow} edit={ReturnEdit} create={ReturnCreate} recordRepresentation="orderNumber" />,
       <Resource key="customers" name="customers" options={{ label: "مشتریان" }} icon={PeopleIcon}
         list={CustomerList} show={CustomerShow} edit={CustomerEdit} create={CustomerCreate} recordRepresentation="mobile" />,
+    ] : []),
+    ...((orders || content) ? [
+      <Resource key="pickup_locations" name="pickup_locations" options={{ label: "مراکز تحویل حضوری" }} icon={PinDropIcon}
+        list={PickupLocationList} show={PickupLocationShow} edit={PickupLocationEdit} create={PickupLocationCreate} recordRepresentation="titleFa" />,
     ] : []),
     ...(content ? [
       <Resource key="reviews" name="reviews" options={{ label: "نظرات مشتریان" }} icon={RateReviewIcon}

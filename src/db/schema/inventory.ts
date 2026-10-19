@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -11,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { lots } from "./catalog";
 import { orders } from "./commerce";
-import { reservationStatusEnum, stockMovementReasonEnum } from "./enums";
+import { mediaTypeEnum, reservationStatusEnum, stockMovementReasonEnum } from "./enums";
 
 /**
  * Append-only ledger for ON-HAND stock, in grams. Reservations and their
@@ -108,3 +110,51 @@ export const stockReservations = pgTable(
 
 export type StockReservation = typeof stockReservations.$inferSelect;
 export type NewStockReservation = typeof stockReservations.$inferInsert;
+
+export const lotMedia = pgTable(
+  "lot_media",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => lots.id, { onDelete: "cascade" }),
+    mediaType: mediaTypeEnum("media_type").notNull().default("image"),
+    url: text("url").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    titleFa: varchar("title_fa", { length: 128 }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("lot_media_lot_id_sort_idx").on(table.lotId, table.sortOrder),
+  ],
+);
+
+export const packagingOptions = pgTable(
+  "packaging_options",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    nameFa: varchar("name_fa", { length: 128 }).notNull(),
+    weightG: integer("weight_g").notNull().unique(),
+    bagMaterialFa: varchar("bag_material_fa", { length: 128 })
+      .notNull()
+      .default("کیسه متقال سنتی"),
+    defaultPackagingFeeRial: bigint("default_packaging_fee_rial", { mode: "number" })
+      .notNull()
+      .default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("packaging_options_active_sort_idx").on(table.isActive, table.sortOrder),
+  ],
+);
+
+export type LotMedia = typeof lotMedia.$inferSelect;
+export type NewLotMedia = typeof lotMedia.$inferInsert;
+export type PackagingOption = typeof packagingOptions.$inferSelect;
+export type NewPackagingOption = typeof packagingOptions.$inferInsert;
+

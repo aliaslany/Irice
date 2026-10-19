@@ -29,6 +29,10 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const addressId = String(formData.get("addressId") ?? "");
   const shippingMethod = (String(formData.get("shippingMethod") ?? "post") as any);
   const pointsToRedeem = Number(formData.get("pointsToRedeem") ?? 0) || 0;
+  const deliveryMethod = String(formData.get("deliveryMethod") ?? "shipping") as "shipping" | "pickup";
+  const pickupLocationId = String(formData.get("pickupLocationId") ?? "").trim() || undefined;
+  const couponCode = String(formData.get("couponCode") ?? "").trim() || undefined;
+
   if (!cartId || !addressId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
 
   const env = loadEnv();
@@ -40,6 +44,9 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
       addressId,
       shippingMethod,
       pointsToRedeem,
+      deliveryMethod,
+      pickupLocationId,
+      couponCode,
       siteUrl: env.SITE_URL,
     });
     redirectUrl = result.redirectUrl;
