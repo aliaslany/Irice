@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandSeal } from "./BrandSeal";
 import { SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/structured-data";
+import { SUPPORT_CONTACTS } from "../modules/support/contacts";
 import { toLatinDigits } from "../globals/digits";
 
 interface CartSummary {
@@ -183,11 +184,11 @@ export function HeaderClient() {
             </a>
             <span className="text-[#315739] hidden md:inline">|</span>
             <a
-              href="tel:02188223344"
+              href={SUPPORT_CONTACTS.phonePrimaryTel}
               dir="ltr"
               className="hover:text-accent font-semibold transition text-[#ebdcb9] flex items-center gap-1"
             >
-              <span>۰۲۱ - ۸۸ ۲۲ ۳۳ ۴۴</span>
+              <span>{SUPPORT_CONTACTS.phonePrimaryFa}</span>
               <span className="text-[10px]">📞</span>
             </a>
           </div>

@@ -26,6 +26,8 @@ describe("Az Dast 13 Features Suite", () => {
       expect(SITE_METADATA.supportPhoneSecondary).toBe("09922434338");
       expect(SUPPORT_CONTACTS.phonePrimary).toBe("09917540350");
       expect(SUPPORT_CONTACTS.phoneSecondary).toBe("09922434338");
+      expect(SUPPORT_CONTACTS.phonePrimaryFa).toBe("۰۹۹۱۷۵۴۰۳۵۰");
+      expect(SUPPORT_CONTACTS.phonePrimaryTel).toBe("tel:09917540350");
     });
   });
 
