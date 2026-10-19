@@ -23,7 +23,15 @@ export async function requestOtpAction(mobile: string): Promise<ActionResult> {
     return { ok: true };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.messageFa };
-    throw error;
+    console.error("requestOtpAction error:", error);
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes("426") || msg.includes("سرویس پیشرفته")) {
+      return { ok: false, error: "سامانه پیامک موقتاً در حال به‌روزرسانی است. لطفاً دقایقی دیگر تلاش کنید یا با پشتیبانی تماس بگیرید." };
+    }
+    if (msg.includes("411") || msg.includes("اعتبار")) {
+      return { ok: false, error: "سامانه پیامک در حال شارژ اعتبار است. لطفاً با پشتیبانی تماس بگیرید." };
+    }
+    return { ok: false, error: "ارسال کد پیامکی با خطا مواجه شد. لطفاً دوباره تلاش کنید." };
   }
 }
 
@@ -45,7 +53,8 @@ export async function verifyOtpAction(mobile: string, code: string): Promise<Act
     return { ok: true };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.messageFa };
-    throw error;
+    console.error("verifyOtpAction error:", error);
+    return { ok: false, error: "کد تأیید نادرست یا منقضی شده است. لطفاً دوباره تلاش کنید." };
   }
 }
 
@@ -55,29 +64,35 @@ export async function logoutAction(): Promise<void> {
 }
 
 export async function addAddressAction(formData: FormData): Promise<ActionResult> {
-  const customer = await getCurrentCustomer();
-  if (!customer) return { ok: false, error: "برای افزودن آدرس ابتدا وارد شوید." };
+  try {
+    const customer = await getCurrentCustomer();
+    if (!customer) return { ok: false, error: "برای افزودن آدرس ابتدا وارد شوید." };
 
-  const recipientName = String(formData.get("recipientName") ?? "").trim();
-  const recipientMobile = String(formData.get("recipientMobile") ?? "").trim();
-  const province = String(formData.get("province") ?? "").trim();
-  const city = String(formData.get("city") ?? "").trim();
-  const line1 = String(formData.get("line1") ?? "").trim();
-  const postalCode = String(formData.get("postalCode") ?? "").trim() || null;
+    const recipientName = String(formData.get("recipientName") ?? "").trim();
+    const recipientMobile = String(formData.get("recipientMobile") ?? "").trim();
+    const province = String(formData.get("province") ?? "").trim();
+    const city = String(formData.get("city") ?? "").trim();
+    const line1 = String(formData.get("line1") ?? "").trim();
+    const postalCode = String(formData.get("postalCode") ?? "").trim() || null;
 
-  if (!recipientName || !recipientMobile || !province || !city || !line1) {
-    return { ok: false, error: "همه فیلدهای الزامی را پر کنید." };
+    if (!recipientName || !recipientMobile || !province || !city || !line1) {
+      return { ok: false, error: "همه فیلدهای الزامی را پر کنید." };
+    }
+
+    await db.insert(addresses).values({
+      customerId: customer.id,
+      recipientName,
+      recipientMobile,
+      province,
+      city,
+      line1,
+      postalCode,
+    });
+    revalidatePath("/checkout");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof DomainError) return { ok: false, error: error.messageFa };
+    console.error("addAddressAction error:", error);
+    return { ok: false, error: "ثبت نشانی با خطا مواجه شد. لطفاً دوباره تلاش کنید." };
   }
-
-  await db.insert(addresses).values({
-    customerId: customer.id,
-    recipientName,
-    recipientMobile,
-    province,
-    city,
-    line1,
-    postalCode,
-  });
-  revalidatePath("/checkout");
-  return { ok: true };
 }

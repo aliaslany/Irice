@@ -520,19 +520,57 @@ export function PaymentList() {
 }
 
 export function PaymentShow() {
-  return <Show title="جزئیات تراکنش" actions={<ConsoleShowActions />}><>
-    <DeletedRecordBanner />
-    <PaymentOperations />
-    <SimpleShowLayout>
-      <TextField source="orderNumber" label="شماره سفارش" sx={mobileStyle} />
-      <TomanField source="amountRial" label="مبلغ تراکنش" /><StatusField />
-      <FunctionField source="provider" label="درگاه" render={(record) => record.provider === "zarinpal" ? "زرین‌پال" : "آزمایشی"} />
-      <TextField source="authority" label="شناسه درخواست درگاه" sx={{ ...mobileStyle, overflowWrap: "anywhere" }} />
-      <TextField source="refId" label="شماره مرجع پرداخت" sx={mobileStyle} />
-      <TextField source="failureReason" label="دلیل خطا" sx={{ whiteSpace: "pre-wrap" }} />
-      <PersianDateField source="requestedAt" label="زمان درخواست" /><PersianDateField source="verifiedAt" label="زمان بررسی" />
-    </SimpleShowLayout>
-  </></Show>;
+  return (
+    <Show title="جزئیات تراکنش" actions={<ConsoleShowActions />}>
+      <>
+        <DeletedRecordBanner />
+        <PaymentOperations />
+        <SimpleShowLayout>
+          <TextField source="orderNumber" label="شماره سفارش" sx={mobileStyle} />
+          <TomanField source="amountRial" label="مبلغ تراکنش" />
+          <StatusField />
+          <FunctionField
+            source="provider"
+            label="روش پرداخت / درگاه"
+            render={(record) =>
+              record.provider === "zarinpal"
+                ? "زرین‌پال (آنلاین)"
+                : record.provider === "card_to_card"
+                ? "کارت‌به‌کارت (فیش واریزی)"
+                : "آزمایشی"
+            }
+          />
+          <TextField source="authority" label="شناسه درخواست درگاه" sx={{ ...mobileStyle, overflowWrap: "anywhere" }} />
+          <TextField source="refId" label="شماره مرجع پرداخت" sx={mobileStyle} />
+          <TextField source="cardLastFour" label="۴ رقم آخر کارت واریزکننده" sx={mobileStyle} />
+          <TextField source="receiptTrackingCode" label="کد پیگیری فیش بانکی" sx={mobileStyle} />
+          <TextField source="receiptNote" label="یادداشت فیش واریزی" sx={{ whiteSpace: "pre-wrap" }} />
+          <FunctionField
+            label="تصویر فیش واریزی"
+            render={(record) =>
+              record.receiptImageUrl ? (
+                <Box sx={{ mt: 1 }}>
+                  <a href={record.receiptImageUrl} target="_blank" rel="noopener noreferrer">
+                    <Box
+                      component="img"
+                      src={record.receiptImageUrl}
+                      alt="فیش واریزی"
+                      sx={{ maxHeight: 240, maxWidth: "100%", borderRadius: 2, border: "1px solid #ccc" }}
+                    />
+                  </a>
+                </Box>
+              ) : (
+                "بدون تصویر فیش"
+              )
+            }
+          />
+          <TextField source="failureReason" label="دلیل خطا" sx={{ whiteSpace: "pre-wrap" }} />
+          <PersianDateField source="requestedAt" label="زمان درخواست" />
+          <PersianDateField source="verifiedAt" label="زمان بررسی و تأیید" />
+        </SimpleShowLayout>
+      </>
+    </Show>
+  );
 }
 
 function PaymentForm() {
@@ -1215,6 +1253,7 @@ export function PickupLocationList() {
         <TextField source="titleFa" label="عنوان مرکز" />
         <TextField source="city" label="شهر" />
         <TextField source="province" label="استان" />
+        <TextField source="estimatedReadyTimeFa" label="زمان تخمینی تحویل" />
         <TextField source="phone" label="شماره تماس" sx={mobileStyle} />
         <TextField source="operatingHoursFa" label="ساعات کاری" />
         <NumberField source="sortOrder" label="ترتیب نمایش" locales="fa-IR" />
@@ -1234,12 +1273,26 @@ export function PickupLocationShow() {
         <TextField source="titleFa" label="عنوان مرکز تحویل" />
         <TextField source="province" label="استان" /><TextField source="city" label="شهر" />
         <TextField source="addressFa" label="نشانی کامل" sx={{ whiteSpace: "pre-wrap" }} />
+        <TextField source="estimatedReadyTimeFa" label="تخمین زمان پردازش و تحویل" />
         <TextField source="phone" label="تلفن تماس هماهنگی" sx={mobileStyle} />
         <TextField source="operatingHoursFa" label="ساعات کاری و تحویل" />
         <TextField source="mapUrl" label="لینک نشان یا گوگل‌مپ" sx={mobileStyle} />
         <NumberField source="sortOrder" label="ترتیب نمایش" />
         <BooleanField source="isActive" label="فعال" />
         <PersianDateField source="createdAt" label="زمان ایجاد" />
+
+        <Box sx={{ mt: 3, width: "100%" }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, mb: 1.5 }}>
+            موجودی محموله‌ها در این مرکز تحویل حضوری
+          </Typography>
+          <ArrayField source="inventory" label="موجودی‌ها">
+            <Datagrid bulkActionButtons={false}>
+              <TextField source="lotCode" label="کد محموله" />
+              <TextField source="varietyNameFa" label="محصول / گونه" />
+              <WeightField source="quantityOnHandG" label="موجودی در این مرکز" />
+            </Datagrid>
+          </ArrayField>
+        </Box>
       </SimpleShowLayout>
     </Show>
   );
@@ -1253,6 +1306,14 @@ function PickupLocationForm() {
       <TextInput source="province" label="استان" validate={[required(), maxLength(64)]} fullWidth />
       <TextInput source="city" label="شهر" validate={[required(), maxLength(64)]} fullWidth />
       <TextInput source="addressFa" label="نشانی دقیق" multiline minRows={2} validate={[required()]} fullWidth />
+      <TextInput
+        source="estimatedReadyTimeFa"
+        label="تخمین زمان پردازش و تحویل"
+        helperText="مثال: تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش"
+        defaultValue="تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش"
+        validate={[required(), maxLength(128)]}
+        fullWidth
+      />
       <TextInput source="phone" label="شماره تلفن هماهنگی تحویل" helperText="مثال: 09917540350" validate={[required()]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <TextInput source="operatingHoursFa" label="ساعات کاری تحویل" helperText="مثال: شنبه تا چهارشنبه ۹ تا ۱۷" validate={[required(), maxLength(160)]} fullWidth />
       <TextInput source="mapUrl" label="لینک نقشه (گوگل‌مپ یا نشان، اختیاری)" fullWidth sx={{ "& input": { direction: "ltr" } }} />
@@ -1265,7 +1326,7 @@ function PickupLocationForm() {
 export function PickupLocationCreate() {
   return (
     <Create title="افزودن مرکز تحویل حضوری جدید">
-      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: true, sortOrder: 0 }}>
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: true, sortOrder: 0, estimatedReadyTimeFa: "تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش" }}>
         <PickupLocationForm />
       </SimpleForm>
     </Create>
@@ -1277,6 +1338,28 @@ export function PickupLocationEdit() {
     <Edit title="ویرایش مرکز تحویل حضوری" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
       <SimpleForm toolbar={<ConsoleToolbar />}>
         <PickupLocationForm />
+        <Box sx={{ mt: 3, mb: 2, width: "100%" }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>
+            ثبت موجودی محموله‌ها در این مرکز
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
+            موجودی هر یک از محموله‌های ثبت‌شده را برای این مرکز به گرم وارد کنید (پیش‌فرض تمام محموله‌ها صفر است). برای نمونه: ۵۰ کیلوگرم = 50000 گرم.
+          </Typography>
+          <ArrayInput source="inventory" label="موجودی به تفکیک محموله‌ها">
+            <SimpleFormIterator disableAdd disableRemove disableReordering>
+              <TextInput source="lotCode" label="کد محموله" disabled sx={{ width: 140 }} />
+              <TextInput source="varietyNameFa" label="عنوان محصول" disabled sx={{ width: 220 }} />
+              <NumberInput
+                source="quantityOnHandG"
+                label="موجودی در این مرکز (به گرم)"
+                defaultValue={0}
+                validate={[number()]}
+                min={0}
+                sx={{ width: 220 }}
+              />
+            </SimpleFormIterator>
+          </ArrayInput>
+        </Box>
       </SimpleForm>
     </Edit>
   );

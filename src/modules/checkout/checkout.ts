@@ -82,6 +82,11 @@ export interface PlaceOrderInput {
   deliveryMethod?: "shipping" | "pickup" | undefined;
   pickupLocationId?: string | undefined;
   couponCode?: string | undefined;
+  paymentMethod?: "online" | "card_to_card" | undefined;
+  receiptTrackingCode?: string | undefined;
+  receiptImageUrl?: string | undefined;
+  receiptNote?: string | undefined;
+  cardLastFour?: string | undefined;
   siteUrl: string;
 }
 
@@ -264,6 +269,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         couponCode: validatedCouponCode,
         deliveryMethod: isPickup ? "pickup" : "shipping",
         pickupLocationId: isPickup ? (input.pickupLocationId ?? null) : null,
+        paymentMethod: input.paymentMethod || "online",
         status: "pending_payment",
         subtotalRial,
         shippingFeeRial,
@@ -304,7 +310,30 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     return { orderId: order.id, orderNumber, totalRial };
   });
 
-  // Outside the transaction: the payment gateway's own HTTP call.
+  // If card_to_card offline payment, record receipt and redirect to order page directly
+  const isCardToCard = input.paymentMethod === "card_to_card";
+  if (isCardToCard) {
+    const authority = `c2c_${created.orderId}_${Date.now()}`;
+    await db.insert(payments).values({
+      orderId: created.orderId,
+      provider: "card_to_card",
+      authority,
+      status: "pending",
+      amountRial: created.totalRial,
+      receiptTrackingCode: input.receiptTrackingCode?.trim() || null,
+      receiptImageUrl: input.receiptImageUrl?.trim() || null,
+      receiptNote: input.receiptNote?.trim() || null,
+      cardLastFour: input.cardLastFour?.trim() || null,
+    });
+
+    return {
+      orderId: created.orderId,
+      orderNumber: created.orderNumber,
+      redirectUrl: `/orders/${created.orderId}?offline=success`,
+    };
+  }
+
+  // Outside the transaction: the online payment gateway's own HTTP call.
   const provider = defaultPaymentProvider(input.siteUrl);
   let paymentRequest;
   try {

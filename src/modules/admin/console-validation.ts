@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DomainError } from "../../globals/errors";
+import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
@@ -266,10 +266,10 @@ export const createHomeGallerySchema = z.object(homeGalleryShape).strict();
 export const updateHomeGallerySchema = z.object(homeGalleryShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const packagingOptionShape = {
-  nameFa: z.string().trim().min(3, "نام بسته‌بندی باید حداقل ۳ کاراکتر باشد"),
-  weightG: z.coerce.number().int().min(50, "وزن بسته نمی‌تواند کمتر از ۵۰ گرم باشد").max(100000),
+  nameFa: z.string().trim().min(2, "نام بسته‌بندی باید حداقل ۲ کاراکتر باشد").max(128),
+  weightG: z.coerce.number().int().min(1, "وزن بسته نمی‌تواند کمتر از ۱ گرم باشد").max(100000, "وزن بسته حداکثر ۱۰۰ کیلوگرم است"),
   bagMaterialFa: z.string().trim().min(2, "جنس کیسه را مشخص کنید").default("کیسه متقال سنتی"),
-  defaultPackagingFeeRial: z.coerce.number().int().min(0).default(0),
+  defaultPackagingFeeRial: z.coerce.number().int().min(0, "هزینه بسته‌بندی نمی‌تواند منفی باشد").default(0),
   defaultPackagingFeeToman: z.coerce.number().int().min(0).optional(),
   sortOrder: z.coerce.number().int().default(0),
   isActive: z.boolean().default(true),
@@ -303,7 +303,7 @@ export const couponShape = {
   expiresAt: z.union([z.string(), z.date()]).optional().nullable(),
   isActive: z.boolean().default(true),
 };
-export const couponValidationRefinement = z.object(couponShape).superRefine((val, ctx) => {
+export const couponValidationRefinement = z.object(couponShape).strict().superRefine((val, ctx) => {
   if (val.discountType === "percentage" && val.discountValue > 100) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -322,6 +322,13 @@ export const couponValidationRefinement = z.object(couponShape).superRefine((val
 export const createCouponSchema = couponValidationRefinement;
 export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
+export const pickupLocationInventoryItemSchema = z.object({
+  lotId: z.string().uuid("شناسه محموله معتبر نیست"),
+  lotCode: z.string().optional(),
+  varietyNameFa: z.string().optional(),
+  quantityOnHandG: z.coerce.number().int().min(0, "موجودی نمی‌تواند منفی باشد").default(0),
+});
+
 export const pickupLocationShape = {
   titleFa: z.string().trim().min(3, "عنوان مرکز باید حداقل ۳ کاراکتر باشد"),
   addressFa: z.string().trim().min(10, "نشانی دقیق مرکز باید حداقل ۱۰ کاراکتر باشد"),
@@ -329,9 +336,11 @@ export const pickupLocationShape = {
   province: z.string().trim().min(2, "نام استان الزامی است"),
   phone: z.string().trim().regex(/^0\d{9,10}$/, "شماره تماس باید ۱۱ رقم و با صفر شروع شود (مثال: 09917540350)"),
   operatingHoursFa: z.string().trim().min(3, "ساعات کاری مرکز را وارد کنید"),
+  estimatedReadyTimeFa: z.string().trim().min(2, "زمان تخمینی تحویل را وارد کنید").default("تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش"),
   mapUrl: z.string().trim().optional().nullable().or(z.literal("")),
   isActive: z.boolean().default(true),
   sortOrder: z.coerce.number().int().default(0),
+  inventory: z.array(pickupLocationInventoryItemSchema).optional(),
 };
 export const createPickupLocationSchema = z.object(pickupLocationShape).strict();
 export const updatePickupLocationSchema = z.object(pickupLocationShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
@@ -368,6 +377,60 @@ export function formatZodErrorsForReactAdmin(error: z.ZodError | z.ZodIssue[]): 
     message: `خطای اعتبارسنجی: ${firstError}`,
     errors,
   };
+}
+
+export function uniqueViolationToValidationError(
+  resource: string,
+  error: unknown
+): ValidationErrorWithIssues | null {
+  if (!isPostgresUniqueViolation(error)) return null;
+
+  const raw = (error as any)?.cause ?? error;
+  const detail = String(raw?.detail || "");
+  const constraint = String(raw?.constraint || raw?.constraint_name || "");
+
+  let field = "root";
+  let message = "این مقدار قبلاً در سیستم ثبت شده است و باید یکتا باشد.";
+
+  if (constraint.includes("weight_g") || detail.includes("weight_g")) {
+    field = "weightG";
+    message = "این وزن بسته‌بندی قبلاً تعریف شده است. لطفاً وزن دیگری تعیین کنید.";
+  } else if (constraint.includes("code") || detail.includes("code")) {
+    field = "code";
+    message = resource === "coupons"
+      ? "این کد تخفیف قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
+      : "این کد محموله قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید.";
+  } else if (constraint.includes("slug") || detail.includes("slug")) {
+    field = "slug";
+    message = "این اسلاگ (شناسه یکتای آدرس) قبلاً استفاده شده است.";
+  } else if (constraint.includes("mobile") || detail.includes("mobile")) {
+    field = "mobile";
+    message = "این شماره موبایل قبلاً در سیستم ثبت شده است.";
+  } else if (constraint.includes("email") || detail.includes("email")) {
+    field = "email";
+    message = "این نشانی ایمیل قبلاً در سیستم ثبت شده است.";
+  } else if (constraint.includes("location_lot") || detail.includes("lot_id")) {
+    field = "lotId";
+    message = "موجودی این محموله برای این مرکز قبلاً ثبت شده است.";
+  } else if (constraint.includes("order_number") || detail.includes("order_number")) {
+    field = "orderNumber";
+    message = "این شماره سفارش قبلاً در سیستم ثبت شده است.";
+  } else {
+    const match = detail.match(/Key \((.+?)\)=/);
+    if (match && match[1]) {
+      const col = match[1];
+      field = col.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+      message = `مقدار وارد شده برای فیلد «${field}» تکراری است و قبلاً ثبت شده است.`;
+    }
+  }
+
+  const issue: z.ZodIssue = {
+    code: z.ZodIssueCode.custom,
+    path: field === "root" ? [] : [field],
+    message,
+  };
+
+  return new ValidationErrorWithIssues([issue]);
 }
 
 export function validated<T>(schema: z.ZodType<T>, value: unknown): T {

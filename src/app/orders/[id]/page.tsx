@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "جزئیات سفارش", robots: { 
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ pointsEarned?: string; newBadges?: string }>;
+  searchParams: Promise<{ pointsEarned?: string; newBadges?: string; offline?: string }>;
 }
 
 const STATUS_LABEL_FA: Record<string, string> = {
@@ -47,7 +47,7 @@ const RETURN_STATUS_LABEL_FA: Record<string, string> = {
 
 export default async function OrderPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { pointsEarned, newBadges } = await searchParams;
+  const { pointsEarned, newBadges, offline } = await searchParams;
 
   const customer = await getCurrentCustomer();
   if (!customer) redirect("/checkout");
@@ -70,6 +70,38 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {latestPayment?.provider === "card_to_card" && order.status === "pending_payment" && (
+        <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">
+          <div className="flex items-center gap-2 font-bold text-amber-950 text-base mb-1">
+            <span>⏳</span>
+            <span>فیش واریزی کارت‌به‌کارت دریافت شد و در انتظار تأیید حسابداری است</span>
+          </div>
+          <p className="text-xs text-stone-600 leading-relaxed mb-3">
+            سفارش شما با موفقیت ثبت شده و اطلاعات پرداخت کارت‌به‌کارت جهت بررسی ارسال گردید. پس از تأیید حسابداری، پیامک تأیید پرداخت ارسال و سفارش جهت بسته‌بندی و تحویل پردازش می‌شود.
+          </p>
+          <div className="rounded-lg bg-surface/90 p-3 text-xs border border-amber-200/80 space-y-1">
+            {latestPayment.receiptTrackingCode && (
+              <div>
+                <span className="text-muted">شماره پیگیری فیش: </span>
+                <strong className="font-mono ltr-run">{latestPayment.receiptTrackingCode}</strong>
+              </div>
+            )}
+            {latestPayment.cardLastFour && (
+              <div>
+                <span className="text-muted">۴ رقم آخر کارت: </span>
+                <strong className="font-mono ltr-run">{latestPayment.cardLastFour}</strong>
+              </div>
+            )}
+            {latestPayment.receiptNote && (
+              <div>
+                <span className="text-muted">یادداشت واریز: </span>
+                <span>{latestPayment.receiptNote}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {(pointsEarned || unlockedBadges.length > 0) && (
         <div className="mb-6 rounded-lg border-2 border-accent bg-accent/10 p-5 text-center">
           <p className="text-lg font-bold">🎉 سفارش شما با موفقیت پرداخت شد!</p>

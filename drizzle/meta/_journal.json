@@ -71,6 +71,13 @@
       "when": 1792420000000,
       "tag": "0009_azdast_13_features",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792450000000,
+      "tag": "0010_pickup_and_offline_payments",
+      "breakpoints": true
     }
   ]
 }

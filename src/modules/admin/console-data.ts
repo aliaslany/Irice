@@ -3,7 +3,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
-  homeGallery, packagingOptions, productBadges, coupons, pickupLocations, lotMedia,
+  homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -44,6 +44,7 @@ import {
   createPickupLocationSchema,
   updatePickupLocationSchema,
   validateFilterEnums,
+  uniqueViolationToValidationError,
   type ConsoleListOptions,
   type ConsoleResource,
 } from "./console-validation";
@@ -66,10 +67,11 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         search: [varieties.nameFa, varieties.nameEn, varieties.slug],
       };
     case "lots": {
+      const { costPerKgRial: _cost, notes: _notes, ...fields } = getTableColumns(lots);
       return {
         table: lots,
         fields: {
-          ...getTableColumns(lots),
+          ...fields,
           varietyNameFa: varieties.nameFa,
           quantityAvailableG: sql<number>`${lots.quantityOnHandG} - ${lots.quantityReservedG}`.mapWith(Number),
         },
@@ -95,9 +97,14 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         join: { table: customers, on: eq(orders.customerId, customers.id) },
       };
     case "payments": {
+      const { failureReason: _gatewayPayload, ...fields } = getTableColumns(payments);
       return {
         table: payments,
-        fields: { ...getTableColumns(payments), orderNumber: orders.orderNumber },
+        fields: {
+          ...fields,
+          failureReason: sql<string | null>`case when ${payments.status} = 'failed' then 'پرداخت توسط درگاه تأیید نشد.' else null end`,
+          orderNumber: orders.orderNumber,
+        },
         columns: getTableColumns(payments),
         search: [payments.authority, payments.refId, orders.orderNumber],
         join: { table: orders, on: eq(payments.orderId, orders.id) },
@@ -109,8 +116,6 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         mobile: customers.mobile,
         displayName: customers.displayName,
         createdAt: customers.createdAt,
-        updatedAt: customers.updatedAt,
-        deletedAt: customers.deletedAt,
       };
       return { table: customers, fields, columns: fields, search: [customers.mobile, customers.displayName] };
     }
@@ -139,7 +144,6 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         isActive: adminUsers.isActive,
         createdAt: adminUsers.createdAt,
         updatedAt: adminUsers.updatedAt,
-        deletedAt: adminUsers.deletedAt,
       };
       return { table: adminUsers, fields, columns: fields, search: [adminUsers.name, adminUsers.email] };
     }
@@ -275,6 +279,34 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
       .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt));
     return { ...record, mediaItems };
   }
+  if (resource === "pickup_locations") {
+    const allLots = await db
+      .select({
+        lotId: lots.id,
+        lotCode: lots.code,
+        varietyNameFa: varieties.nameFa,
+      })
+      .from(lots)
+      .innerJoin(varieties, eq(lots.varietyId, varieties.id))
+      .where(isNull(lots.deletedAt))
+      .orderBy(desc(lots.createdAt));
+
+    const existingInventory = await db
+      .select()
+      .from(pickupLocationInventory)
+      .where(eq(pickupLocationInventory.pickupLocationId, id));
+
+    const inventoryMap = new Map(existingInventory.map((item) => [item.lotId, item.quantityOnHandG]));
+
+    const inventory = allLots.map((lot) => ({
+      lotId: lot.lotId,
+      lotCode: lot.lotCode,
+      varietyNameFa: lot.varietyNameFa,
+      quantityOnHandG: inventoryMap.get(lot.lotId) ?? 0,
+    }));
+
+    return { ...record, inventory };
+  }
   return record;
 }
 
@@ -293,6 +325,8 @@ export async function createConsoleVariety(input: unknown, actor: AdminIdentity)
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("varieties", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -403,6 +437,8 @@ export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("lots", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -426,6 +462,8 @@ export async function createConsoleSku(input: unknown, actor: AdminIdentity) {
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("skus", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -460,6 +498,8 @@ export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("orders", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -486,6 +526,8 @@ export async function createConsolePayment(input: unknown, actor: AdminIdentity)
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("payments", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -505,6 +547,8 @@ export async function createConsoleCustomer(input: unknown, actor: AdminIdentity
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("customers", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -528,6 +572,8 @@ export async function createConsoleReview(input: unknown, actor: AdminIdentity) 
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("reviews", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -552,6 +598,8 @@ export async function createConsoleReturn(input: unknown, actor: AdminIdentity) 
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("returns", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -576,6 +624,8 @@ export async function createConsoleHomeGallery(input: unknown, actor: AdminIdent
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("home_gallery", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -599,6 +649,8 @@ export async function createConsolePackagingOption(input: unknown, actor: AdminI
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("packaging_options", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -621,6 +673,8 @@ export async function createConsoleProductBadge(input: unknown, actor: AdminIden
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("product_badges", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -646,6 +700,8 @@ export async function createConsoleCoupon(input: unknown, actor: AdminIdentity) 
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("coupons", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -663,15 +719,32 @@ export async function createConsolePickupLocation(input: unknown, actor: AdminId
         province: value.province,
         phone: value.phone,
         operatingHoursFa: value.operatingHoursFa,
+        estimatedReadyTimeFa: value.estimatedReadyTimeFa ?? "تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش",
         mapUrl: value.mapUrl || null,
         sortOrder: value.sortOrder ?? 0,
         isActive: value.isActive ?? true,
       }).returning();
       if (!record) throw new Error("Pickup location creation failed");
+
+      if (Array.isArray(value.inventory)) {
+        for (const item of value.inventory) {
+          if (item && item.lotId) {
+            const qty = Math.max(0, Math.floor(Number(item.quantityOnHandG) || 0));
+            await tx.insert(pickupLocationInventory).values({
+              pickupLocationId: record.id,
+              lotId: item.lotId,
+              quantityOnHandG: qty,
+            });
+          }
+        }
+      }
+
       await recordAdminAudit(tx, actor, "pickup_locations", "create", record.id, { titleFa: record.titleFa, city: record.city });
       return record;
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError("pickup_locations", error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -901,17 +974,43 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
       }
       if (resource === "pickup_locations") {
         const value = validated(updatePickupLocationSchema, input);
-        const { restore, ...locFields } = value;
+        const { restore, inventory, ...locFields } = value;
         const payload: Record<string, unknown> = { ...locFields };
         if (restore && actor.role === "admin") payload.deletedAt = null;
         const [after] = await tx.update(pickupLocations).set(payload).where(eq(pickupLocations.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
+
+        if (Array.isArray(inventory)) {
+          for (const item of inventory) {
+            if (item && item.lotId) {
+              const qty = Math.max(0, Math.floor(Number(item.quantityOnHandG) || 0));
+              await tx
+                .insert(pickupLocationInventory)
+                .values({
+                  pickupLocationId: id,
+                  lotId: item.lotId,
+                  quantityOnHandG: qty,
+                  updatedAt: new Date(),
+                })
+                .onConflictDoUpdate({
+                  target: [pickupLocationInventory.pickupLocationId, pickupLocationInventory.lotId],
+                  set: {
+                    quantityOnHandG: qty,
+                    updatedAt: new Date(),
+                  },
+                });
+            }
+          }
+        }
+
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
         return after;
       }
       throw new DomainError("FORBIDDEN");
     });
   } catch (error) {
+    const customErr = uniqueViolationToValidationError(resource, error);
+    if (customErr) throw customErr;
     if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
     throw error;
   }
@@ -948,8 +1047,32 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
   assertAdminPermission(actor, "payments", "verify");
   const [payment] = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
   if (!payment) throw new DomainError("NOT_FOUND");
+  if (payment.status !== "pending") throw new DomainError("CONFLICT");
+
+  if (payment.provider === "card_to_card") {
+    await db.transaction(async (tx) => {
+      await tx.update(payments).set({
+        status: "paid",
+        verifiedAt: new Date(),
+      }).where(eq(payments.id, id));
+
+      await tx.update(orders).set({
+        status: "paid",
+        paidAt: new Date(),
+        updatedAt: new Date(),
+      }).where(eq(orders.id, payment.orderId));
+
+      await recordAdminAudit(tx, actor, "payments", "verify", id, {
+        provider: "card_to_card",
+        orderId: payment.orderId,
+        trackingCode: payment.receiptTrackingCode,
+      });
+    });
+    return getConsoleRecord("payments", id);
+  }
+
   const env = loadEnv();
-  if (payment.provider !== "zarinpal" || !env.ZARINPAL_MERCHANT_ID || env.ZARINPAL_SANDBOX || payment.status !== "pending") throw new DomainError("CONFLICT");
+  if (payment.provider !== "zarinpal" || !env.ZARINPAL_MERCHANT_ID || env.ZARINPAL_SANDBOX) throw new DomainError("CONFLICT");
   await verifyPayment(payment.authority, env.SITE_URL, async (tx, result) => {
     await recordAdminAudit(tx, actor, "payments", "verify", id, { success: result.success, orderId: result.orderId });
   });

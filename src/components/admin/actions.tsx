@@ -83,13 +83,38 @@ export function PaymentOperations() {
   const record = useRecordContext();
   const { permissions } = usePermissions<string>();
   if (!record || !["admin", "finance"].includes(permissions ?? "")) return null;
-  if (record.status !== "pending" || record.provider !== "zarinpal") return null;
-  return <Stack sx={{ p: 2, alignItems: "flex-start" }} spacing={2}>
-    <Alert severity="info">وضعیت پرداخت با پاسخ زرین‌پال به‌روزرسانی می‌شود. این عملیات تأیید دستی پرداخت نیست.</Alert>
-    <ConfirmAction label="بررسی مجدد از زرین‌پال" resource="payments" action="verify"
-      message="درخواست بررسی این تراکنش به زرین‌پال ارسال می‌شود و وضعیت پرداخت و سفارش بر اساس پاسخ درگاه به‌روزرسانی خواهد شد."
-      success="بررسی تراکنش انجام شد؛ وضعیت جدید را بررسی کنید." />
-  </Stack>;
+  if (record.status !== "pending") return null;
+
+  if (record.provider === "card_to_card") {
+    return (
+      <Stack sx={{ p: 2, alignItems: "flex-start" }} spacing={2}>
+        <Alert severity="info">
+          این پرداخت به شیوه کارت‌به‌کارت ثبت شده است. پس از بررسی حساب و تطبیق مشخصات فیش، می‌توانید با دکمه زیر پرداخت را تأیید نمایید.
+        </Alert>
+        <ConfirmAction
+          label="تأیید فیش و ثبت پرداخت موفق"
+          resource="payments"
+          action="verify"
+          message="آیا از صحت واریز وجه به حساب بانکی اطمینان دارید؟ با تأیید، وضعیت پرداخت و سفارش بلافاصله به «پرداخت‌شده» تغییر خواهد کرد."
+          success="پرداخت با موفقیت تأیید و وضعیت سفارش به‌روز شد."
+        />
+      </Stack>
+    );
+  }
+
+  if (record.provider !== "zarinpal") return null;
+  return (
+    <Stack sx={{ p: 2, alignItems: "flex-start" }} spacing={2}>
+      <Alert severity="info">وضعیت پرداخت با پاسخ زرین‌پال به‌روزرسانی می‌شود. این عملیات تأیید دستی پرداخت نیست.</Alert>
+      <ConfirmAction
+        label="بررسی مجدد از زرین‌پال"
+        resource="payments"
+        action="verify"
+        message="درخواست بررسی این تراکنش به زرین‌پال ارسال می‌شود و وضعیت پرداخت و سفارش بر اساس پاسخ درگاه به‌روزرسانی خواهد شد."
+        success="بررسی تراکنش انجام شد؛ وضعیت جدید را بررسی کنید."
+      />
+    </Stack>
+  );
 }
 
 export function ReturnOperations() {

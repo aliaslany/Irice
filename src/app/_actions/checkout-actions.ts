@@ -32,6 +32,11 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const deliveryMethod = String(formData.get("deliveryMethod") ?? "shipping") as "shipping" | "pickup";
   const pickupLocationId = String(formData.get("pickupLocationId") ?? "").trim() || undefined;
   const couponCode = String(formData.get("couponCode") ?? "").trim() || undefined;
+  const paymentMethod = String(formData.get("paymentMethod") ?? "online") as "online" | "card_to_card";
+  const receiptTrackingCode = String(formData.get("receiptTrackingCode") ?? "").trim() || undefined;
+  const receiptImageUrl = String(formData.get("receiptImageUrl") ?? "").trim() || undefined;
+  const receiptNote = String(formData.get("receiptNote") ?? "").trim() || undefined;
+  const cardLastFour = String(formData.get("cardLastFour") ?? "").trim() || undefined;
 
   if (!cartId || !addressId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
 
@@ -47,12 +52,21 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
       deliveryMethod,
       pickupLocationId,
       couponCode,
+      paymentMethod,
+      receiptTrackingCode,
+      receiptImageUrl,
+      receiptNote,
+      cardLastFour,
       siteUrl: env.SITE_URL,
     });
     redirectUrl = result.redirectUrl;
   } catch (error) {
+    if ((error as any)?.digest?.startsWith?.("NEXT_REDIRECT")) {
+      throw error;
+    }
     if (error instanceof DomainError) return { ok: false, error: error.messageFa };
-    throw error;
+    console.error("placeOrderAction error:", error);
+    return { ok: false, error: error instanceof Error ? error.message : "خطایی در ثبت سفارش رخ داد. لطفاً دوباره تلاش کنید." };
   }
 
   // The gateway URL is absolute; our fake gateway's is same-origin. Either

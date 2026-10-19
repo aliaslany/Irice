@@ -59,11 +59,20 @@ function refreshContent(): void {
   revalidatePath("/", "layout");
 }
 
+function sanitizePayload(raw: unknown): unknown {
+  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = raw as Record<string, unknown>;
+    return rest;
+  }
+  return raw;
+}
+
 export async function handleConsoleCreate(request: Request, rawResource: string): Promise<Response> {
   try {
     const resource = consoleResource(rawResource);
     const actor = await requireAdminPermission(resource, "create");
-    const input = await consoleBody(request, loadEnv().SITE_URL);
+    const rawInput = await consoleBody(request, loadEnv().SITE_URL);
+    const input = sanitizePayload(rawInput);
     let data: unknown;
     switch (resource) {
       case "varieties":
@@ -121,7 +130,8 @@ export async function handleConsoleUpdate(request: Request, rawResource: string,
     const resource = consoleResource(rawResource);
     const actor = await requireAdminPermission(resource, "edit");
     const id = consoleId(rawId);
-    const input = await consoleBody(request, loadEnv().SITE_URL);
+    const rawInput = await consoleBody(request, loadEnv().SITE_URL);
+    const input = sanitizePayload(rawInput);
     if (resource === "users") {
       const data = await updateAdminAccount(id, input as Parameters<typeof updateAdminAccount>[1], actor);
       return consoleResponse({ data });

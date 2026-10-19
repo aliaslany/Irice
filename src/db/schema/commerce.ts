@@ -105,6 +105,7 @@ export const pickupLocations = pgTable(
     province: varchar("province", { length: 64 }).notNull(),
     phone: varchar("phone", { length: 32 }).notNull(),
     operatingHoursFa: varchar("operating_hours_fa", { length: 160 }).notNull(),
+    estimatedReadyTimeFa: varchar("estimated_ready_time_fa", { length: 128 }).notNull().default("تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش"),
     mapUrl: text("map_url"),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -112,6 +113,30 @@ export const pickupLocations = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [index("pickup_locations_active_sort_idx").on(table.isActive, table.sortOrder)],
+);
+
+/**
+ * Inventory of lots at each in-person pickup location.
+ * Default is 0 for every lot.
+ */
+export const pickupLocationInventory = pgTable(
+  "pickup_location_inventory",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    pickupLocationId: uuid("pickup_location_id")
+      .notNull()
+      .references(() => pickupLocations.id, { onDelete: "cascade" }),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => lots.id, { onDelete: "cascade" }),
+    quantityOnHandG: integer("quantity_on_hand_g").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("pickup_location_inventory_location_lot_unique").on(table.pickupLocationId, table.lotId),
+    index("pickup_location_inventory_loc_idx").on(table.pickupLocationId),
+    index("pickup_location_inventory_lot_idx").on(table.lotId),
+  ],
 );
 
 /**
@@ -147,6 +172,7 @@ export const orders = pgTable(
     pickupLocationId: uuid("pickup_location_id").references(() => pickupLocations.id, {
       onDelete: "set null",
     }),
+    paymentMethod: varchar("payment_method", { length: 32 }).notNull().default("online"),
 
     status: orderStatusEnum("status").notNull().default("pending_payment"),
 
@@ -237,6 +263,10 @@ export const payments = pgTable(
     amountRial: bigint("amount_rial", { mode: "number" }).notNull(),
     /** The gateway's reference number for a completed transaction. */
     refId: varchar("ref_id", { length: 64 }),
+    receiptImageUrl: text("receipt_image_url"),
+    receiptTrackingCode: varchar("receipt_tracking_code", { length: 64 }),
+    receiptNote: text("receipt_note"),
+    cardLastFour: varchar("card_last_four", { length: 4 }),
     failureReason: text("failure_reason"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
@@ -255,23 +285,8 @@ export type Order = typeof orders.$inferSelect;
 export type NewOrder = typeof orders.$inferInsert;
 export type OrderLine = typeof orderLines.$inferSelect;
 export type NewOrderLine = typeof orderLines.$inferInsert;
-/**
- * Dev/demo-only: the outcome a developer or the e2e test chose on the fake
- * gateway page, read back by FakePaymentProvider.verifyPayment.
- *
- * This exists on a table, not as in-process memory, for the identical
- * reason otp_codes.dev_plaintext_code does: the fake gateway's "succeed"
- * button runs as a Server Action and the callback that reads the outcome
- * runs as a Route Handler, and Next.js bundles those separately — a plain
- * module-level Map written by one was silently invisible to the other,
- * which is precisely the bug that made every "successful" fake payment in
- * this session verify as a failure until this table replaced it.
- *
- * Never populated, never read, and never even created outside `fake` as a
- * payment provider — ZarinPal never touches this table.
- */
 export const fakePaymentOutcomes = pgTable("fake_payment_outcomes", {
-  authority: varchar("authority", { length: 64 }).primaryKey(),
+  authority: varchar("authority", { length: 128 }).primaryKey(),
   outcome: varchar("outcome", { length: 16 }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -283,4 +298,6 @@ export type Coupon = typeof coupons.$inferSelect;
 export type NewCoupon = typeof coupons.$inferInsert;
 export type PickupLocation = typeof pickupLocations.$inferSelect;
 export type NewPickupLocation = typeof pickupLocations.$inferInsert;
+export type PickupLocationInventory = typeof pickupLocationInventory.$inferSelect;
+export type NewPickupLocationInventory = typeof pickupLocationInventory.$inferInsert;
 

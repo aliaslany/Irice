@@ -117,7 +117,7 @@ export const orderStatusEnum = pgEnum("order_status", [
 
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid", "failed"]);
 
-export const paymentProviderEnum = pgEnum("payment_provider", ["zarinpal", "fake"]);
+export const paymentProviderEnum = pgEnum("payment_provider", ["zarinpal", "fake", "card_to_card"]);
 
 /**
  * Ledger reasons for the points balance — same append-only pattern as stock.

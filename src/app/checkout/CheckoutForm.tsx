@@ -1,12 +1,11 @@
 "use client";
 
 /**
- * Address selection, shipping vs in-person pickup selection, coupon code redemption, points redemption, and final submit.
+ * Address selection, shipping vs in-person pickup selection, coupon code redemption, points redemption, payment method (online vs card-to-card offline), and final submit.
  */
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Price } from "../../components/primitives";
-import { placeOrderAction } from "../_actions/checkout-actions";
-import { previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
+import { placeOrderAction, previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
 import { SHIPPING_METHODS, type ShippingMethodCode } from "../../modules/shipping/zones";
 import { ShippingMethodLogo } from "../../components/ShippingMethodLogos";
 import type { PickupLocation } from "../../db/schema/index";
@@ -63,6 +62,18 @@ export function CheckoutForm({
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
 
+  // Payment method and offline card-to-card state
+  const [paymentMethod, setPaymentMethod] = useState<"online" | "card_to_card">("online");
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [receiptTrackingCode, setReceiptTrackingCode] = useState("");
+  const [receiptImageUrl, setReceiptImageUrl] = useState("");
+  const [receiptNote, setReceiptNote] = useState("");
+  const [cardLastFour, setCardLastFour] = useState("");
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [receiptUploadError, setReceiptUploadError] = useState<string | null>(null);
+  const [modalValidationError, setModalValidationError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (!addressId && defaultAddressId) {
       selectAddressAndMethod(defaultAddressId, shippingMethod);
@@ -109,7 +120,7 @@ export function CheckoutForm({
         });
         setCouponError(null);
       }
-    } catch (e) {
+    } catch {
       setCouponError("خطا در برقراری ارتباط با سرور جهت بررسی کد تخفیف.");
     } finally {
       setCouponLoading(false);
@@ -134,11 +145,69 @@ export function CheckoutForm({
     if (result && !result.ok) setError(result.error ?? "خطایی رخ داد.");
   }
 
+  async function handleReceiptUpload(file: File | undefined) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setReceiptUploadError("لطفاً فایل تصویری (JPG, PNG, WebP) با حداکثر حجم ۸ مگابایت انتخاب فرمایید.");
+      return;
+    }
+    setUploadingReceipt(true);
+    setReceiptUploadError(null);
+    try {
+      const res = await fetch("/api/receipts/upload", {
+        method: "POST",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "آپلود تصویر فیش انجام نشد.");
+      }
+      setReceiptImageUrl(data.fileUrl);
+    } catch (e) {
+      setReceiptUploadError(e instanceof Error ? e.message : "خطا در آپلود تصویر فیش.");
+    } finally {
+      setUploadingReceipt(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function submitCardToCardOrder() {
+    if (!receiptTrackingCode.trim()) {
+      setModalValidationError("وارد کردن شماره پیگیری یا ارجاع فیش الزامی است.");
+      return;
+    }
+    if (!cardLastFour.trim() || !/^\d{4}$/.test(cardLastFour.trim())) {
+      setModalValidationError("لطفاً ۴ رقم آخر کارت واریزکننده را به درستی (۴ رقم انگلیسی) وارد فرمایید.");
+      return;
+    }
+    setModalValidationError(null);
+    setIsReceiptModalOpen(false);
+
+    const formData = new FormData();
+    formData.set("cartId", cartId);
+    formData.set("addressId", addressId);
+    formData.set("deliveryMethod", deliveryMethod);
+    formData.set("pickupLocationId", isPickup ? selectedPickupLocationId : "");
+    formData.set("shippingMethod", shippingMethod);
+    formData.set("couponCode", appliedCoupon?.code ?? "");
+    formData.set("pointsToRedeem", String(redeemPoints ? maxPoints : 0));
+    formData.set("paymentMethod", "card_to_card");
+    formData.set("receiptTrackingCode", receiptTrackingCode.trim());
+    formData.set("cardLastFour", cardLastFour.trim());
+    formData.set("receiptImageUrl", receiptImageUrl.trim());
+    formData.set("receiptNote", receiptNote.trim());
+
+    startTransition(async () => {
+      await handleSubmit(formData);
+    });
+  }
+
   return (
     <>
       {/* 1. Address Selection */}
       <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
-        <h2 className="mb-4 text-base font-bold text-ink">۱. نشانی و مشخصات گیرنده</h2>
+        <h2 className="mb-4 text-base font-bold text-ink">۱. نشانی و مشخصات تحویل‌گیرنده</h2>
         {addresses.length === 0 ? (
           <p className="text-sm text-muted">لطفاً ابتدا یک نشانی ثبت کنید.</p>
         ) : (
@@ -284,7 +353,10 @@ export function CheckoutForm({
                       <p className="mt-1 text-xs text-stone-700 leading-relaxed">
                         📍 {loc.province}، {loc.city} — {loc.addressFa}
                       </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-muted">
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+                        <span className="rounded-md bg-amber-50 border border-amber-200/80 px-2 py-0.5 font-semibold text-amber-900">
+                          ⏱ {loc.estimatedReadyTimeFa || "تحویل ۲ تا ۴ ساعت کاری پس از ثبت سفارش"}
+                        </span>
                         <span>⏰ ساعات کاری: {loc.operatingHoursFa}</span>
                         <span>📞 تماس: {loc.phone}</span>
                         {loc.mapUrl && (
@@ -292,7 +364,7 @@ export function CheckoutForm({
                             href={loc.mapUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-brand hover:underline"
+                            className="text-brand hover:underline font-semibold"
                             onClick={(e) => e.stopPropagation()}
                           >
                             مشاهده روی نقشه ↗
@@ -371,7 +443,84 @@ export function CheckoutForm({
         </section>
       )}
 
-      {/* 5. Order Summary & Payment Button */}
+      {/* 5. Payment Method Selection (Online Gateway vs Card-to-Card Offline) */}
+      <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
+        <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">۵. شیوه پرداخت</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <label
+            className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
+              paymentMethod === "online"
+                ? "border-brand bg-brand/5 ring-1 ring-brand"
+                : "border-line/70 bg-surface hover:border-brand/40"
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentMethodOption"
+              checked={paymentMethod === "online"}
+              onChange={() => setPaymentMethod("online")}
+              className="mt-1 text-brand"
+            />
+            <div>
+              <span className="font-bold text-sm text-ink block">💳 پرداخت آنلاین شاپرک (درگاه بانکی)</span>
+              <p className="mt-1 text-xs text-muted leading-relaxed">
+                پرداخت سریع، امن و آنی با تمامی کارت‌های بانکی عضو شبکه شتاب
+              </p>
+            </div>
+          </label>
+
+          <label
+            className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
+              paymentMethod === "card_to_card"
+                ? "border-brand bg-brand/5 ring-1 ring-brand"
+                : "border-line/70 bg-surface hover:border-brand/40"
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentMethodOption"
+              checked={paymentMethod === "card_to_card"}
+              onChange={() => setPaymentMethod("card_to_card")}
+              className="mt-1 text-brand"
+            />
+            <div>
+              <span className="font-bold text-sm text-ink block">🏦 کارت‌به‌کارت و ثبت فیش (پرداخت آفلاین)</span>
+              <p className="mt-1 text-xs text-muted leading-relaxed">
+                انتقال وجه کارت‌به‌کارت یا پایا و ثبت شماره پیگیری و تصویر فیش واریز
+              </p>
+            </div>
+          </label>
+        </div>
+
+        {paymentMethod === "card_to_card" && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs sm:text-sm text-stone-800">
+            <div className="flex items-center gap-2 font-bold text-amber-950 mb-2.5">
+              <span>📌</span>
+              <span>مشخصات حساب «برنج اصیل از دست» جهت واریز کارت‌به‌کارت:</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
+                <span className="text-muted block text-[11px] mb-1">شماره کارت (بانک ملی ایران):</span>
+                <strong className="text-sm tracking-wider font-mono text-ink ltr-run block">۶۰۳۷-۹۹۷۹-۵۰۱۱-۲۲۳۳</strong>
+              </div>
+              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
+                <span className="text-muted block text-[11px] mb-1">شماره شبا:</span>
+                <strong className="text-xs font-mono text-ink ltr-run block">IR72 0170 0000 0010 8822 3344</strong>
+              </div>
+              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
+                <span className="text-muted block text-[11px] mb-1">به نام:</span>
+                <strong className="text-ink">برنج اصیل از دست (آقای اصلانی)</strong>
+              </div>
+              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
+                <span className="text-muted block text-[11px] mb-1">شماره تماس هماهنگی و پشتیبانی:</span>
+                <strong className="text-brand text-xs">۰۹۹۱۷۵۴۰۳۵۰ — ۰۹۹۲۲۴۳۴۳۳۸</strong>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 6. Order Summary & Payment Button */}
       <aside className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
         <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">مجموع و پرداخت نهایی</h2>
         <dl className="space-y-2 text-sm">
@@ -421,6 +570,13 @@ export function CheckoutForm({
             </dd>
           </div>
 
+          <div className="flex justify-between">
+            <dt className="text-muted">روش انتخابی پرداخت</dt>
+            <dd className="font-medium text-ink">
+              {paymentMethod === "online" ? "درگاه پرداخت آنلاین شتاب" : "کارت‌به‌کارت (ثبت فیش واریزی)"}
+            </dd>
+          </div>
+
           <div className="flex justify-between border-t border-line pt-2 font-semibold text-base">
             <dt>مبلغ نهایی قابل پرداخت</dt>
             <dd className="text-brand-strong">
@@ -429,33 +585,204 @@ export function CheckoutForm({
           </div>
         </dl>
 
-        <form action={handleSubmit} className="mt-5">
-          <input type="hidden" name="cartId" value={cartId} />
-          <input type="hidden" name="addressId" value={addressId} />
-          <input type="hidden" name="deliveryMethod" value={deliveryMethod} />
-          <input type="hidden" name="pickupLocationId" value={isPickup ? selectedPickupLocationId : ""} />
-          <input type="hidden" name="shippingMethod" value={shippingMethod} />
-          <input type="hidden" name="couponCode" value={appliedCoupon?.code ?? ""} />
-          <input type="hidden" name="pointsToRedeem" value={redeemPoints ? maxPoints : 0} />
-          <button
-            type="submit"
-            disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
-            className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
-          >
-            {isPending ? (
-              <span>در حال انتقال به درگاه…</span>
-            ) : (
-              <>
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                <span>پرداخت و ثبت سفارش</span>
-              </>
-            )}
-          </button>
-        </form>
+        {paymentMethod === "online" ? (
+          <form action={handleSubmit} className="mt-5">
+            <input type="hidden" name="cartId" value={cartId} />
+            <input type="hidden" name="addressId" value={addressId} />
+            <input type="hidden" name="deliveryMethod" value={deliveryMethod} />
+            <input type="hidden" name="pickupLocationId" value={isPickup ? selectedPickupLocationId : ""} />
+            <input type="hidden" name="shippingMethod" value={shippingMethod} />
+            <input type="hidden" name="couponCode" value={appliedCoupon?.code ?? ""} />
+            <input type="hidden" name="pointsToRedeem" value={redeemPoints ? maxPoints : 0} />
+            <input type="hidden" name="paymentMethod" value="online" />
+            <button
+              type="submit"
+              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
+              className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
+            >
+              {isPending ? (
+                <span>در حال انتقال به درگاه بانکی…</span>
+              ) : (
+                <>
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  <span>پرداخت آنلاین و انتقال به شاپرک</span>
+                </>
+              )}
+            </button>
+          </form>
+        ) : (
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={() => {
+                setModalValidationError(null);
+                setIsReceiptModalOpen(true);
+              }}
+              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
+              className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
+            >
+              {isPending ? (
+                <span>در حال ثبت سفارش…</span>
+              ) : (
+                <>
+                  <span>🏦</span>
+                  <span>ثبت اطلاعات فیش و نهایی‌سازی سفارش</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
       </aside>
+
+      {/* Card-to-Card Pop-up Modal */}
+      {isReceiptModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in">
+          <div
+            className="w-full max-w-lg rounded-2xl bg-surface p-6 sm:p-7 shadow-2xl border border-line max-h-[90vh] overflow-y-auto"
+            dir="rtl"
+          >
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h3 className="text-base font-bold text-ink flex items-center gap-2">
+                <span>🏦</span>
+                <span>ثبت فیش واریز کارت‌به‌کارت</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="text-muted hover:text-ink text-xl font-bold p-1 leading-none"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="my-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-stone-800 leading-relaxed">
+              مبلغ قابل پرداخت: <strong className="text-brand text-sm font-bold"><Price amountRial={totalRial} /></strong>
+              <div className="mt-1 text-stone-600">
+                واریز به شماره کارت: <strong className="font-mono text-ink">۶۰۳۷-۹۹۷۹-۵۰۱۱-۲۲۳۳</strong> (بانک ملی ایران — برنج اصیل از دست)
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  شماره پیگیری / شماره ارجاع تراکنش <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="مثال: 94827103 یا 123456789"
+                  value={receiptTrackingCode}
+                  onChange={(e) => setReceiptTrackingCode(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface-sunken/40 px-3.5 py-2.5 text-sm focus:bg-surface focus:border-brand focus:outline-none"
+                  dir="ltr"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  ۴ رقم آخر کارت واریزکننده <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={4}
+                  placeholder="مثال: 5821"
+                  value={cardLastFour}
+                  onChange={(e) => setCardLastFour(e.target.value.replace(/\D/g, ""))}
+                  className="w-full rounded-xl border border-line bg-surface-sunken/40 px-3.5 py-2.5 text-sm text-center font-mono tracking-widest focus:bg-surface focus:border-brand focus:outline-none"
+                  dir="ltr"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  تصویر فیش واریزی (اختیاری اما تسریع‌کننده تأیید)
+                </label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(e) => void handleReceiptUpload(e.target.files?.[0])}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingReceipt}
+                    className="btn-press rounded-xl border border-line bg-surface-sunken px-4 py-2 text-xs font-bold text-ink hover:border-brand/60 disabled:opacity-50"
+                  >
+                    {uploadingReceipt ? "در حال آپلود…" : "📷 انتخاب تصویر فیش از گالری / دستگاه"}
+                  </button>
+                  {receiptImageUrl && (
+                    <span className="text-xs text-emerald-700 font-bold flex items-center gap-1">
+                      ✓ تصویر فیش پیوست شد
+                    </span>
+                  )}
+                </div>
+                {receiptUploadError && (
+                  <p className="mt-1.5 text-xs text-danger font-medium">{receiptUploadError}</p>
+                )}
+                {receiptImageUrl && (
+                  <div className="mt-2 relative inline-block">
+                    <img
+                      src={receiptImageUrl}
+                      alt="فیش واریزی"
+                      className="h-28 rounded-lg border border-line object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setReceiptImageUrl("")}
+                      className="absolute -top-2 -left-2 rounded-full bg-red-600 text-white w-5 h-5 flex items-center justify-center text-xs"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  یادداشت یا توضیحات واریز (اختیاری)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="مثال: واریز از طریق همراه بانک ملی در ساعت ۱۱:۳۰"
+                  value={receiptNote}
+                  onChange={(e) => setReceiptNote(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface-sunken/40 px-3.5 py-2 text-xs text-ink focus:bg-surface focus:border-brand focus:outline-none"
+                />
+              </div>
+
+              {modalValidationError && (
+                <p className="text-xs font-bold text-danger bg-red-50 p-2.5 rounded-lg border border-red-200">
+                  ⚠️ {modalValidationError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-line pt-3">
+              <button
+                type="button"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="btn-press rounded-xl px-4 py-2 text-xs font-bold text-muted hover:text-ink"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={submitCardToCardOrder}
+                disabled={isPending || uploadingReceipt}
+                className="btn-press rounded-xl bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-strong disabled:opacity-50"
+              >
+                {isPending ? "در حال ثبت سفارش…" : "تأیید فیش و ثبت نهایی سفارش"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

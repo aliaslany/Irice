@@ -92,15 +92,23 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
     lots: ['list', 'show', 'create', 'edit'],
     skus: ['list', 'show', 'create', 'edit'],
     reviews: ['list', 'show', 'create', 'edit'],
+    home_gallery: ['list', 'show', 'create', 'edit'],
+    packaging_options: ['list', 'show', 'create', 'edit'],
+    product_badges: ['list', 'show', 'create', 'edit'],
+    coupons: ['list', 'show', 'create', 'edit'],
+    pickup_locations: ['list', 'show', 'create', 'edit'],
   },
   orders: {
     orders: ['list', 'show', 'create', 'edit', 'fulfill'],
     returns: ['list', 'show', 'create', 'edit', 'approve', 'reject'],
     customers: ['list', 'show', 'create', 'edit'],
+    pickup_locations: ['list', 'show', 'create', 'edit'],
+    coupons: ['list', 'show'],
   },
   finance: {
     payments: ['list', 'show', 'create', 'edit', 'verify'],
     orders: ['list', 'show', 'create', 'edit'],
+    coupons: ['list', 'show', 'create', 'edit'],
   },
 };
 
@@ -201,11 +209,13 @@ export const adminDataProvider: AdminDataProvider = {
     method: 'POST',
     body: JSON.stringify(params.data),
   }),
-  update: async <RecordType extends RaRecord = RaRecord>(resource: string, params: UpdateParams<RecordType>) =>
-    apiRequest<{ data: RecordType }>(resourcePath(resource, params.id), {
+  update: async <RecordType extends RaRecord = RaRecord>(resource: string, params: UpdateParams<RecordType>) => {
+    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...dataToSubmit } = (params.data as any) || {};
+    return apiRequest<{ data: RecordType }>(resourcePath(resource, params.id), {
       method: 'PATCH',
-      body: JSON.stringify(params.data),
-    }),
+      body: JSON.stringify(dataToSubmit),
+    });
+  },
   updateMany: async (resource: string, params: UpdateManyParams) => {
     if (params.ids.length > 100) {
       throw new HttpError('در هر درخواست حداکثر ۱۰۰ مورد قابل تغییر است.', 400);
