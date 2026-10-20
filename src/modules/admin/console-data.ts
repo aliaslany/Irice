@@ -3,7 +3,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
-  homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia,
+  homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -43,6 +43,8 @@ import {
   updateCouponSchema,
   createPickupLocationSchema,
   updatePickupLocationSchema,
+  createGuideSchema,
+  updateGuideSchema,
   validateFilterEnums,
   uniqueViolationToValidationError,
   type ConsoleListOptions,
@@ -188,6 +190,13 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         fields: getTableColumns(pickupLocations),
         columns: getTableColumns(pickupLocations),
         search: [pickupLocations.titleFa, pickupLocations.addressFa, pickupLocations.city, pickupLocations.province],
+      };
+    case "guides":
+      return {
+        table: guideArticles,
+        fields: getTableColumns(guideArticles),
+        columns: getTableColumns(guideArticles),
+        search: [guideArticles.title, guideArticles.slug, guideArticles.category, guideArticles.summary],
       };
   }
 }
@@ -750,6 +759,40 @@ export async function createConsolePickupLocation(input: unknown, actor: AdminId
   }
 }
 
+export async function createConsoleGuide(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "guides", "create");
+  const value = validated(createGuideSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      let sections = value.sections ?? [];
+      if (sections.length === 0 && value.content) {
+        const paragraphs = value.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+        sections = [{ heading: "محتوای راهنما", paragraphs }];
+      }
+
+      const [record] = await tx.insert(guideArticles).values({
+        slug: value.slug,
+        title: value.title,
+        summary: value.summary,
+        category: value.category,
+        content: value.content ?? null,
+        sections,
+        relatedSlugs: value.relatedSlugs ?? [],
+        sortOrder: value.sortOrder ?? 0,
+        isPublished: value.isPublished ?? true,
+      }).returning();
+      if (!record) throw new Error("Guide creation failed");
+      await recordAdminAudit(tx, actor, "guides", "create", record.id, { slug: record.slug, title: record.title });
+      return record;
+    });
+  } catch (error) {
+    const customErr = uniqueViolationToValidationError("guides", error);
+    if (customErr) throw customErr;
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
 export async function updateConsoleRecord(resource: ConsoleResource, id: string, input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, resource, "edit");
   try {
@@ -1003,6 +1046,24 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
           }
         }
 
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "guides") {
+        const value = validated(updateGuideSchema, input);
+        const [before] = await tx.select().from(guideArticles).where(eq(guideArticles.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...guideFields } = value;
+        const payload: Record<string, unknown> = { ...guideFields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        if (value.content !== undefined && (value.sections === undefined || value.sections.length === 0)) {
+          if (value.content) {
+            const paragraphs = value.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+            payload.sections = [{ heading: "محتوای راهنما", paragraphs }];
+          }
+        }
+        const [after] = await tx.update(guideArticles).set(payload).where(eq(guideArticles.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
         return after;
       }

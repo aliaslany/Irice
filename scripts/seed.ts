@@ -11,11 +11,12 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { guideComments, lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
+import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
 import { fromToman, rial } from "../src/globals/money";
 import { kg, PACK_SIZES_G } from "../src/globals/weight";
 import { derivePrice, roundToDisplayStep } from "../src/modules/pricing/price";
 import { fromJalali } from "../src/globals/date";
+import { GUIDE_ARTICLES } from "../src/modules/help/content";
 
 const VARIETIES = [
   {
@@ -367,11 +368,33 @@ async function seed(): Promise<void> {
     }
   }
 
+  // Seed guide articles
+  for (let i = 0; i < GUIDE_ARTICLES.length; i++) {
+    const article = GUIDE_ARTICLES[i];
+    const existing = await db
+      .select({ id: guideArticles.id })
+      .from(guideArticles)
+      .where(eq(guideArticles.slug, article.slug));
+    if (existing.length === 0) {
+      await db.insert(guideArticles).values({
+        slug: article.slug,
+        title: article.title,
+        summary: article.summary,
+        category: article.category,
+        sections: article.sections as any,
+        relatedSlugs: article.relatedSlugs as any,
+        sortOrder: i + 1,
+        isPublished: true,
+      });
+    }
+  }
+
   const [counts] = await db
     .select({
       varieties: sql<string>`(select count(*) from ${varieties})`,
       lots: sql<string>`(select count(*) from ${lots})`,
       skus: sql<string>`(select count(*) from ${skus})`,
+      guideArticles: sql<string>`(select count(*) from ${guideArticles})`,
       guideComments: sql<string>`(select count(*) from ${guideComments})`,
     })
     .from(sql`(select 1) as t`);

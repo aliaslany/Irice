@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JsonLd } from "../../../components/JsonLd";
 import { SITE_URL } from "../../../globals/site";
-import { GUIDE_ARTICLES, getGuideArticle } from "../../../modules/help/content";
+import { listGuideArticles, getGuideArticleBySlug } from "../../../modules/help/content";
 import { breadcrumbLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
 import { listGuideComments, getGuideCommentSummary } from "../../../modules/comments/guide-comments";
 import { GuideCommentSection } from "./GuideCommentSection";
@@ -12,15 +12,16 @@ interface PageProps {
 }
 
 export const revalidate = 60;
-export const dynamicParams = false;
+export const dynamicParams = true;
 
-export function generateStaticParams() {
-  return GUIDE_ARTICLES.map(({ slug }) => ({ slug }));
+export async function generateStaticParams() {
+  const articles = await listGuideArticles();
+  return articles.map(({ slug }) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = getGuideArticle(slug);
+  const article = await getGuideArticleBySlug(slug);
   if (!article) notFound();
   return {
     title: article.title,
@@ -32,13 +33,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function GuidePage({ params }: PageProps) {
   const { slug } = await params;
-  const article = getGuideArticle(slug);
+  const article = await getGuideArticleBySlug(slug);
   if (!article) notFound();
   const [comments, summary] = await Promise.all([
     listGuideComments(article.slug),
     getGuideCommentSummary(article.slug),
   ]);
-  const related = article.relatedSlugs.map(getGuideArticle).filter((item) => item !== undefined);
+  const related = (await Promise.all(article.relatedSlugs.map(getGuideArticleBySlug))).filter((item): item is NonNullable<typeof item> => item !== undefined);
 
   return (
     <div>

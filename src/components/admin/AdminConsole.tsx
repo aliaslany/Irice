@@ -23,6 +23,7 @@ import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import PinDropIcon from "@mui/icons-material/PinDrop";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import ScaleIcon from "@mui/icons-material/Scale";
+import MenuBookIcon from "@mui/icons-material/MenuBook";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -42,6 +43,7 @@ import {
   ProductBadgeCreate, ProductBadgeEdit, ProductBadgeList, ProductBadgeShow,
   CouponCreate, CouponEdit, CouponList, CouponShow,
   PickupLocationCreate, PickupLocationEdit, PickupLocationList, PickupLocationShow,
+  GuideCreate, GuideEdit, GuideList, GuideShow,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -116,6 +118,8 @@ function resources(role: AdminRole) {
         list={PackagingOptionList} show={PackagingOptionShow} edit={PackagingOptionEdit} create={PackagingOptionCreate} recordRepresentation="nameFa" />,
       <Resource key="product_badges" name="product_badges" options={{ label: "نشان‌های حاشیه صفحه" }} icon={WorkspacePremiumIcon}
         list={ProductBadgeList} show={ProductBadgeShow} edit={ProductBadgeEdit} create={ProductBadgeCreate} recordRepresentation="titleFa" />,
+      <Resource key="guides" name="guides" options={{ label: "مقالات راهنما" }} icon={MenuBookIcon}
+        list={GuideList} show={GuideShow} edit={GuideEdit} create={GuideCreate} recordRepresentation="title" />,
     ] : []),
     ...((orders || finance) ? [
       <Resource key="coupons" name="coupons" options={{ label: "کدهای تخفیف" }} icon={LocalOfferIcon}

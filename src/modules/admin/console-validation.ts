@@ -3,7 +3,7 @@ import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
-  "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations",
+  "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -45,6 +45,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   product_badges: { sorts: ["id", "titleFa", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
   coupons: { sorts: ["id", "code", "discountValue", "usageCount", "expiresAt", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "discountType", "isDeleted"], defaultSort: "createdAt" },
   pickup_locations: { sorts: ["id", "titleFa", "city", "province", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "city", "province", "isDeleted"], defaultSort: "sortOrder" },
+  guides: { sorts: ["id", "slug", "title", "category", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "category", "isDeleted"], defaultSort: "sortOrder" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -345,12 +346,31 @@ export const pickupLocationShape = {
 export const createPickupLocationSchema = z.object(pickupLocationShape).strict();
 export const updatePickupLocationSchema = z.object(pickupLocationShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
+export const guideShape = {
+  slug: z.string().trim().min(2, "شناسه آدرس (اسلاگ) الزامی است").regex(/^[a-z0-9-]+$/, "اسلاگ باید شامل حروف کوچک انگلیسی، اعداد یا خط تیره باشد"),
+  title: z.string().trim().min(3, "عنوان مقاله الزامی است و حداقل ۳ کاراکتر است"),
+  summary: z.string().trim().min(10, "خلاصه مقاله باید حداقل ۱۰ کاراکتر باشد"),
+  category: z.string().trim().min(2, "دسته‌بندی مقاله الزامی است"),
+  content: z.string().nullable().optional(),
+  sections: z.array(z.object({
+    heading: z.string().trim(),
+    paragraphs: z.array(z.string().trim()),
+    bullets: z.array(z.string().trim()).optional(),
+  })).optional(),
+  relatedSlugs: z.array(z.string()).optional(),
+  sortOrder: z.coerce.number().int().default(0),
+  isPublished: z.boolean().default(true),
+};
+export const createGuideSchema = z.object(guideShape).strict();
+export const updateGuideSchema = z.object(guideShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
 // Compatibility export
 export const couponSchema = couponValidationRefinement;
 export const packagingOptionSchema = z.object(packagingOptionShape);
 export const pickupLocationSchema = z.object(pickupLocationShape);
 export const productBadgeSchema = z.object(productBadgeShape);
 export const homeGallerySchema = z.object(homeGalleryShape);
+export const guideSchema = z.object(guideShape);
 
 export class ValidationErrorWithIssues extends DomainError {
   public issues: z.ZodIssue[];

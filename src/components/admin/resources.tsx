@@ -1364,3 +1364,130 @@ export function PickupLocationEdit() {
     </Edit>
   );
 }
+
+const guideFilters = [
+  search("جستجو در عنوان یا متن…"),
+  <TextInput key="category" source="category" label="دسته‌بندی" />,
+  <NullableBooleanInput key="isPublished" source="isPublished" label="وضعیت انتشار" />,
+  isDeletedFilter,
+];
+
+function GuideForm() {
+  const record = useRecordContext();
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="title" label="عنوان مقاله *" validate={[required(), minLength(3)]} fullWidth />
+      <TextInput
+        source="slug"
+        label="شناسه آدرس (Slug انگلیسی) *"
+        validate={[required(), slugValidator]}
+        helperText="شناسه یکتای آدرس مقاله در /guides/[slug] (فقط حروف کوچک انگلیسی، عدد و خط تیره)"
+        fullWidth
+      />
+      <TextInput
+        source="category"
+        label="دسته‌بندی *"
+        validate={[required()]}
+        helperText="مانند: شناخت و انتخاب برنج، پخت و نگهداری، خرید و سفارش"
+        fullWidth
+      />
+      <TextInput
+        source="summary"
+        label="خلاصه کوتاه مقاله *"
+        validate={[required(), minLength(10)]}
+        multiline
+        minRows={2}
+        fullWidth
+      />
+      <TextInput
+        source="content"
+        label="متن کامل مقاله"
+        multiline
+        minRows={8}
+        helperText="می‌توانید پاراگراف‌های مقاله را با یک سطر خالی از هم جدا کنید."
+        fullWidth
+      />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
+      <BooleanInput source="isPublished" label="منتشر شده (قابل مشاهده در سایت)" defaultValue={true} />
+    </>
+  );
+}
+
+export function GuideList() {
+  return (
+    <List title="مدیریت مقالات راهنما" filters={guideFilters} sort={{ field: "sortOrder", order: "ASC" }}>
+      <Datagrid rowClick="show">
+        <TextField source="title" label="عنوان مقاله" />
+        <TextField source="slug" label="اسلاگ" />
+        <TextField source="category" label="دسته‌بندی" />
+        <FunctionField
+          label="خلاصه"
+          render={(r: RaRecord) => {
+            const text = String(r.summary ?? "");
+            return text.length > 50 ? `${text.slice(0, 50)}…` : text;
+          }}
+        />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <BooleanField source="isPublished" label="منتشر شده" />
+        <PersianDateField source="createdAt" label="تاریخ ثبت" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </Datagrid>
+    </List>
+  );
+}
+
+export function GuideShow() {
+  return (
+    <Show title="مشاهده مقاله راهنما" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="title" label="عنوان مقاله" />
+        <TextField source="slug" label="اسلاگ" />
+        <TextField source="category" label="دسته‌بندی" />
+        <TextField source="summary" label="خلاصه" />
+        <TextField source="content" label="متن کامل" />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <BooleanField source="isPublished" label="منتشر شده" />
+        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+        <PersianDateField source="updatedAt" label="تاریخ به‌روزرسانی" />
+        <FunctionField
+          label="لینک در سایت"
+          render={(r: RaRecord) => (
+            <Button
+              variant="outlined"
+              size="small"
+              href={`/guides/${r.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              مشاهده در سایت ↗
+            </Button>
+          )}
+        />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function GuideCreate() {
+  return (
+    <Create title="افزودن مقاله راهنمای جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isPublished: true, sortOrder: 0 }}>
+        <GuideForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function GuideEdit() {
+  return (
+    <Edit title="ویرایش مقاله راهنما" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <GuideForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+

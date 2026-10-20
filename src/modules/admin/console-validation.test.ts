@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema } from "./console-validation";
+import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema } from "./console-validation";
 
 describe("admin input validation", () => {
   it("permits safe content fields and rejects mass assignment into prices or IDs", () => {
@@ -57,5 +57,29 @@ describe("admin input validation", () => {
 
     url.searchParams.set("filter", JSON.stringify({ isDeleted: "invalid" }));
     expect(() => listOptions(url, "lots")).toThrow();
+  });
+
+  it("validates guide articles creation and updates", () => {
+    const validGuide = {
+      slug: "choosing-rice-guide",
+      title: "راهنمای جامع انتخاب برنج",
+      summary: "چگونه بهترین برنج طارم یا هاشمی را برای خانواده خود انتخاب کنیم.",
+      category: "شناخت برنج",
+      content: "پاراگراف اول راهنما.\n\nپاراگراف دوم راهنما.",
+      sortOrder: 1,
+      isPublished: true,
+    };
+    expect(createGuideSchema.safeParse(validGuide).success).toBe(true);
+
+    // Slug validation: must not contain invalid chars like spaces or uppercase
+    expect(createGuideSchema.safeParse({ ...validGuide, slug: "Invalid Slug" }).success).toBe(false);
+    expect(createGuideSchema.safeParse({ ...validGuide, title: "ab" }).success).toBe(false); // min 3 chars
+    expect(createGuideSchema.safeParse({ ...validGuide, summary: "short" }).success).toBe(false); // min 10 chars
+
+    // Update allows partial fields
+    expect(updateGuideSchema.safeParse({ title: "عنوان ویرایش شده جدید" }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({ isPublished: false }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({ restore: true }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({}).success).toBe(false); // empty refine
   });
 });

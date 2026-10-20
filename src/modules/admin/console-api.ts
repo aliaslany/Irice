@@ -12,6 +12,7 @@ import {
   listConsoleRecords, getConsoleRecord, createConsoleVariety, createConsoleLot, createConsoleSku,
   createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
   createConsoleHomeGallery, createConsolePackagingOption, createConsoleProductBadge, createConsoleCoupon, createConsolePickupLocation,
+  createConsoleGuide,
   updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
 } from "./console-data";
 
@@ -116,6 +117,9 @@ export async function handleConsoleCreate(request: Request, rawResource: string)
         break;
       case "pickup_locations":
         data = await createConsolePickupLocation(input, actor);
+        break;
+      case "guides":
+        data = await createConsoleGuide(input, actor);
         break;
       default:
         throw new DomainError("FORBIDDEN");

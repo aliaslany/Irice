@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -121,10 +122,39 @@ export const guideComments = pgTable(
   ],
 );
 
+export const guideArticles = pgTable(
+  "guide_articles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    category: text("category").notNull(),
+    content: text("content"),
+    sections: jsonb("sections").$type<{
+      heading: string;
+      paragraphs: string[];
+      bullets?: string[] | undefined;
+    }[]>().notNull().default([]),
+    relatedSlugs: jsonb("related_slugs").$type<string[]>().notNull().default([]),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    isPublished: boolean("is_published").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("guide_articles_slug_idx").on(table.slug),
+    index("guide_articles_published_idx").on(table.isPublished, table.sortOrder),
+  ],
+);
+
 export type ReturnRequest = typeof returnRequests.$inferSelect;
 export type NewReturnRequest = typeof returnRequests.$inferInsert;
 export type Review = typeof reviews.$inferSelect;
 export type NewReview = typeof reviews.$inferInsert;
 export type GuideComment = typeof guideComments.$inferSelect;
 export type NewGuideComment = typeof guideComments.$inferInsert;
+export type GuideArticleRow = typeof guideArticles.$inferSelect;
+export type NewGuideArticleRow = typeof guideArticles.$inferInsert;
 
