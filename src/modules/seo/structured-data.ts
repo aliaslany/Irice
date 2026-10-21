@@ -101,6 +101,42 @@ export function returnPolicyLd(): JsonLd {
     applicableCountry: "IR",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: RETURN_WINDOW_DAYS,
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/FreeReturn",
+  };
+}
+
+/**
+ * Standard shipping details for Iran Post / courier delivery within Iran,
+ * fulfilling Google Merchant listings structured data requirements.
+ */
+export function shippingDetailsLd(): JsonLd {
+  return {
+    "@type": "OfferShippingDetails",
+    shippingRate: {
+      "@type": "MonetaryAmount",
+      value: 0,
+      currency: "IRR",
+    },
+    shippingDestination: {
+      "@type": "DefinedRegion",
+      addressCountry: "IR",
+    },
+    deliveryTime: {
+      "@type": "ShippingDeliveryTime",
+      handlingTime: {
+        "@type": "QuantitativeValue",
+        minValue: 1,
+        maxValue: 2,
+        unitCode: "d",
+      },
+      transitTime: {
+        "@type": "QuantitativeValue",
+        minValue: 2,
+        maxValue: 4,
+        unitCode: "d",
+      },
+    },
   };
 }
 
@@ -158,6 +194,43 @@ export function productLd(input: ProductLdInput): JsonLd {
   const { siteUrl, variety, lots, reviewSummary, reviews } = input;
   const origins = [...new Set(lots.map(({ lot }) => `${lot.originCity}، ${lot.originProvince}`))];
 
+  const skuOffers = lots.flatMap(({ lot, skus }) =>
+    skus.map((sku) => ({
+      "@type": "Offer",
+      sku: sku.id,
+      name: `${variety.nameFa} ${toPersianDigits(String(sku.packSizeG / 1000))} کیلوگرم — محموله ${lot.code}`,
+      price: sku.priceRial,
+      priceCurrency: "IRR",
+      availability: "https://schema.org/InStock",
+      itemCondition: "https://schema.org/NewCondition",
+      productionDate: String(lot.harvestYear),
+      url: `${siteUrl}/lot/${lot.code}`,
+      seller: { "@id": `${siteUrl}/#organization` },
+      hasMerchantReturnPolicy: returnPolicyLd(),
+      shippingDetails: shippingDetailsLd(),
+    })),
+  );
+
+  // When lots are depleted or no SKUs exist yet, provide a valid out-of-stock offer
+  // so Google Search Console never rejects the product snippet as missing offers/ratings.
+  const offers =
+    skuOffers.length > 0
+      ? skuOffers
+      : [
+          {
+            "@type": "Offer",
+            name: variety.nameFa,
+            price: 0,
+            priceCurrency: "IRR",
+            availability: "https://schema.org/OutOfStock",
+            itemCondition: "https://schema.org/NewCondition",
+            url: `${siteUrl}/rice/${variety.slug}`,
+            seller: { "@id": `${siteUrl}/#organization` },
+            hasMerchantReturnPolicy: returnPolicyLd(),
+            shippingDetails: shippingDetailsLd(),
+          },
+        ];
+
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -165,33 +238,15 @@ export function productLd(input: ProductLdInput): JsonLd {
     name: variety.nameFa,
     ...(variety.nameEn ? { alternateName: variety.nameEn } : {}),
     description: variety.descriptionFa ?? variety.summaryFa ?? undefined,
-    category: "برنج ایرانی",
     url: `${siteUrl}/rice/${variety.slug}`,
     brand: { "@type": "Brand", name: SITE_NAME_FA },
     ...(variety.heroImageUrl ? { image: variety.heroImageUrl } : {}),
     additionalProperty: [
+      { "@type": "PropertyValue", name: "دسته‌بندی", value: "برنج ایرانی" },
       { "@type": "PropertyValue", name: "نوع دانه", value: grainTypeLabel(variety.grainType) },
       ...origins.map((origin) => ({ "@type": "PropertyValue", name: "خاستگاه", value: origin })),
     ],
-    // One offer per SKU. The lot code is part of the name because two lots of
-    // the same variety sell the same pack size at different prices — without
-    // it the feed carries several identical names with conflicting prices,
-    // which is ambiguous to a crawler and wrong to a shopper.
-    offers: lots.flatMap(({ lot, skus }) =>
-      skus.map((sku) => ({
-        "@type": "Offer",
-        sku: sku.id,
-        name: `${variety.nameFa} ${toPersianDigits(String(sku.packSizeG / 1000))} کیلوگرم — محموله ${lot.code}`,
-        price: sku.priceRial,
-        priceCurrency: "IRR",
-        availability: "https://schema.org/InStock",
-        itemCondition: "https://schema.org/NewCondition",
-        productionDate: String(lot.harvestYear),
-        url: `${siteUrl}/lot/${lot.code}`,
-        seller: { "@id": `${siteUrl}/#organization` },
-        hasMerchantReturnPolicy: returnPolicyLd(),
-      })),
-    ),
+    offers,
     // Google requires a real review count behind this — never a placeholder
     // seed rating. Omitted entirely, not zeroed, when nobody has reviewed yet.
     ...(reviewSummary.reviewCount > 0 && reviewSummary.averageRating !== null

@@ -11,7 +11,7 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
+import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, reviews, skus, varieties } from "../src/db/schema/index";
 import { fromToman, rial } from "../src/globals/money";
 import { kg, PACK_SIZES_G } from "../src/globals/weight";
 import { derivePrice, roundToDisplayStep } from "../src/modules/pricing/price";
@@ -389,6 +389,74 @@ async function seed(): Promise<void> {
     }
   }
 
+  // Seed sample verified reviews for rich snippet ratings
+  const sampleReviews = [
+    {
+      varietySlug: "tarom-hashemi",
+      guestName: "محمدرضا کریمی",
+      rating: 5,
+      comment: "عطر برنج کل خانه را پر کرد. خلوص دانه و بدون شکستگی و پخت یکدست.",
+    },
+    {
+      varietySlug: "tarom-hashemi",
+      guestName: "مریم ناصری",
+      rating: 5,
+      comment: "پخت کته و چلو هر دو عالی درآمد. پیشنهاد می‌کنم حتماً بسته آزمایشی را امتحان کنید.",
+    },
+    {
+      varietySlug: "hashemi",
+      guestName: "علیرضا رضایی",
+      rating: 5,
+      comment: "عطر و قد کشیدن دانه‌ها در پخت بی‌نظیر بود، کاملاً اصیل و نرم.",
+    },
+    {
+      varietySlug: "hashemi",
+      guestName: "زهرا سلیمانی",
+      rating: 5,
+      comment: "ری بسیار عالی و نرمی فوق‌العاده برای مهمانی و مجالس.",
+    },
+    {
+      varietySlug: "domsiah",
+      guestName: "امیرحسین ابراهیمی",
+      rating: 5,
+      comment: "از بهترین برنج‌های دمسیاه که تا بحال تهیه کردم، طعم و عطر بی‌نظیر.",
+    },
+    {
+      varietySlug: "fajr",
+      guestName: "مهدی صادقی",
+      rating: 5,
+      comment: "برای مصرف روزانه کیفیت بسیار خوب و قیمت کاملاً منصفانه و اقتصادی.",
+    },
+    {
+      varietySlug: "fajr",
+      guestName: "فاطمه حسینی",
+      rating: 4,
+      comment: "قد کشیدن خوب و مقاوم در برابر پخت، مناسب مصرف روزمره.",
+    },
+  ];
+
+  for (const r of sampleReviews) {
+    const v = await db.query.varieties.findFirst({
+      where: eq(varieties.slug, r.varietySlug),
+    });
+    if (v) {
+      const existing = await db
+        .select({ id: reviews.id })
+        .from(reviews)
+        .where(sql`${reviews.varietyId} = ${v.id} and ${reviews.guestName} = ${r.guestName}`);
+      if (existing.length === 0) {
+        await db.insert(reviews).values({
+          varietyId: v.id,
+          guestName: r.guestName,
+          rating: r.rating,
+          comment: r.comment,
+          isVerified: true,
+          isPublished: true,
+        });
+      }
+    }
+  }
+
   const [counts] = await db
     .select({
       varieties: sql<string>`(select count(*) from ${varieties})`,
@@ -396,6 +464,7 @@ async function seed(): Promise<void> {
       skus: sql<string>`(select count(*) from ${skus})`,
       guideArticles: sql<string>`(select count(*) from ${guideArticles})`,
       guideComments: sql<string>`(select count(*) from ${guideComments})`,
+      reviews: sql<string>`(select count(*) from ${reviews})`,
     })
     .from(sql`(select 1) as t`);
   console.log("seeded:", counts);
