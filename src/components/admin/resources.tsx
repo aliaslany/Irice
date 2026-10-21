@@ -510,7 +510,19 @@ export function PaymentList() {
       <TextField source="orderNumber" label="شماره سفارش" sx={mobileStyle} sortable={false} />
       <TomanField source="amountRial" label="مبلغ" />
       <StatusField />
-      <FunctionField source="provider" label="درگاه" render={(record) => record.provider === "zarinpal" ? "زرین‌پال" : "آزمایشی / کارت"} />
+      <FunctionField
+        source="provider"
+        label="درگاه"
+        render={(record) =>
+          record.provider === "digipay"
+            ? "دیجی‌پی (اقساطی/اعتباری)"
+            : record.provider === "zarinpal"
+            ? "زرین‌پال"
+            : record.provider === "card_to_card"
+            ? "کارت‌به‌کارت"
+            : "آزمایشی"
+        }
+      />
       <TextField source="refId" label="شماره مرجع" sx={mobileStyle} sortable={false} />
       <PersianDateField source="requestedAt" label="زمان درخواست" />
       <DeletedStatusField />
@@ -533,7 +545,9 @@ export function PaymentShow() {
             source="provider"
             label="روش پرداخت / درگاه"
             render={(record) =>
-              record.provider === "zarinpal"
+              record.provider === "digipay"
+                ? "دیجی‌پی (اقساطی / اعتباری / کیف‌پول)"
+                : record.provider === "zarinpal"
                 ? "زرین‌پال (آنلاین)"
                 : record.provider === "card_to_card"
                 ? "کارت‌به‌کارت (فیش واریزی)"
@@ -580,7 +594,19 @@ function PaymentForm() {
       <ReferenceInput source="orderId" reference="orders">
         <SelectInput optionText="orderNumber" label="سفارش مربوطه" validate={required()} fullWidth />
       </ReferenceInput>
-      <SelectInput source="provider" label="درگاه پرداخت" choices={[{ id: "zarinpal", name: "زرین‌پال" }, { id: "fake", name: "کارت‌به‌کارت / دستی / آزمایشی" }]} defaultValue="zarinpal" validate={required()} fullWidth />
+      <SelectInput
+        source="provider"
+        label="درگاه پرداخت"
+        choices={[
+          { id: "digipay", name: "دیجی‌پی (اقساطی و اعتباری)" },
+          { id: "zarinpal", name: "زرین‌پال" },
+          { id: "card_to_card", name: "کارت‌به‌کارت (فیش واریزی)" },
+          { id: "fake", name: "آزمایشی / شبیه‌ساز" },
+        ]}
+        defaultValue="digipay"
+        validate={required()}
+        fullWidth
+      />
       <TextInput source="authority" label="شناسه پرداخت / Authority" helperText="در صورت خالی ماندن خودکار ساخته می‌شود" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <SelectInput source="status" label="وضعیت تراکنش" choices={paymentStatuses} defaultValue="pending" validate={required()} fullWidth />
       <NumberInput source="amountRial" label="مبلغ تراکنش (ریال)" validate={[required(), number()]} min={1} fullWidth />

@@ -63,7 +63,7 @@ export function CheckoutForm({
   const [couponError, setCouponError] = useState<string | null>(null);
 
   // Payment method and offline card-to-card state
-  const [paymentMethod, setPaymentMethod] = useState<"online" | "card_to_card">("online");
+  const [paymentMethod, setPaymentMethod] = useState<"online" | "digipay" | "card_to_card">("online");
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [receiptTrackingCode, setReceiptTrackingCode] = useState("");
   const [receiptImageUrl, setReceiptImageUrl] = useState("");
@@ -446,7 +446,7 @@ export function CheckoutForm({
       {/* 5. Payment Method Selection (Online Gateway vs Card-to-Card Offline) */}
       <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
         <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">۵. شیوه پرداخت</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
               paymentMethod === "online"
@@ -465,6 +465,28 @@ export function CheckoutForm({
               <span className="font-bold text-sm text-ink block">💳 پرداخت آنلاین شاپرک (درگاه بانکی)</span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
                 پرداخت سریع، امن و آنی با تمامی کارت‌های بانکی عضو شبکه شتاب
+              </p>
+            </div>
+          </label>
+
+          <label
+            className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
+              paymentMethod === "digipay"
+                ? "border-blue-500 bg-blue-500/5 ring-1 ring-blue-500"
+                : "border-line/70 bg-surface hover:border-blue-500/40"
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentMethodOption"
+              checked={paymentMethod === "digipay"}
+              onChange={() => setPaymentMethod("digipay")}
+              className="mt-1 text-blue-600"
+            />
+            <div>
+              <span className="font-bold text-sm text-ink block">🔷 پرداخت با دیجی‌پی (اقساطی و اعتباری)</span>
+              <p className="mt-1 text-xs text-muted leading-relaxed">
+                پرداخت در ۴ قسط بدون ضامن با اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی
               </p>
             </div>
           </label>
@@ -491,6 +513,20 @@ export function CheckoutForm({
             </div>
           </label>
         </div>
+
+        {paymentMethod === "digipay" && (
+          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs sm:text-sm text-blue-950">
+            <div className="flex items-center gap-2 font-bold text-blue-950 mb-2">
+              <span className="text-base">✨</span>
+              <span>خرید اقساطی و اعتباری دیجی‌پی (BNPL):</span>
+            </div>
+            <ul className="space-y-1.5 text-xs text-blue-900 list-disc list-inside">
+              <li>امکان پرداخت هزینه سفارش در ۴ قسط بدون کارمزد اضافی، چک یا ضامن (ویژه دارندگان اعتبار دیجی‌پی)</li>
+              <li>امکان پرداخت مستقیم از اعتبار کیف پول دیجی‌پی یا تمامی کارت‌های بانکی شتاب</li>
+              <li>پس از تأیید سفارش، مستقیماً به درگاه پرداخت هوشمند دیجی‌پی منتقل خواهید شد.</li>
+            </ul>
+          </div>
+        )}
 
         {paymentMethod === "card_to_card" && (
           <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs sm:text-sm text-stone-800">
@@ -573,7 +609,11 @@ export function CheckoutForm({
           <div className="flex justify-between">
             <dt className="text-muted">روش انتخابی پرداخت</dt>
             <dd className="font-medium text-ink">
-              {paymentMethod === "online" ? "درگاه پرداخت آنلاین شتاب" : "کارت‌به‌کارت (ثبت فیش واریزی)"}
+              {paymentMethod === "digipay"
+                ? "درگاه دیجی‌پی (اقساطی و اعتباری)"
+                : paymentMethod === "online"
+                ? "درگاه پرداخت آنلاین شتاب"
+                : "کارت‌به‌کارت (ثبت فیش واریزی)"}
             </dd>
           </div>
 
@@ -585,7 +625,7 @@ export function CheckoutForm({
           </div>
         </dl>
 
-        {paymentMethod === "online" ? (
+        {paymentMethod !== "card_to_card" ? (
           <form action={handleSubmit} className="mt-5">
             <input type="hidden" name="cartId" value={cartId} />
             <input type="hidden" name="addressId" value={addressId} />
@@ -594,20 +634,37 @@ export function CheckoutForm({
             <input type="hidden" name="shippingMethod" value={shippingMethod} />
             <input type="hidden" name="couponCode" value={appliedCoupon?.code ?? ""} />
             <input type="hidden" name="pointsToRedeem" value={redeemPoints ? maxPoints : 0} />
-            <input type="hidden" name="paymentMethod" value="online" />
+            <input type="hidden" name="paymentMethod" value={paymentMethod} />
             <button
               type="submit"
               disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
-              className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
+              className={`btn-press flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 font-bold text-white shadow-xs transition disabled:opacity-50 ${
+                paymentMethod === "digipay"
+                  ? "bg-blue-600 hover:bg-blue-700 active:bg-blue-800"
+                  : "bg-brand hover:bg-brand-strong active:bg-brand-strong"
+              }`}
             >
               {isPending ? (
-                <span>در حال انتقال به درگاه بانکی…</span>
+                <span>
+                  {paymentMethod === "digipay"
+                    ? "در حال اتصال به درگاه دیجی‌پی…"
+                    : "در حال انتقال به درگاه بانکی…"}
+                </span>
               ) : (
                 <>
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
-                  <span>پرداخت آنلاین و انتقال به شاپرک</span>
+                  {paymentMethod === "digipay" ? (
+                    <>
+                      <span className="text-lg">🔷</span>
+                      <span>پرداخت با دیجی‌پی (اقساطی / اعتباری)</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                      <span>پرداخت آنلاین و انتقال به شاپرک</span>
+                    </>
+                  )}
                 </>
               )}
             </button>

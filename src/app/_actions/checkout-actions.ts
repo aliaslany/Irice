@@ -32,7 +32,7 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const deliveryMethod = String(formData.get("deliveryMethod") ?? "shipping") as "shipping" | "pickup";
   const pickupLocationId = String(formData.get("pickupLocationId") ?? "").trim() || undefined;
   const couponCode = String(formData.get("couponCode") ?? "").trim() || undefined;
-  const paymentMethod = String(formData.get("paymentMethod") ?? "online") as "online" | "card_to_card";
+  const paymentMethod = String(formData.get("paymentMethod") ?? "online") as "online" | "digipay" | "card_to_card";
   const receiptTrackingCode = String(formData.get("receiptTrackingCode") ?? "").trim() || undefined;
   const receiptImageUrl = String(formData.get("receiptImageUrl") ?? "").trim() || undefined;
   const receiptNote = String(formData.get("receiptNote") ?? "").trim() || undefined;

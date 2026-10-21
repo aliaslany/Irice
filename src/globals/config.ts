@@ -19,6 +19,16 @@ const envSchema = z.object({
     .default("true")
     .transform((v) => v === "true"),
 
+  /** DigiPay merchant credentials */
+  DIGIPAY_CLIENT_ID: z.string().default("ir1ce-client-id"),
+  DIGIPAY_CLIENT_SECRET: z.string().default("0sJStyBO-28jG#h"),
+  DIGIPAY_USERNAME: z.string().optional(),
+  DIGIPAY_PASSWORD: z.string().optional(),
+  DIGIPAY_SANDBOX: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
   KAVENEGAR_API_KEY: z.string().min(1).optional(),
   KAVENEGAR_OTP_TEMPLATE: z.string().min(1).default("irice-otp"),
 

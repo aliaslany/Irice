@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema } from "./console-validation";
+import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema, validateFilterEnums } from "./console-validation";
 
 describe("admin input validation", () => {
   it("permits safe content fields and rejects mass assignment into prices or IDs", () => {
@@ -82,4 +82,15 @@ describe("admin input validation", () => {
     expect(updateGuideSchema.safeParse({ restore: true }).success).toBe(true);
     expect(updateGuideSchema.safeParse({}).success).toBe(false); // empty refine
   });
+
+  it("validates payment schema and filters with digipay provider", () => {
+    const validDigipayPayment = {
+      orderId: "123e4567-e89b-12d3-a456-426614174000",
+      provider: "digipay",
+      amountRial: 2500000,
+    };
+    expect(createPaymentSchema.safeParse(validDigipayPayment).success).toBe(true);
+    expect(() => validateFilterEnums("payments", { provider: "digipay" })).not.toThrow();
+  });
 });
+

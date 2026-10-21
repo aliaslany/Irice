@@ -89,7 +89,7 @@ const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly strin
   varieties: { grainType: ["long", "medium", "short"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
-  payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake"] },
+  payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
   returns: { status: ["requested", "approved", "rejected", "completed"] },
   users: { role: ["admin", "content", "orders", "finance"] },
 };
@@ -209,7 +209,7 @@ export const updateOrderSchema = z.object(orderShape).partial().extend({ restore
 
 export const paymentShape = {
   orderId: z.string().uuid(),
-  provider: z.enum(["zarinpal", "fake"]),
+  provider: z.enum(["zarinpal", "fake", "card_to_card", "digipay"]),
   authority: z.string().trim().max(64).optional(),
   status: z.enum(["pending", "paid", "failed"]).optional(),
   amountRial: z.coerce.number().int().min(1),

@@ -1,33 +1,70 @@
 /**
- * The payment gateway's redirect target — the same route ZarinPal and our
- * fake gateway both send the browser back to.
- *
- * The `Status`/`Authority` query params are the GATEWAY'S redirect hint, not
- * proof of payment: anyone can craft a GET to this URL with `Status=OK` and
- * an authority they don't own. The only thing that decides success is
- * `verifyPayment` calling the gateway back server-to-server — the query
- * string here is never trusted for the outcome, only used to find which
- * authority to verify.
+ * Payment gateway callback route — handles redirects from ZarinPal, DigiPay, and the fake gateway.
+ * Supports both GET and POST callbacks (DigiPay may post form-data or redirect with query params).
  */
 import { NextResponse } from "next/server";
 import { loadEnv } from "../../../globals/config";
 import { verifyPayment } from "../../../modules/checkout/checkout";
 
-export async function GET(request: Request): Promise<NextResponse> {
+async function handlePaymentCallback(request: Request): Promise<NextResponse> {
   const env = loadEnv();
-  // Redirect targets are built from the configured SITE_URL, never from
-  // `request.url`'s host: Next's Route Handlers report that host as
-  // whatever the server itself binds to (observed as "localhost" here even
-  // when reached via 127.0.0.1), not necessarily the hostname the browser
-  // is actually on. A mismatch there sends the browser to a different
-  // origin than the one holding the session/cart cookies — same loopback
-  // address, but a different cookie jar as far as the browser is concerned.
-  const authority = new URL(request.url).searchParams.get("Authority");
-  if (!authority) {
+  const url = new URL(request.url);
+
+  let authority =
+    url.searchParams.get("Authority") ||
+    url.searchParams.get("authority") ||
+    url.searchParams.get("ticket") ||
+    "";
+  let trackingCode = url.searchParams.get("trackingCode") || undefined;
+  let providerId = url.searchParams.get("providerId") || undefined;
+  let orderId = url.searchParams.get("orderId") || undefined;
+  let type = url.searchParams.get("type") || undefined;
+
+  if (request.method === "POST") {
+    try {
+      const contentType = request.headers.get("content-type") || "";
+      if (
+        contentType.includes("application/x-www-form-urlencoded") ||
+        contentType.includes("multipart/form-data")
+      ) {
+        const formData = await request.formData();
+        trackingCode = (formData.get("trackingCode") as string) || trackingCode;
+        providerId = (formData.get("providerId") as string) || providerId;
+        orderId = (formData.get("orderId") as string) || orderId;
+        type = (formData.get("type") as string) || type;
+        authority =
+          (formData.get("Authority") as string) ||
+          (formData.get("authority") as string) ||
+          (formData.get("ticket") as string) ||
+          authority;
+      } else if (contentType.includes("application/json")) {
+        const json = (await request.json()) as Record<string, unknown>;
+        trackingCode = (json.trackingCode as string) || trackingCode;
+        providerId = (json.providerId as string) || providerId;
+        orderId = (json.orderId as string) || orderId;
+        type = (json.type as string) || type;
+        authority =
+          (json.Authority as string) ||
+          (json.authority as string) ||
+          (json.ticket as string) ||
+          authority;
+      }
+    } catch {
+      // Continue with whatever was present in URL query parameters
+    }
+  }
+
+  const lookupKey = authority || providerId || trackingCode;
+  if (!lookupKey && !orderId) {
     return NextResponse.redirect(new URL("/cart", env.SITE_URL));
   }
 
-  const result = await verifyPayment(authority, env.SITE_URL);
+  const result = await verifyPayment(lookupKey || "", env.SITE_URL, undefined, {
+    trackingCode,
+    providerId,
+    type,
+    orderId,
+  });
 
   const params = new URLSearchParams();
   if (result.reward) {
@@ -37,5 +74,15 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
   }
   const query = params.toString();
-  return NextResponse.redirect(new URL(`/orders/${result.orderId}${query ? `?${query}` : ""}`, env.SITE_URL));
+  return NextResponse.redirect(
+    new URL(`/orders/${result.orderId}${query ? `?${query}` : ""}`, env.SITE_URL),
+  );
+}
+
+export async function GET(request: Request): Promise<NextResponse> {
+  return handlePaymentCallback(request);
+}
+
+export async function POST(request: Request): Promise<NextResponse> {
+  return handlePaymentCallback(request);
 }

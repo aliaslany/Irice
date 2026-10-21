@@ -1133,6 +1133,12 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
   }
 
   const env = loadEnv();
+  if (payment.provider === "digipay") {
+    await verifyPayment(payment.authority, env.SITE_URL, async (tx, result) => {
+      await recordAdminAudit(tx, actor, "payments", "verify", id, { success: result.success, orderId: result.orderId });
+    });
+    return getConsoleRecord("payments", id);
+  }
   if (payment.provider !== "zarinpal" || !env.ZARINPAL_MERCHANT_ID || env.ZARINPAL_SANDBOX) throw new DomainError("CONFLICT");
   await verifyPayment(payment.authority, env.SITE_URL, async (tx, result) => {
     await recordAdminAudit(tx, actor, "payments", "verify", id, { success: result.success, orderId: result.orderId });
@@ -1161,7 +1167,7 @@ export async function consoleDashboard(actor: AdminIdentity): Promise<Record<str
       inArray(orders.status, ["paid", "fulfilled"]),
       isNull(orders.deletedAt),
       sql`(${orders.paidAt} at time zone 'Asia/Tehran')::date = (now() at time zone 'Asia/Tehran')::date`,
-      sql`exists (select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.provider} = 'zarinpal' and ${payments.status} = 'paid' and ${payments.deletedAt} is null)`,
+      sql`exists (select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.provider} in ('zarinpal', 'digipay', 'card_to_card') and ${payments.status} = 'paid' and ${payments.deletedAt} is null)`,
     );
     metric("revenueTodayRial", db.select({ value: sql<string>`coalesce(sum(${orders.totalRial}), 0)` }).from(orders).where(todayPaid));
     metric("paidOrdersToday", db.select({ value: count() }).from(orders).where(todayPaid));

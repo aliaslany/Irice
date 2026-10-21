@@ -102,15 +102,24 @@ export function PaymentOperations() {
     );
   }
 
-  if (record.provider !== "zarinpal") return null;
+  if (record.provider !== "zarinpal" && record.provider !== "digipay") return null;
+  const isDigipay = record.provider === "digipay";
   return (
     <Stack sx={{ p: 2, alignItems: "flex-start" }} spacing={2}>
-      <Alert severity="info">وضعیت پرداخت با پاسخ زرین‌پال به‌روزرسانی می‌شود. این عملیات تأیید دستی پرداخت نیست.</Alert>
+      <Alert severity="info">
+        {isDigipay
+          ? "وضعیت پرداخت با استعلام از درگاه دیجی‌پی به‌روزرسانی می‌شود. این عملیات تأیید دستی نیست."
+          : "وضعیت پرداخت با پاسخ زرین‌پال به‌روزرسانی می‌شود. این عملیات تأیید دستی پرداخت نیست."}
+      </Alert>
       <ConfirmAction
-        label="بررسی مجدد از زرین‌پال"
+        label={isDigipay ? "استعلام مجدد از دیجی‌پی" : "بررسی مجدد از زرین‌پال"}
         resource="payments"
         action="verify"
-        message="درخواست بررسی این تراکنش به زرین‌پال ارسال می‌شود و وضعیت پرداخت و سفارش بر اساس پاسخ درگاه به‌روزرسانی خواهد شد."
+        message={
+          isDigipay
+            ? "درخواست استعلام وضعیت این تراکنش به سرور دیجی‌پی ارسال می‌شود و وضعیت پرداخت و سفارش به‌روزرسانی خواهد شد."
+            : "درخواست بررسی این تراکنش به زرین‌پال ارسال می‌شود و وضعیت پرداخت و سفارش بر اساس پاسخ درگاه به‌روزرسانی خواهد شد."
+        }
         success="بررسی تراکنش انجام شد؛ وضعیت جدید را بررسی کنید."
       />
     </Stack>

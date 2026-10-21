@@ -46,7 +46,7 @@ import { applyPurchaseRewards, redeemPointsAtCheckout, refundPointsForOrder, typ
 import { applyRedemption } from "../loyalty/points";
 import { canHandle, holdsReservation, nextOrderStatus, type OrderStatus } from "../orders/lifecycle";
 import { generateOrderNumber } from "../orders/order-number";
-import { defaultPaymentProvider } from "../payments";
+import { defaultPaymentProvider, getPaymentProvider } from "../payments";
 import { quoteShipping } from "../shipping/rate";
 import { zoneForProvince, type ShippingMethodCode } from "../shipping/zones";
 
@@ -82,7 +82,7 @@ export interface PlaceOrderInput {
   deliveryMethod?: "shipping" | "pickup" | undefined;
   pickupLocationId?: string | undefined;
   couponCode?: string | undefined;
-  paymentMethod?: "online" | "card_to_card" | undefined;
+  paymentMethod?: "online" | "digipay" | "card_to_card" | undefined;
   receiptTrackingCode?: string | undefined;
   receiptImageUrl?: string | undefined;
   receiptNote?: string | undefined;
@@ -307,7 +307,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     await tx.delete(cartItems).where(eq(cartItems.cartId, input.cartId));
 
-    return { orderId: order.id, orderNumber, totalRial };
+    return { orderId: order.id, orderNumber, totalRial, customerMobile: customer.mobile };
   });
 
   // If card_to_card offline payment, record receipt and redirect to order page directly
@@ -334,13 +334,17 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   }
 
   // Outside the transaction: the online payment gateway's own HTTP call.
-  const provider = defaultPaymentProvider(input.siteUrl);
+  const providerName = input.paymentMethod === "digipay" ? "digipay" : "online";
+  const provider = getPaymentProvider(providerName, input.siteUrl);
   let paymentRequest;
   try {
     paymentRequest = await provider.requestPayment({
       amountRial: created.totalRial,
       description: `سفارش از دست ${created.orderNumber}`,
-      callbackUrl: `${input.siteUrl}/pay/callback`,
+      callbackUrl: `${input.siteUrl}/pay/callback?gateway=${provider.name}&orderId=${created.orderId}`,
+      mobile: created.customerMobile,
+      orderNumber: created.orderNumber,
+      orderId: created.orderId,
     });
   } catch (error) {
     // The order stands in pending_payment with its hold intact; the customer
@@ -372,12 +376,26 @@ export interface VerifyPaymentResult {
 }
 
 export async function verifyPayment(
-  authority: string,
+  authority: string | undefined,
   siteUrl: string,
   withinTransaction?: (tx: Transaction, result: VerifyPaymentResult) => Promise<void>,
+  extra?: { trackingCode?: string | undefined; providerId?: string | undefined; type?: string | undefined; orderId?: string | undefined },
 ): Promise<VerifyPaymentResult> {
-  const [payment] = await db.select().from(payments).where(eq(payments.authority, authority));
-  if (!payment) throw new DomainError("NOT_FOUND", "no payment with this authority", { authority });
+  let [payment] = authority
+    ? await db.select().from(payments).where(eq(payments.authority, authority))
+    : [];
+
+  if (!payment && extra?.providerId) {
+    [payment] = await db.select().from(payments).where(eq(payments.authority, extra.providerId));
+  }
+  if (!payment && extra?.orderId) {
+    [payment] = await db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.orderId, extra.orderId), eq(payments.status, "pending")));
+  }
+
+  if (!payment) throw new DomainError("NOT_FOUND", "no payment with this authority", { authority, extra });
 
   // Cheap idempotent replay: already resolved, nothing to call the gateway
   // about again.
@@ -388,8 +406,8 @@ export async function verifyPayment(
     return result;
   }
 
-  const provider = defaultPaymentProvider(siteUrl);
-  const verifyResult = await provider.verifyPayment(authority, rial(payment.amountRial));
+  const provider = getPaymentProvider(payment.provider, siteUrl);
+  const verifyResult = await provider.verifyPayment(authority || payment.authority, rial(payment.amountRial), extra);
 
   return db.transaction(async (tx) => {
     const [freshPayment] = await tx
@@ -459,11 +477,21 @@ export async function retryPayment(orderId: string, siteUrl: string): Promise<{ 
     return row;
   });
 
-  const provider = defaultPaymentProvider(siteUrl);
+  const [lastPayment] = await db
+    .select()
+    .from(payments)
+    .where(eq(payments.orderId, orderId))
+    .orderBy(sql`${payments.requestedAt} desc`)
+    .limit(1);
+
+  const providerName = lastPayment?.provider === "digipay" || order.paymentMethod === "digipay" ? "digipay" : "online";
+  const provider = getPaymentProvider(providerName, siteUrl);
   const paymentRequest = await provider.requestPayment({
     amountRial: rial(order.totalRial),
     description: `سفارش از دست ${order.orderNumber} (تلاش دوباره)`,
-    callbackUrl: `${siteUrl}/pay/callback`,
+    callbackUrl: `${siteUrl}/pay/callback?gateway=${provider.name}&orderId=${order.id}`,
+    orderNumber: order.orderNumber,
+    orderId: order.id,
   });
   await db.insert(payments).values({
     orderId,
