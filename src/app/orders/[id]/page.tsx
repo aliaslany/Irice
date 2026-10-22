@@ -188,6 +188,40 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         </p>
       </section>
 
+      {order.shippingTrackingCode && (
+        <section className="mb-6 rounded-xl border border-brand/40 bg-brand/5 p-5">
+          <div className="flex items-center gap-2 font-bold text-brand-strong text-base mb-2">
+            <span>📦</span>
+            <span>اطلاعات رهگیری مرسوله پستی / بارنامه</span>
+          </div>
+          <div className="space-y-1.5 text-sm text-ink">
+            <div>
+              <span className="text-muted">روش ارسال: </span>
+              <strong>
+                {order.shippingMethod === "tipax"
+                  ? "تیپاکس"
+                  : order.shippingMethod === "freight"
+                  ? "باربری بین‌شهری"
+                  : order.shippingMethod === "courier"
+                  ? "پیک شهری"
+                  : order.shippingMethod === "in_person"
+                  ? "تحویل حضوری در شالیکوبی"
+                  : "پست پیشتاز"}
+              </strong>
+            </div>
+            <div>
+              <span className="text-muted">کد رهگیری: </span>
+              <strong className="font-mono ltr-run text-base font-bold text-brand">{order.shippingTrackingCode}</strong>
+            </div>
+            {order.shippingMethod !== "in_person" && (
+              <p className="pt-1 text-xs text-muted">
+                می‌توانید با استفاده از کد رهگیری فوق، وضعیت بسته خود را در سامانه پیگیری رهگیری نمایید.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
       {order.status === "payment_failed" && (
         <form action={retryPaymentAction} className="mb-4">
           <input type="hidden" name="orderId" value={order.id} />

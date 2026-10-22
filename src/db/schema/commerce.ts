@@ -173,6 +173,12 @@ export const orders = pgTable(
       onDelete: "set null",
     }),
     paymentMethod: varchar("payment_method", { length: 32 }).notNull().default("online"),
+    /** Selected shipping method code (e.g. post, tipax, courier, freight, in_person). */
+    shippingMethod: varchar("shipping_method", { length: 32 }),
+    /** Consignment tracking number (e.g. 24-digit postal tracking code or Tipax parcel ID). */
+    shippingTrackingCode: varchar("shipping_tracking_code", { length: 64 }),
+    /** Timestamp when the consignment was dispatched to the carrier. */
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
 
     status: orderStatusEnum("status").notNull().default("pending_payment"),
 

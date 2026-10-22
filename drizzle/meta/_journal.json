@@ -99,6 +99,13 @@
       "when": 1792677831966,
       "tag": "0013_closed_wolf_cub",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792686316171,
+      "tag": "0014_sharp_masque",
+      "breakpoints": true
     }
   ]
 }

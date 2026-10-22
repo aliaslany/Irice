@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText,
-  DialogTitle, FormControlLabel, Stack, TextField,
+  DialogTitle, FormControl, FormControlLabel, InputLabel, MenuItem, Select, Stack, TextField,
 } from "@mui/material";
 import { useDataProvider, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
 import { apiRequest } from "./providers";
@@ -68,15 +68,168 @@ function ConfirmAction({ label, resource, action, message, success, note, requir
   </>;
 }
 
+function FulfillOrderAction() {
+  const record = useRecordContext();
+  const refresh = useRefresh();
+  const notify = useNotify();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [trackingCode, setTrackingCode] = useState(record?.shippingTrackingCode ?? "");
+  const [shippingMethod, setShippingMethod] = useState(record?.shippingMethod ?? "post");
+  const [error, setError] = useState("");
+
+  if (!record) return null;
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(`/api/admin/orders/${encodeURIComponent(record.id)}/fulfill`, {
+        method: "POST",
+        body: JSON.stringify({
+          shippingTrackingCode: trackingCode.trim() || undefined,
+          shippingMethod: shippingMethod || undefined,
+        }),
+      });
+      setOpen(false);
+      notify("تکمیل و ارسال سفارش ثبت شد و پیامک برای خریدار ارسال گردید.", { type: "success" });
+      refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "خطا در ثبت ارسال سفارش.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="contained" color="success" onClick={() => { setError(""); setOpen(true); }}>
+        ثبت تکمیل و ارسال مرسوله
+      </Button>
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="sm" dir="rtl">
+        <DialogTitle>ثبت تکمیل و ارسال سفارش</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            با ثبت ارسال، وضعیت سفارش به «تکمیل‌شده» تغییر یافته و پیامک ارسال محموله (شامل روش ارسال و کد رهگیری) برای گیرنده ({record.shipRecipientName} - {record.shipRecipientMobile}) فرستاده می‌شود.
+          </DialogContentText>
+          <FormControl fullWidth margin="normal">
+            <InputLabel id="shipping-method-label">روش ارسال</InputLabel>
+            <Select
+              labelId="shipping-method-label"
+              value={shippingMethod}
+              label="روش ارسال"
+              onChange={(e) => setShippingMethod(e.target.value)}
+              disabled={busy}
+            >
+              <MenuItem value="post">پست پیشتاز</MenuItem>
+              <MenuItem value="tipax">تیپاکس</MenuItem>
+              <MenuItem value="courier">پیک شهری</MenuItem>
+              <MenuItem value="freight">باربری بین‌شهری</MenuItem>
+              <MenuItem value="in_person">تحویل حضوری در شالیکوبی</MenuItem>
+            </Select>
+          </FormControl>
+          <TextField
+            label="کد رهگیری مرسوله پستی / بارنامه / تیپاکس"
+            placeholder="مثال: 243050123400019283746501"
+            fullWidth
+            margin="normal"
+            value={trackingCode}
+            onChange={(e) => setTrackingCode(e.target.value)}
+            disabled={busy}
+            slotProps={{ htmlInput: { dir: "ltr" } }}
+          />
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)} disabled={busy}>انصراف</Button>
+          <Button variant="contained" color="success" onClick={submit} disabled={busy}>
+            {busy ? "در حال ثبت و ارسال پیامک…" : "تأیید و ارسال پیامک به خریدار"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+function ResendOrderSmsAction() {
+  const record = useRecordContext();
+  const notify = useNotify();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState(
+    record?.status === "fulfilled" ? "shipped" : record?.status === "paid" ? "paid" : "placed"
+  );
+  const [error, setError] = useState("");
+
+  if (!record) return null;
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(`/api/admin/orders/${encodeURIComponent(record.id)}/resend_sms`, {
+        method: "POST",
+        body: JSON.stringify({ stage }),
+      });
+      setOpen(false);
+      notify("پیامک اطلاع‌رسانی با موفقیت برای خریدار ارسال شد.", { type: "success" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "خطا در ارسال پیامک.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="outlined" color="info" onClick={() => { setError(""); setOpen(true); }}>
+        ارسال مجدد پیامک به خریدار
+      </Button>
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="sm" dir="rtl">
+        <DialogTitle>ارسال پیامک اطلاع‌رسانی سفارش</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            پیامک به شماره <strong>{record.shipRecipientMobile}</strong> ({record.shipRecipientName}) ارسال خواهد شد. نوع پیامک مورد نظر را انتخاب نمایید:
+          </DialogContentText>
+          <FormControl fullWidth margin="normal">
+            <InputLabel id="sms-stage-label">مرحله پیامک</InputLabel>
+            <Select
+              labelId="sms-stage-label"
+              value={stage}
+              label="مرحله پیامک"
+              onChange={(e) => setStage(e.target.value)}
+              disabled={busy}
+            >
+              <MenuItem value="placed">ثبت اولیه سفارش (Order Placed)</MenuItem>
+              <MenuItem value="paid">تأیید سفارش و پرداخت موفق (Order Paid)</MenuItem>
+              <MenuItem value="shipped">ارسال محموله و کد رهگیری (Order Shipped)</MenuItem>
+              <MenuItem value="cancelled">لغو سفارش (Order Cancelled)</MenuItem>
+            </Select>
+          </FormControl>
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)} disabled={busy}>انصراف</Button>
+          <Button variant="contained" color="info" onClick={submit} disabled={busy}>
+            {busy ? "در حال ارسال پیامک…" : "ارسال پیامک"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
 export function OrderOperations() {
   const record = useRecordContext();
   const { permissions } = usePermissions<string>();
-  if (!record || record.status !== "paid" || !["admin", "orders"].includes(permissions ?? "")) return null;
-  return <Stack direction="row" sx={{ p: 2 }}>
-    <ConfirmAction label="ثبت تکمیل سفارش" resource="orders" action="fulfill"
-      message="با تأیید، سفارش پرداخت‌شده تکمیل و زمان تکمیل ثبت می‌شود. مهلت مرجوعی از این زمان محاسبه می‌شود؛ ابتدا انجام تحویل را بررسی کنید."
-      success="تکمیل سفارش ثبت شد." />
-  </Stack>;
+  if (!record || !["admin", "orders"].includes(permissions ?? "")) return null;
+
+  return (
+    <Stack direction="row" spacing={2} sx={{ p: 2, flexWrap: "wrap", gap: 1 }}>
+      {record.status === "paid" && <FulfillOrderAction />}
+      <ResendOrderSmsAction />
+    </Stack>
+  );
 }
 
 export function PaymentOperations() {

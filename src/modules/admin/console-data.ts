@@ -12,7 +12,8 @@ import { verifyPayment } from "../checkout/checkout";
 import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
-import { markOrderFulfilled } from "./operations";
+import { markOrderFulfilled, type FulfillOrderShippingDetails } from "./operations";
+import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCancelled } from "../identity/sms";
 import { grams, PACK_SIZES_G } from "../../globals/weight";
 import { fromToman, rial } from "../../globals/money";
 import { derivePrice, roundToDisplayStep } from "../pricing/price";
@@ -1178,9 +1179,78 @@ export async function deleteConsoleRecord(resource: ConsoleResource, id: string,
   });
 }
 
-export async function fulfillConsoleOrder(id: string, actor: AdminIdentity) {
-  await markOrderFulfilled(id, actor);
+export async function fulfillConsoleOrder(
+  id: string,
+  actor: AdminIdentity,
+  shippingDetails?: FulfillOrderShippingDetails,
+) {
+  await markOrderFulfilled(id, actor, shippingDetails);
   return getConsoleRecord("orders", id);
+}
+
+export async function resendConsoleOrderSms(
+  id: string,
+  actor: AdminIdentity,
+  stage?: "placed" | "paid" | "shipped" | "cancelled",
+) {
+  assertAdminPermission(actor, "orders", "show");
+  const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  if (!order) throw new DomainError("NOT_FOUND");
+
+  const targetStage =
+    stage || (order.status === "fulfilled" ? "shipped" : order.status === "paid" ? "paid" : "placed");
+
+  if (targetStage === "shipped") {
+    const methodCode = order.shippingMethod;
+    const methodTitle =
+      methodCode === "tipax"
+        ? "تیپاکس"
+        : methodCode === "freight"
+        ? "باربری بین‌شهری"
+        : methodCode === "courier"
+        ? "پیک شهری"
+        : methodCode === "in_person"
+        ? "تحویل حضوری"
+        : "پست پیشتاز";
+    await notifyOrderShipped({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+      shippingMethodTitle: methodTitle,
+      trackingCode: order.shippingTrackingCode || undefined,
+    });
+  } else if (targetStage === "paid") {
+    await notifyOrderPaid({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+      amountToman: Math.round(order.totalRial / 10),
+    });
+  } else if (targetStage === "cancelled") {
+    await notifyOrderCancelled({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+    });
+  } else {
+    await notifyOrderPlaced({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+      totalToman: Math.round(order.totalRial / 10),
+      paymentMethod: order.paymentMethod,
+    });
+  }
+
+  await db.transaction(async (tx) => {
+    await recordAdminAudit(tx, actor, "orders", "update", id, {
+      action: "resend_sms",
+      stage: targetStage,
+      recipientMobile: order.shipRecipientMobile,
+    });
+  });
+
+  return { success: true, orderId: id, stage: targetStage };
 }
 
 export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
@@ -1208,6 +1278,18 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
         trackingCode: payment.receiptTrackingCode,
       });
     });
+
+    const [order] = await db.select().from(orders).where(eq(orders.id, payment.orderId)).limit(1);
+    if (order) {
+      await notifyOrderPaid({
+        mobile: order.shipRecipientMobile,
+        recipientName: order.shipRecipientName,
+        orderNumber: order.orderNumber,
+        amountToman: Math.round(payment.amountRial / 10),
+        refId: payment.receiptTrackingCode || undefined,
+      });
+    }
+
     return getConsoleRecord("payments", id);
   }
 

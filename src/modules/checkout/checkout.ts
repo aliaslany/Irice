@@ -55,6 +55,11 @@ import {
   matchZoneForProvince,
   calculateDynamicShippingQuote,
 } from "../shipping/queries";
+import {
+  notifyOrderPlaced,
+  notifyOrderPaid,
+  notifyOrderCancelled,
+} from "../identity/sms";
 
 /**
  * Release any hold whose lease has passed, cancelling orders that never paid
@@ -282,6 +287,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         deliveryMethod: isPickup ? "pickup" : "shipping",
         pickupLocationId: isPickup ? (input.pickupLocationId ?? null) : null,
         paymentMethod: input.paymentMethod || "online",
+        shippingMethod: isPickup ? "in_person" : (input.shippingMethod || "post"),
         status: "pending_payment",
         subtotalRial,
         shippingFeeRial,
@@ -319,7 +325,23 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     await tx.delete(cartItems).where(eq(cartItems.cartId, input.cartId));
 
-    return { orderId: order.id, orderNumber, totalRial, customerMobile: customer.mobile };
+    return {
+      orderId: order.id,
+      orderNumber,
+      totalRial,
+      customerMobile: customer.mobile,
+      recipientMobile: address.recipientMobile,
+      recipientName: address.recipientName,
+    };
+  });
+
+  // Trigger order placed SMS notification (non-blocking)
+  await notifyOrderPlaced({
+    mobile: created.recipientMobile || created.customerMobile,
+    recipientName: created.recipientName,
+    orderNumber: created.orderNumber,
+    totalToman: Math.round(created.totalRial / 10),
+    paymentMethod: input.paymentMethod || "online",
   });
 
   // If card_to_card offline payment, record receipt and redirect to order page directly
@@ -457,6 +479,15 @@ export async function verifyPayment(
       const reward = await applyPurchaseRewards(tx, order.id);
       const result = { orderId: order.id, orderNumber: order.orderNumber, success: true, reward };
       if (withinTransaction) await withinTransaction(tx, result);
+
+      await notifyOrderPaid({
+        mobile: order.shipRecipientMobile,
+        recipientName: order.shipRecipientName,
+        orderNumber: order.orderNumber,
+        amountToman: Math.round(freshPayment.amountRial / 10),
+        refId: verifyResult.refId || undefined,
+      });
+
       return result;
     }
 
@@ -517,7 +548,7 @@ export async function retryPayment(orderId: string, siteUrl: string): Promise<{ 
 
 /** Explicit cancellation, e.g. from an order-detail "cancel" action. */
 export async function cancelOrder(orderId: string, customerId: string): Promise<void> {
-  await db.transaction(async (tx) => {
+  const cancelledOrder = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
       .from(orders)
@@ -533,7 +564,16 @@ export async function cancelOrder(orderId: string, customerId: string): Promise<
       .where(eq(orders.id, orderId));
     await releaseReservationsForOrder(tx, orderId);
     await refundPointsForOrder(tx, orderId);
+    return order;
   });
+
+  if (cancelledOrder) {
+    await notifyOrderCancelled({
+      mobile: cancelledOrder.shipRecipientMobile,
+      recipientName: cancelledOrder.shipRecipientName,
+      orderNumber: cancelledOrder.orderNumber,
+    });
+  }
 }
 
 export type { OrderStatus };

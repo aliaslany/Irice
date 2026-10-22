@@ -206,9 +206,22 @@ export const orderShape = {
   discountRial: z.coerce.number().int().min(0).optional(),
   totalRial: z.coerce.number().int().min(0),
   totalWeightG: z.coerce.number().int().min(0),
+  shippingMethod: z.string().trim().max(32).nullable().optional(),
+  shippingTrackingCode: z.string().trim().max(64).nullable().optional(),
+  shippedAt: z.coerce.date().nullable().optional(),
 };
 export const createOrderSchema = z.object(orderShape).strict();
 export const updateOrderSchema = z.object(orderShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+export const fulfillOrderActionSchema = z.object({
+  shippingTrackingCode: z.string().trim().max(64).optional(),
+  shippingMethod: z.string().trim().max(32).optional(),
+  shippingMethodTitle: z.string().trim().max(64).optional(),
+}).strict();
+
+export const resendSmsActionSchema = z.object({
+  stage: z.enum(["placed", "paid", "shipped", "cancelled"]).optional(),
+}).strict();
 
 export const paymentShape = {
   orderId: z.string().uuid(),

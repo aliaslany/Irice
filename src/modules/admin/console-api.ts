@@ -6,6 +6,7 @@ import { createAdminAccount, updateAdminAccount } from "./accounts";
 import type { AdminAction } from "./access";
 import {
   consoleResource, consoleId, consoleBody, listOptions, validated, emptyActionSchema, returnActionSchema,
+  fulfillOrderActionSchema, resendSmsActionSchema,
   ValidationErrorWithIssues, formatZodErrorsForReactAdmin,
 } from "./console-validation";
 import {
@@ -13,7 +14,7 @@ import {
   createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
   createConsoleHomeGallery, createConsolePackagingOption, createConsoleProductBadge, createConsoleCoupon, createConsolePickupLocation,
   createConsoleGuide, createConsoleShippingMethod, createConsoleShippingZone,
-  updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
+  updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, resendConsoleOrderSms, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
 } from "./console-data";
 
 const responseHeaders = { "Cache-Control": "no-store", "Vary": "Cookie" };
@@ -167,16 +168,30 @@ export async function handleConsoleAction(request: Request, rawResource: string,
   try {
     const resource = consoleResource(rawResource);
     // Match both resource and action: full admins still cannot rewrite status.
-    if (!((resource === "orders" && rawAction === "fulfill") || (resource === "payments" && rawAction === "verify") || (resource === "returns" && (rawAction === "approve" || rawAction === "reject")))) {
+    const isAllowedOrderAction = resource === "orders" && (rawAction === "fulfill" || rawAction === "resend_sms");
+    const isAllowedPaymentAction = resource === "payments" && rawAction === "verify";
+    const isAllowedReturnAction = resource === "returns" && (rawAction === "approve" || rawAction === "reject");
+
+    if (!isAllowedOrderAction && !isAllowedPaymentAction && !isAllowedReturnAction) {
       throw new DomainError("NOT_FOUND");
     }
-    const actor = await requireAdminPermission(resource, rawAction as AdminAction);
+
+    const actionPermission: AdminAction = rawAction === "resend_sms" ? "show" : (rawAction as AdminAction);
+    const actor = await requireAdminPermission(resource, actionPermission);
     const id = consoleId(rawId);
     const input = await consoleBody(request, loadEnv().SITE_URL);
     let data: Record<string, unknown>;
+
     if (resource === "orders") {
-      validated(emptyActionSchema, input);
-      data = await fulfillConsoleOrder(id, actor);
+      if (rawAction === "fulfill") {
+        const shippingDetails = validated(fulfillOrderActionSchema, input);
+        data = Object.keys(shippingDetails).length > 0
+          ? await fulfillConsoleOrder(id, actor, shippingDetails)
+          : await fulfillConsoleOrder(id, actor);
+      } else {
+        const { stage } = validated(resendSmsActionSchema, input);
+        data = await resendConsoleOrderSms(id, actor, stage);
+      }
     } else if (resource === "payments") {
       validated(emptyActionSchema, input);
       data = await verifyConsolePayment(id, actor);

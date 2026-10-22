@@ -44,19 +44,85 @@ export async function attachCertificateToLot(input: AttachCertificateInput, acto
   });
 }
 
-export async function markOrderFulfilled(orderId: string, actor?: AdminIdentity): Promise<void> {
+import { notifyOrderShipped } from "../identity/sms";
+
+export interface FulfillOrderShippingDetails {
+  shippingTrackingCode?: string | undefined;
+  shippingMethod?: string | undefined;
+  shippingMethodTitle?: string | undefined;
+}
+
+export async function markOrderFulfilled(
+  orderId: string,
+  actor?: AdminIdentity,
+  shippingDetails?: FulfillOrderShippingDetails,
+): Promise<void> {
   if (actor) assertAdminPermission(actor, "orders", "fulfill");
-  await db.transaction(async (tx) => {
+  const fulfilledOrder = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
     if (!order) throw new DomainError("NOT_FOUND", "order not found", { orderId });
 
     const nextStatus = nextOrderStatus(order.status as never, "fulfill");
-    await tx
+    const updatePayload: Record<string, unknown> = {
+      status: nextStatus,
+      fulfilledAt: new Date(),
+      updatedAt: new Date(),
+    };
+    if (shippingDetails?.shippingTrackingCode?.trim()) {
+      updatePayload.shippingTrackingCode = shippingDetails.shippingTrackingCode.trim();
+    }
+    if (shippingDetails?.shippingMethod?.trim()) {
+      updatePayload.shippingMethod = shippingDetails.shippingMethod.trim();
+    }
+    if (!order.shippedAt) {
+      updatePayload.shippedAt = new Date();
+    }
+
+    const [updated] = await tx
       .update(orders)
-      .set({ status: nextStatus, fulfilledAt: new Date(), updatedAt: new Date() })
-      .where(eq(orders.id, orderId));
-    if (actor) await recordAdminAudit(tx, actor, "orders", "fulfill", orderId, { previousStatus: order.status, status: nextStatus });
+      .set(updatePayload)
+      .where(eq(orders.id, orderId))
+      .returning();
+
+    if (actor) {
+      await recordAdminAudit(tx, actor, "orders", "fulfill", orderId, {
+        previousStatus: order.status,
+        status: nextStatus,
+        shippingTrackingCode: updatePayload.shippingTrackingCode,
+        shippingMethod: updatePayload.shippingMethod,
+      });
+    }
+
+    return updated ?? order;
   });
+
+  if (fulfilledOrder) {
+    const methodCode = shippingDetails?.shippingMethod || fulfilledOrder.shippingMethod;
+    const methodTitle =
+      shippingDetails?.shippingMethodTitle ||
+      (methodCode === "tipax"
+        ? "تیپاکس"
+        : methodCode === "freight"
+        ? "باربری بین‌شهری"
+        : methodCode === "courier"
+        ? "پیک شهری"
+        : methodCode === "in_person"
+        ? "تحویل حضوری"
+        : "پست پیشتاز");
+
+    const trackingCode =
+      shippingDetails?.shippingTrackingCode?.trim() ||
+      fulfilledOrder.shippingTrackingCode ||
+      undefined;
+
+    await notifyOrderShipped({
+      mobile: fulfilledOrder.shipRecipientMobile,
+      recipientName: fulfilledOrder.shipRecipientName,
+      orderNumber: fulfilledOrder.orderNumber,
+      shippingMethodTitle: methodTitle,
+      trackingCode,
+    });
+  }
 }
 
 /** Lot codes for the certificate-upload picker, newest first. */

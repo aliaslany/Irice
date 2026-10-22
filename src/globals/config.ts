@@ -29,18 +29,28 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
-  /** Melipayamak credentials (primary SMS gateway for OTP) */
+  /** Melipayamak credentials (primary SMS gateway for OTP and order notifications) */
   MELIPAYAMAK_USERNAME: z.string().min(1).optional(),
   MELIPAYAMAK_PASSWORD: z.string().min(1).optional(),
   MELIPAYAMAK_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ORDER_PLACED_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ORDER_PAID_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ORDER_SHIPPED_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ORDER_CANCELLED_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ENDPOINT: z
     .string()
     .url()
     .default("https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"),
+  MELIPAYAMAK_FROM_NUMBER: z.string().min(1).optional(),
 
-  /** Kavenegar credentials (fallback SMS gateway for OTP) */
+  /** Kavenegar credentials (fallback SMS gateway for OTP and order notifications) */
   KAVENEGAR_API_KEY: z.string().min(1).optional(),
   KAVENEGAR_OTP_TEMPLATE: z.string().min(1).default("irice-otp"),
+  KAVENEGAR_ORDER_PLACED_TEMPLATE: z.string().min(1).optional(),
+  KAVENEGAR_ORDER_PAID_TEMPLATE: z.string().min(1).optional(),
+  KAVENEGAR_ORDER_SHIPPED_TEMPLATE: z.string().min(1).optional(),
+  KAVENEGAR_ORDER_CANCELLED_TEMPLATE: z.string().min(1).optional(),
+  KAVENEGAR_SENDER: z.string().min(1).optional(),
 
   SUPPORT_PHONE_PRIMARY: z.string().default("09917540350"),
   SUPPORT_PHONE_SECONDARY: z.string().default("09922434338"),

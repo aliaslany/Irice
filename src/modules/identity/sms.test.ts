@@ -255,3 +255,185 @@ describe("defaultSmsSender", () => {
     expect(backupKav.apiKey).toBe("kav-key");
   });
 });
+
+describe("Order lifecycle SMS notifications", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("Melipayamak sends pattern-based SMS when order bodyId is configured", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ Value: "123456", RetStatus: 1, StrRetStatus: "Ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sender = new MelipayamakSmsSender("user", "pass", "100", undefined, {
+      orderPlacedBodyId: "201",
+      orderPaidBodyId: "202",
+      orderShippedBodyId: "203",
+      orderCancelledBodyId: "204",
+    });
+
+    await sender.sendOrderPlaced({
+      mobile: "09121112233",
+      recipientName: "علی اصلانی",
+      orderNumber: "IR-1234",
+      totalToman: 500000,
+    });
+    const paramsPlaced = new URLSearchParams(fetchMock.mock.calls[0]![1]?.body as string);
+    expect(paramsPlaced.get("bodyId")).toBe("201");
+    expect(paramsPlaced.get("to")).toBe("09121112233");
+    expect(paramsPlaced.get("text")).toContain("IR-1234");
+
+    await sender.sendOrderPaid({
+      mobile: "09121112233",
+      recipientName: "علی اصلانی",
+      orderNumber: "IR-1234",
+      amountToman: 500000,
+      refId: "REF-999",
+    });
+    const paramsPaid = new URLSearchParams(fetchMock.mock.calls[1]![1]?.body as string);
+    expect(paramsPaid.get("bodyId")).toBe("202");
+    expect(paramsPaid.get("text")).toContain("REF-999");
+
+    await sender.sendOrderShipped({
+      mobile: "09121112233",
+      recipientName: "علی اصلانی",
+      orderNumber: "IR-1234",
+      shippingMethodTitle: "پست پیشتاز",
+      trackingCode: "POST-777",
+    });
+    const paramsShipped = new URLSearchParams(fetchMock.mock.calls[2]![1]?.body as string);
+    expect(paramsShipped.get("bodyId")).toBe("203");
+    expect(paramsShipped.get("text")).toContain("POST-777");
+
+    await sender.sendOrderCancelled({
+      mobile: "09121112233",
+      recipientName: "علی اصلانی",
+      orderNumber: "IR-1234",
+      reason: "عدم تایید پرداخت",
+    });
+    const paramsCancelled = new URLSearchParams(fetchMock.mock.calls[3]![1]?.body as string);
+    expect(paramsCancelled.get("bodyId")).toBe("204");
+    expect(paramsCancelled.get("text")).toContain("عدم تایید پرداخت");
+  });
+
+  it("Melipayamak falls back to plain SMS when bodyId is not configured", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ Value: "998877", RetStatus: 1, StrRetStatus: "Ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const sender = new MelipayamakSmsSender("user", "pass", "100", undefined, {});
+    await sender.sendOrderPlaced({
+      mobile: "09121112233",
+      recipientName: "مشتری گرامی",
+      orderNumber: "IR-5555",
+      totalToman: 750000,
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toContain("SendSMS/SendSMS");
+    const bodyParams = new URLSearchParams(init?.body as string);
+    expect(bodyParams.get("to")).toBe("09121112233");
+    expect(bodyParams.get("text")).toContain("IR-5555");
+  });
+
+  it("Kavenegar sends lookup pattern when template is configured and plain SMS when not", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response("", { status: 200 }))
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const senderWithTemplates = new KavenegarSmsSender("kav-key", "otp-temp", {
+      orderPlacedTemplate: "placed-temp",
+      orderShippedTemplate: "shipped-temp",
+    });
+
+    await senderWithTemplates.sendOrderPlaced({
+      mobile: "09120000000",
+      recipientName: "رضا",
+      orderNumber: "IR-9999",
+      totalToman: 300000,
+    });
+    expect(String(fetchMock.mock.calls[0]![0])).toContain("verify/lookup.json");
+    expect(String(fetchMock.mock.calls[0]![0])).toContain("template=placed-temp");
+
+    await senderWithTemplates.sendOrderPaid({
+      mobile: "09120000000",
+      recipientName: "رضا",
+      orderNumber: "IR-9999",
+      amountToman: 300000,
+    });
+    expect(String(fetchMock.mock.calls[1]![0])).toContain("sms/send.json");
+  });
+
+  it("FallbackSmsSender switches from Melipayamak to Kavenegar when primary fails for order notifications", async () => {
+    const primaryMock = {
+      sendOtp: vi.fn(),
+      sendOrderPlaced: vi.fn().mockRejectedValue(new Error("Melipayamak down")),
+      sendOrderPaid: vi.fn().mockRejectedValue(new Error("Melipayamak down")),
+      sendOrderShipped: vi.fn().mockRejectedValue(new Error("Melipayamak down")),
+      sendOrderCancelled: vi.fn().mockRejectedValue(new Error("Melipayamak down")),
+    };
+    const fallbackMock = {
+      sendOtp: vi.fn(),
+      sendOrderPlaced: vi.fn().mockResolvedValue(undefined),
+      sendOrderPaid: vi.fn().mockResolvedValue(undefined),
+      sendOrderShipped: vi.fn().mockResolvedValue(undefined),
+      sendOrderCancelled: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const sender = new FallbackSmsSender(primaryMock, fallbackMock, () => {});
+
+    await sender.sendOrderPlaced({
+      mobile: "09120000000",
+      recipientName: "تست",
+      orderNumber: "IR-TEST",
+      totalToman: 100000,
+    });
+    expect(primaryMock.sendOrderPlaced).toHaveBeenCalledOnce();
+    expect(fallbackMock.sendOrderPlaced).toHaveBeenCalledOnce();
+
+    await sender.sendOrderShipped({
+      mobile: "09120000000",
+      recipientName: "تست",
+      orderNumber: "IR-TEST",
+      shippingMethodTitle: "پست پیشتاز",
+      trackingCode: "TRK-123",
+    });
+    expect(primaryMock.sendOrderShipped).toHaveBeenCalledOnce();
+    expect(fallbackMock.sendOrderShipped).toHaveBeenCalledOnce();
+  });
+
+  it("ConsoleSmsSender executes without throwing", async () => {
+    const consoleSender = new ConsoleSmsSender();
+    await expect(
+      consoleSender.sendOrderPlaced({
+        mobile: "09120000000",
+        recipientName: "تست",
+        orderNumber: "IR-CON",
+        totalToman: 120000,
+      }),
+    ).resolves.not.toThrow();
+
+    await expect(
+      consoleSender.sendOrderShipped({
+        mobile: "09120000000",
+        recipientName: "تست",
+        orderNumber: "IR-CON",
+        shippingMethodTitle: "تیپاکس",
+        trackingCode: "TIP-1122",
+      }),
+    ).resolves.not.toThrow();
+  });
+});

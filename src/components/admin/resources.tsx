@@ -454,6 +454,9 @@ export function OrderShow() {
         <TextField source="shipProvince" label="استان" /><TextField source="shipCity" label="شهر" />
         <TextField source="shipLine1" label="نشانی هنگام ثبت سفارش" sx={{ whiteSpace: "pre-wrap" }} />
         <TextField source="shipPostalCode" label="کد پستی" sx={mobileStyle} />
+        <TextField source="shippingMethod" label="روش ارسال" />
+        <TextField source="shippingTrackingCode" label="کد رهگیری مرسوله پستی / بارنامه" sx={mobileStyle} />
+        <PersianDateField source="shippedAt" label="زمان ارسال مرسوله" />
       </TabbedShowLayout.Tab>
     </TabbedShowLayout>
   </></Show>;
@@ -473,6 +476,8 @@ function OrderForm() {
       <TextInput source="shipCity" label="شهر" validate={[required(), maxLength(64)]} fullWidth />
       <TextInput source="shipLine1" label="نشانی دقیق" multiline minRows={2} validate={required()} fullWidth />
       <TextInput source="shipPostalCode" label="کد پستی" validate={maxLength(10)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="shippingMethod" label="کد روش ارسال (post, tipax, courier, freight, in_person)" validate={maxLength(32)} fullWidth />
+      <TextInput source="shippingTrackingCode" label="کد رهگیری مرسوله پستی / بارنامه" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <SelectInput source="status" label="وضعیت سفارش" choices={orderStatuses} defaultValue="pending_payment" validate={required()} fullWidth />
       <NumberInput source="subtotalRial" label="جمع اقلام (ریال)" validate={[required(), number()]} min={0} fullWidth />
       <NumberInput source="shippingFeeRial" label="هزینه ارسال (ریال)" defaultValue={0} validate={number()} min={0} fullWidth />
