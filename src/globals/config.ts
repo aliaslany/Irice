@@ -29,6 +29,16 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
+  /** Melipayamak credentials (primary SMS gateway for OTP) */
+  MELIPAYAMAK_USERNAME: z.string().min(1).optional(),
+  MELIPAYAMAK_PASSWORD: z.string().min(1).optional(),
+  MELIPAYAMAK_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ENDPOINT: z
+    .string()
+    .url()
+    .default("https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"),
+
+  /** Kavenegar credentials (fallback SMS gateway for OTP) */
   KAVENEGAR_API_KEY: z.string().min(1).optional(),
   KAVENEGAR_OTP_TEMPLATE: z.string().min(1).default("irice-otp"),
 
