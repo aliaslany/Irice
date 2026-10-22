@@ -6,3 +6,4 @@ export * from "./inventory";
 export * from "./loyalty";
 export * from "./support";
 export * from "./admin";
+export * from "./shipping";

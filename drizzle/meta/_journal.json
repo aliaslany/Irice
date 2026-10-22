@@ -92,6 +92,13 @@
       "when": 1792594505601,
       "tag": "0012_perpetual_proudstar",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792677831966,
+      "tag": "0013_closed_wolf_cub",
+      "breakpoints": true
     }
   ]
 }

@@ -30,6 +30,8 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     coupons: [...READ, "create", "edit", "delete"],
     pickup_locations: [...READ, "create", "edit", "delete"],
     guides: [...READ, "create", "edit", "delete"],
+    shipping_methods: [...READ, "create", "edit", "delete"],
+    shipping_zones: [...READ, "create", "edit", "delete"],
   },
   content: {
     dashboard: READ,
@@ -51,6 +53,8 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     customers: [...READ, "create", "edit"],
     pickup_locations: [...READ, "create", "edit"],
     coupons: [...READ, "create", "edit"],
+    shipping_methods: [...READ, "create", "edit"],
+    shipping_zones: [...READ, "create", "edit"],
   },
   finance: {
     dashboard: READ,

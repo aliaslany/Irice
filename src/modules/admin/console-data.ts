@@ -4,6 +4,7 @@ import { db } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
+  shippingMethods, shippingZones,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -45,6 +46,10 @@ import {
   updatePickupLocationSchema,
   createGuideSchema,
   updateGuideSchema,
+  createShippingMethodSchema,
+  updateShippingMethodSchema,
+  createShippingZoneSchema,
+  updateShippingZoneSchema,
   validateFilterEnums,
   uniqueViolationToValidationError,
   type ConsoleListOptions,
@@ -197,6 +202,20 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         fields: getTableColumns(guideArticles),
         columns: getTableColumns(guideArticles),
         search: [guideArticles.title, guideArticles.slug, guideArticles.category, guideArticles.summary],
+      };
+    case "shipping_methods":
+      return {
+        table: shippingMethods,
+        fields: getTableColumns(shippingMethods),
+        columns: getTableColumns(shippingMethods),
+        search: [shippingMethods.titleFa, shippingMethods.code, shippingMethods.badgeFa],
+      };
+    case "shipping_zones":
+      return {
+        table: shippingZones,
+        fields: getTableColumns(shippingZones),
+        columns: getTableColumns(shippingZones),
+        search: [shippingZones.labelFa, shippingZones.code, shippingZones.provincesFa],
       };
   }
 }
@@ -793,6 +812,42 @@ export async function createConsoleGuide(input: unknown, actor: AdminIdentity) {
   }
 }
 
+export async function createConsoleShippingMethod(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "shipping_methods", "create");
+  const value = validated(createShippingMethodSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(shippingMethods).values(value).returning();
+      if (!record) throw new Error("Shipping method creation failed");
+      await recordAdminAudit(tx, actor, "shipping_methods", "create", record.id, { code: record.code, titleFa: record.titleFa });
+      return record;
+    });
+  } catch (error) {
+    const customErr = uniqueViolationToValidationError("shipping_methods", error);
+    if (customErr) throw customErr;
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
+export async function createConsoleShippingZone(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "shipping_zones", "create");
+  const value = validated(createShippingZoneSchema, input);
+  try {
+    return await db.transaction(async (tx) => {
+      const [record] = await tx.insert(shippingZones).values(value).returning();
+      if (!record) throw new Error("Shipping zone creation failed");
+      await recordAdminAudit(tx, actor, "shipping_zones", "create", record.id, { code: record.code, labelFa: record.labelFa });
+      return record;
+    });
+  } catch (error) {
+    const customErr = uniqueViolationToValidationError("shipping_zones", error);
+    if (customErr) throw customErr;
+    if (isPostgresUniqueViolation(error)) throw new DomainError("CONFLICT");
+    throw error;
+  }
+}
+
 export async function updateConsoleRecord(resource: ConsoleResource, id: string, input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, resource, "edit");
   try {
@@ -1063,6 +1118,30 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
           }
         }
         const [after] = await tx.update(guideArticles).set(payload).where(eq(guideArticles.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "shipping_methods") {
+        const value = validated(updateShippingMethodSchema, input);
+        const [before] = await tx.select().from(shippingMethods).where(eq(shippingMethods.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...fields } = value;
+        const payload: Record<string, unknown> = { ...fields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(shippingMethods).set(payload).where(eq(shippingMethods.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "shipping_zones") {
+        const value = validated(updateShippingZoneSchema, input);
+        const [before] = await tx.select().from(shippingZones).where(eq(shippingZones.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...fields } = value;
+        const payload: Record<string, unknown> = { ...fields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(shippingZones).set(payload).where(eq(shippingZones.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
         return after;

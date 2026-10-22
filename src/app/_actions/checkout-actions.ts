@@ -11,6 +11,12 @@ import { grams } from "../../globals/weight";
 import { cancelOrder, placeOrder, retryPayment } from "../../modules/checkout/checkout";
 import { quoteShipping } from "../../modules/shipping/rate";
 import { zoneForProvince } from "../../modules/shipping/zones";
+import {
+  getActiveShippingMethods,
+  getActiveShippingZones,
+  matchZoneForProvince,
+  calculateDynamicShippingQuote,
+} from "../../modules/shipping/queries";
 import { getCurrentCustomer } from "../lib/session";
 import type { ActionResult } from "./identity-actions";
 
@@ -98,7 +104,6 @@ export interface ShippingPreview {
   isFreight?: boolean | undefined;
 }
 
-/** Recompute the shipping quote when the customer changes their selected address or shipping method. */
 export async function previewShippingAction(
   addressId: string,
   totalWeightG: number,
@@ -108,12 +113,21 @@ export async function previewShippingAction(
   const [address] = await db.select().from(addresses).where(eq(addresses.id, addressId));
   if (!address) return null;
 
-  const quote = quoteShipping({
+  const [activeMethods, activeZones] = await Promise.all([
+    getActiveShippingMethods(),
+    getActiveShippingZones(),
+  ]);
+
+  const zone = matchZoneForProvince(address.province, activeZones);
+  const methodCode = typeof method === "string" ? method : (method?.code ?? "post");
+  const selectedMethod = activeMethods.find((m) => m.code === methodCode) ?? activeMethods[0];
+
+  const quote = calculateDynamicShippingQuote({
     totalWeightG: grams(totalWeightG),
-    zone: zoneForProvince(address.province),
-    method,
+    zone,
+    method: selectedMethod,
     subtotalRial: rial(subtotalRial),
-    freeShippingThresholdRial: rial(loadEnv().FREE_SHIPPING_THRESHOLD_RIAL),
+    globalFreeShippingThresholdRial: rial(loadEnv().FREE_SHIPPING_THRESHOLD_RIAL),
   });
   return { feeRial: quote.feeRial, isFree: quote.isFree, isFreight: quote.isFreight };
 }

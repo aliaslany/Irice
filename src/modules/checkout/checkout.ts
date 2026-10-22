@@ -49,6 +49,12 @@ import { generateOrderNumber } from "../orders/order-number";
 import { defaultPaymentProvider, getPaymentProvider } from "../payments";
 import { quoteShipping } from "../shipping/rate";
 import { zoneForProvince, type ShippingMethodCode } from "../shipping/zones";
+import {
+  getActiveShippingMethods,
+  getActiveShippingZones,
+  matchZoneForProvince,
+  calculateDynamicShippingQuote,
+} from "../shipping/queries";
 
 /**
  * Release any hold whose lease has passed, cancelling orders that never paid
@@ -191,13 +197,19 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     }
 
     const subtotalRial = addRial(...lineTotals, rial(0));
-    const zone = zoneForProvince(address.province);
-    const shippingQuote = quoteShipping({
+    const [activeMethods, activeZones] = await Promise.all([
+      getActiveShippingMethods(),
+      getActiveShippingZones(),
+    ]);
+    const zone = matchZoneForProvince(address.province, activeZones);
+    const chosenMethod = activeMethods.find((m) => m.code === input.shippingMethod);
+
+    const shippingQuote = calculateDynamicShippingQuote({
       totalWeightG: grams(totalWeightG),
       zone,
-      method: input.shippingMethod,
+      method: chosenMethod ?? input.shippingMethod,
       subtotalRial,
-      freeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
+      globalFreeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
     });
 
     const [customer] = await tx

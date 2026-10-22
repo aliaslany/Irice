@@ -11,7 +11,8 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, reviews, skus, varieties } from "../src/db/schema/index";
+import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, reviews, shippingMethods, shippingZones, skus, varieties } from "../src/db/schema/index";
+import { DEFAULT_SHIPPING_METHOD_ROWS, DEFAULT_SHIPPING_ZONE_ROWS } from "../src/modules/shipping/queries";
 import { fromToman, rial } from "../src/globals/money";
 import { kg, PACK_SIZES_G } from "../src/globals/weight";
 import { derivePrice, roundToDisplayStep } from "../src/modules/pricing/price";
@@ -457,6 +458,26 @@ async function seed(): Promise<void> {
     }
   }
 
+  for (const m of DEFAULT_SHIPPING_METHOD_ROWS) {
+    const existing = await db
+      .select({ id: shippingMethods.id })
+      .from(shippingMethods)
+      .where(eq(shippingMethods.code, m.code));
+    if (existing.length === 0) {
+      await db.insert(shippingMethods).values(m);
+    }
+  }
+
+  for (const z of DEFAULT_SHIPPING_ZONE_ROWS) {
+    const existing = await db
+      .select({ id: shippingZones.id })
+      .from(shippingZones)
+      .where(eq(shippingZones.code, z.code));
+    if (existing.length === 0) {
+      await db.insert(shippingZones).values(z);
+    }
+  }
+
   const [counts] = await db
     .select({
       varieties: sql<string>`(select count(*) from ${varieties})`,
@@ -465,6 +486,8 @@ async function seed(): Promise<void> {
       guideArticles: sql<string>`(select count(*) from ${guideArticles})`,
       guideComments: sql<string>`(select count(*) from ${guideComments})`,
       reviews: sql<string>`(select count(*) from ${reviews})`,
+      shippingMethods: sql<string>`(select count(*) from ${shippingMethods})`,
+      shippingZones: sql<string>`(select count(*) from ${shippingZones})`,
     })
     .from(sql`(select 1) as t`);
   console.log("seeded:", counts);

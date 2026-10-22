@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema, validateFilterEnums } from "./console-validation";
+import {
+  consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema,
+  createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema,
+  createShippingMethodSchema, updateShippingMethodSchema, createShippingZoneSchema, updateShippingZoneSchema,
+  validateFilterEnums,
+} from "./console-validation";
 
 describe("admin input validation", () => {
   it("permits safe content fields and rejects mass assignment into prices or IDs", () => {
@@ -91,6 +96,52 @@ describe("admin input validation", () => {
     };
     expect(createPaymentSchema.safeParse(validDigipayPayment).success).toBe(true);
     expect(() => validateFilterEnums("payments", { provider: "digipay" })).not.toThrow();
+  });
+
+  it("validates shipping methods creation and update schema", () => {
+    const validMethod = {
+      code: "special_courier",
+      titleFa: "ارسال اختصاصی",
+      subtitleFa: "تحویل درب منزل با هماهنگی",
+      badgeFa: "سفارشی",
+      estimatedDays: "همان روز",
+      extraBaseFeeRial: 60000,
+      extraPerKgRial: 2000,
+      freeShippingThresholdRial: 20000000,
+      isFreight: false,
+      isActive: true,
+      sortOrder: 1,
+    };
+    expect(createShippingMethodSchema.safeParse(validMethod).success).toBe(true);
+
+    // Negative amounts rejected
+    expect(createShippingMethodSchema.safeParse({ ...validMethod, extraBaseFeeRial: -100 }).success).toBe(false);
+
+    // Partial updates
+    expect(updateShippingMethodSchema.safeParse({ isActive: false }).success).toBe(true);
+    expect(updateShippingMethodSchema.safeParse({ extraBaseFeeRial: 120000 }).success).toBe(true);
+    expect(updateShippingMethodSchema.safeParse({}).success).toBe(false); // empty rejected
+  });
+
+  it("validates shipping zones creation and update schema", () => {
+    const validZone = {
+      code: "south_zone",
+      labelFa: "جنوب کشور",
+      provincesFa: "فارس، هرمزگان، بوشهر، خوزستان",
+      baseFeeRial: 380000,
+      perKgRial: 17000,
+      isActive: true,
+      sortOrder: 4,
+    };
+    expect(createShippingZoneSchema.safeParse(validZone).success).toBe(true);
+
+    // Negative rates rejected
+    expect(createShippingZoneSchema.safeParse({ ...validZone, perKgRial: -500 }).success).toBe(false);
+
+    // Updates
+    expect(updateShippingZoneSchema.safeParse({ baseFeeRial: 400000 }).success).toBe(true);
+    expect(updateShippingZoneSchema.safeParse({ provincesFa: "فارس، هرمزگان" }).success).toBe(true);
+    expect(updateShippingZoneSchema.safeParse({}).success).toBe(false);
   });
 });
 

@@ -34,6 +34,7 @@ export function CheckoutForm({
   totalWeightG,
   initialShipping,
   pickupLocations = [],
+  availableShippingMethods,
 }: {
   cartId: string;
   addresses: CheckoutAddress[];
@@ -44,13 +45,26 @@ export function CheckoutForm({
   totalWeightG: number;
   initialShipping: ShippingPreview | null;
   pickupLocations?: PickupLocation[];
+  availableShippingMethods?: Array<{
+    code: string;
+    titleFa: string;
+    subtitleFa: string;
+    badgeFa: string;
+    estimatedDays: string;
+    isFreight?: boolean;
+    isActive?: boolean;
+  }>;
 }) {
+  const methodsToDisplay = (availableShippingMethods && availableShippingMethods.length > 0)
+    ? availableShippingMethods.filter((m) => m.isActive !== false)
+    : Object.values(SHIPPING_METHODS);
+
   const [addressId, setAddressId] = useState(defaultAddressId ?? "");
   const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">("shipping");
   const [selectedPickupLocationId, setSelectedPickupLocationId] = useState<string>(
     pickupLocations[0]?.id ?? ""
   );
-  const [shippingMethod, setShippingMethod] = useState<ShippingMethodCode>("post");
+  const [shippingMethod, setShippingMethod] = useState<string>(methodsToDisplay[0]?.code ?? "post");
   const [redeemPoints, setRedeemPoints] = useState(false);
   const [shipping, setShipping] = useState(initialShipping);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +94,7 @@ export function CheckoutForm({
     }
   }, [defaultAddressId]);
 
-  function selectAddressAndMethod(addrId: string, method: ShippingMethodCode) {
+  function selectAddressAndMethod(addrId: string, method: string) {
     setAddressId(addrId);
     setShippingMethod(method);
     startTransition(async () => {
@@ -89,7 +103,7 @@ export function CheckoutForm({
     });
   }
 
-  function handleMethodChange(method: ShippingMethodCode) {
+  function handleMethodChange(method: string) {
     setShippingMethod(method);
     if (addressId) {
       selectAddressAndMethod(addressId, method);
@@ -274,7 +288,7 @@ export function CheckoutForm({
 
         {deliveryMethod === "shipping" ? (
           <div className="space-y-3">
-            {Object.values(SHIPPING_METHODS).map((method) => {
+            {methodsToDisplay.map((method) => {
               const isSelected = shippingMethod === method.code;
               return (
                 <label
@@ -293,7 +307,7 @@ export function CheckoutForm({
                     onChange={() => handleMethodChange(method.code)}
                     className="mt-2 text-brand"
                   />
-                  <ShippingMethodLogo method={method.code} className="h-10 w-10 shrink-0" />
+                  <ShippingMethodLogo method={method.code as ShippingMethodCode} className="h-10 w-10 shrink-0" />
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-sm text-ink">{method.titleFa}</span>
@@ -587,7 +601,9 @@ export function CheckoutForm({
 
           <div className="flex justify-between">
             <dt className="text-muted">
-              {isPickup ? "روش تحویل: حضوری در انبار" : `شیوه تحویل (${SHIPPING_METHODS[shippingMethod].badgeFa})`}
+              {isPickup
+                ? "روش تحویل: حضوری در انبار"
+                : `شیوه تحویل (${methodsToDisplay.find((m) => m.code === shippingMethod)?.badgeFa ?? SHIPPING_METHODS[shippingMethod as ShippingMethodCode]?.badgeFa ?? "ارسال"})`}
             </dt>
             <dd>
               {isPickup ? (
