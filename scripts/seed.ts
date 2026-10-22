@@ -11,11 +11,13 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { guideComments, lotCertificates, lotPriceHistory, lots, skus, varieties } from "../src/db/schema/index";
+import { guideArticles, guideComments, lotCertificates, lotPriceHistory, lots, reviews, shippingMethods, shippingZones, skus, varieties } from "../src/db/schema/index";
+import { DEFAULT_SHIPPING_METHOD_ROWS, DEFAULT_SHIPPING_ZONE_ROWS } from "../src/modules/shipping/queries";
 import { fromToman, rial } from "../src/globals/money";
 import { kg, PACK_SIZES_G } from "../src/globals/weight";
 import { derivePrice, roundToDisplayStep } from "../src/modules/pricing/price";
 import { fromJalali } from "../src/globals/date";
+import { GUIDE_ARTICLES } from "../src/modules/help/content";
 
 const VARIETIES = [
   {
@@ -367,12 +369,125 @@ async function seed(): Promise<void> {
     }
   }
 
+  // Seed guide articles
+  for (let i = 0; i < GUIDE_ARTICLES.length; i++) {
+    const article = GUIDE_ARTICLES[i];
+    const existing = await db
+      .select({ id: guideArticles.id })
+      .from(guideArticles)
+      .where(eq(guideArticles.slug, article.slug));
+    if (existing.length === 0) {
+      await db.insert(guideArticles).values({
+        slug: article.slug,
+        title: article.title,
+        summary: article.summary,
+        category: article.category,
+        sections: article.sections as any,
+        relatedSlugs: article.relatedSlugs as any,
+        sortOrder: i + 1,
+        isPublished: true,
+      });
+    }
+  }
+
+  // Seed sample verified reviews for rich snippet ratings
+  const sampleReviews = [
+    {
+      varietySlug: "tarom-hashemi",
+      guestName: "محمدرضا کریمی",
+      rating: 5,
+      comment: "عطر برنج کل خانه را پر کرد. خلوص دانه و بدون شکستگی و پخت یکدست.",
+    },
+    {
+      varietySlug: "tarom-hashemi",
+      guestName: "مریم ناصری",
+      rating: 5,
+      comment: "پخت کته و چلو هر دو عالی درآمد. پیشنهاد می‌کنم حتماً بسته آزمایشی را امتحان کنید.",
+    },
+    {
+      varietySlug: "hashemi",
+      guestName: "علیرضا رضایی",
+      rating: 5,
+      comment: "عطر و قد کشیدن دانه‌ها در پخت بی‌نظیر بود، کاملاً اصیل و نرم.",
+    },
+    {
+      varietySlug: "hashemi",
+      guestName: "زهرا سلیمانی",
+      rating: 5,
+      comment: "ری بسیار عالی و نرمی فوق‌العاده برای مهمانی و مجالس.",
+    },
+    {
+      varietySlug: "domsiah",
+      guestName: "امیرحسین ابراهیمی",
+      rating: 5,
+      comment: "از بهترین برنج‌های دمسیاه که تا بحال تهیه کردم، طعم و عطر بی‌نظیر.",
+    },
+    {
+      varietySlug: "fajr",
+      guestName: "مهدی صادقی",
+      rating: 5,
+      comment: "برای مصرف روزانه کیفیت بسیار خوب و قیمت کاملاً منصفانه و اقتصادی.",
+    },
+    {
+      varietySlug: "fajr",
+      guestName: "فاطمه حسینی",
+      rating: 4,
+      comment: "قد کشیدن خوب و مقاوم در برابر پخت، مناسب مصرف روزمره.",
+    },
+  ];
+
+  for (const r of sampleReviews) {
+    const v = await db.query.varieties.findFirst({
+      where: eq(varieties.slug, r.varietySlug),
+    });
+    if (v) {
+      const existing = await db
+        .select({ id: reviews.id })
+        .from(reviews)
+        .where(sql`${reviews.varietyId} = ${v.id} and ${reviews.guestName} = ${r.guestName}`);
+      if (existing.length === 0) {
+        await db.insert(reviews).values({
+          varietyId: v.id,
+          guestName: r.guestName,
+          rating: r.rating,
+          comment: r.comment,
+          isVerified: true,
+          isPublished: true,
+        });
+      }
+    }
+  }
+
+  for (const m of DEFAULT_SHIPPING_METHOD_ROWS) {
+    const existing = await db
+      .select({ id: shippingMethods.id })
+      .from(shippingMethods)
+      .where(eq(shippingMethods.code, m.code));
+    if (existing.length === 0) {
+      await db.insert(shippingMethods).values(m);
+    }
+  }
+
+  for (const z of DEFAULT_SHIPPING_ZONE_ROWS) {
+    const existing = await db
+      .select({ id: shippingZones.id })
+      .from(shippingZones)
+      .where(eq(shippingZones.code, z.code));
+    if (existing.length === 0) {
+      await db.insert(shippingZones).values(z);
+    }
+  }
+
   const [counts] = await db
     .select({
       varieties: sql<string>`(select count(*) from ${varieties})`,
       lots: sql<string>`(select count(*) from ${lots})`,
       skus: sql<string>`(select count(*) from ${skus})`,
+      guideArticles: sql<string>`(select count(*) from ${guideArticles})`,
       guideComments: sql<string>`(select count(*) from ${guideComments})`,
+      reviews: sql<string>`(select count(*) from ${reviews})`,
+      shippingMethods: sql<string>`(select count(*) from ${shippingMethods})`,
+      shippingZones: sql<string>`(select count(*) from ${shippingZones})`,
     })
     .from(sql`(select 1) as t`);
   console.log("seeded:", counts);

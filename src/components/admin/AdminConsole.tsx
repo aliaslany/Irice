@@ -23,6 +23,9 @@ import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import PinDropIcon from "@mui/icons-material/PinDrop";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import ScaleIcon from "@mui/icons-material/Scale";
+import MenuBookIcon from "@mui/icons-material/MenuBook";
+import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import PublicIcon from "@mui/icons-material/Public";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -42,6 +45,9 @@ import {
   ProductBadgeCreate, ProductBadgeEdit, ProductBadgeList, ProductBadgeShow,
   CouponCreate, CouponEdit, CouponList, CouponShow,
   PickupLocationCreate, PickupLocationEdit, PickupLocationList, PickupLocationShow,
+  GuideCreate, GuideEdit, GuideList, GuideShow,
+  ShippingMethodCreate, ShippingMethodEdit, ShippingMethodList, ShippingMethodShow,
+  ShippingZoneCreate, ShippingZoneEdit, ShippingZoneList, ShippingZoneShow,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -116,6 +122,8 @@ function resources(role: AdminRole) {
         list={PackagingOptionList} show={PackagingOptionShow} edit={PackagingOptionEdit} create={PackagingOptionCreate} recordRepresentation="nameFa" />,
       <Resource key="product_badges" name="product_badges" options={{ label: "نشان‌های حاشیه صفحه" }} icon={WorkspacePremiumIcon}
         list={ProductBadgeList} show={ProductBadgeShow} edit={ProductBadgeEdit} create={ProductBadgeCreate} recordRepresentation="titleFa" />,
+      <Resource key="guides" name="guides" options={{ label: "مقالات راهنما" }} icon={MenuBookIcon}
+        list={GuideList} show={GuideShow} edit={GuideEdit} create={GuideCreate} recordRepresentation="title" />,
     ] : []),
     ...((orders || finance) ? [
       <Resource key="coupons" name="coupons" options={{ label: "کدهای تخفیف" }} icon={LocalOfferIcon}
@@ -132,6 +140,10 @@ function resources(role: AdminRole) {
         list={ReturnList} show={ReturnShow} edit={ReturnEdit} create={ReturnCreate} recordRepresentation="orderNumber" />,
       <Resource key="customers" name="customers" options={{ label: "مشتریان" }} icon={PeopleIcon}
         list={CustomerList} show={CustomerShow} edit={CustomerEdit} create={CustomerCreate} recordRepresentation="mobile" />,
+      <Resource key="shipping_methods" name="shipping_methods" options={{ label: "روش‌های ارسال" }} icon={LocalShippingIcon}
+        list={ShippingMethodList} show={ShippingMethodShow} edit={ShippingMethodEdit} create={ShippingMethodCreate} recordRepresentation="titleFa" />,
+      <Resource key="shipping_zones" name="shipping_zones" options={{ label: "مناطق و تعرفه‌های ارسال" }} icon={PublicIcon}
+        list={ShippingZoneList} show={ShippingZoneShow} edit={ShippingZoneEdit} create={ShippingZoneCreate} recordRepresentation="labelFa" />,
     ] : []),
     ...((orders || content) ? [
       <Resource key="pickup_locations" name="pickup_locations" options={{ label: "مراکز تحویل حضوری" }} icon={PinDropIcon}

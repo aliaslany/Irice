@@ -3,7 +3,8 @@ import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
-  "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations",
+  "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
+  "shipping_methods", "shipping_zones",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -45,6 +46,9 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   product_badges: { sorts: ["id", "titleFa", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
   coupons: { sorts: ["id", "code", "discountValue", "usageCount", "expiresAt", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "discountType", "isDeleted"], defaultSort: "createdAt" },
   pickup_locations: { sorts: ["id", "titleFa", "city", "province", "sortOrder", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "city", "province", "isDeleted"], defaultSort: "sortOrder" },
+  guides: { sorts: ["id", "slug", "title", "category", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "category", "isDeleted"], defaultSort: "sortOrder" },
+  shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
+  shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -88,7 +92,7 @@ const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly strin
   varieties: { grainType: ["long", "medium", "short"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
-  payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake"] },
+  payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
   returns: { status: ["requested", "approved", "rejected", "completed"] },
   users: { role: ["admin", "content", "orders", "finance"] },
 };
@@ -208,7 +212,7 @@ export const updateOrderSchema = z.object(orderShape).partial().extend({ restore
 
 export const paymentShape = {
   orderId: z.string().uuid(),
-  provider: z.enum(["zarinpal", "fake"]),
+  provider: z.enum(["zarinpal", "fake", "card_to_card", "digipay"]),
   authority: z.string().trim().max(64).optional(),
   status: z.enum(["pending", "paid", "failed"]).optional(),
   amountRial: z.coerce.number().int().min(1),
@@ -345,12 +349,61 @@ export const pickupLocationShape = {
 export const createPickupLocationSchema = z.object(pickupLocationShape).strict();
 export const updatePickupLocationSchema = z.object(pickupLocationShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
+export const guideShape = {
+  slug: z.string().trim().min(2, "شناسه آدرس (اسلاگ) الزامی است").regex(/^[a-z0-9-]+$/, "اسلاگ باید شامل حروف کوچک انگلیسی، اعداد یا خط تیره باشد"),
+  title: z.string().trim().min(3, "عنوان مقاله الزامی است و حداقل ۳ کاراکتر است"),
+  summary: z.string().trim().min(10, "خلاصه مقاله باید حداقل ۱۰ کاراکتر باشد"),
+  category: z.string().trim().min(2, "دسته‌بندی مقاله الزامی است"),
+  content: z.string().nullable().optional(),
+  sections: z.array(z.object({
+    heading: z.string().trim(),
+    paragraphs: z.array(z.string().trim()),
+    bullets: z.array(z.string().trim()).optional(),
+  })).optional(),
+  relatedSlugs: z.array(z.string()).optional(),
+  sortOrder: z.coerce.number().int().default(0),
+  isPublished: z.boolean().default(true),
+};
+export const createGuideSchema = z.object(guideShape).strict();
+export const updateGuideSchema = z.object(guideShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+const shippingMethodShape = {
+  code: z.string().min(1).max(32),
+  titleFa: z.string().min(1).max(160),
+  subtitleFa: z.string().min(1),
+  badgeFa: z.string().min(1).max(64),
+  estimatedDays: z.string().min(1).max(64),
+  extraBaseFeeRial: z.coerce.number().int().nonnegative().default(0),
+  extraPerKgRial: z.coerce.number().int().nonnegative().default(0),
+  freeShippingThresholdRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  isFreight: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().default(0),
+};
+export const createShippingMethodSchema = z.object(shippingMethodShape).strict();
+export const updateShippingMethodSchema = z.object(shippingMethodShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
+const shippingZoneShape = {
+  code: z.string().min(1).max(32),
+  labelFa: z.string().min(1).max(160),
+  provincesFa: z.string().min(1),
+  baseFeeRial: z.coerce.number().int().nonnegative().default(0),
+  perKgRial: z.coerce.number().int().nonnegative().default(0),
+  isActive: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().default(0),
+};
+export const createShippingZoneSchema = z.object(shippingZoneShape).strict();
+export const updateShippingZoneSchema = z.object(shippingZoneShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+
 // Compatibility export
 export const couponSchema = couponValidationRefinement;
 export const packagingOptionSchema = z.object(packagingOptionShape);
 export const pickupLocationSchema = z.object(pickupLocationShape);
 export const productBadgeSchema = z.object(productBadgeShape);
 export const homeGallerySchema = z.object(homeGalleryShape);
+export const guideSchema = z.object(guideShape);
+export const shippingMethodSchema = z.object(shippingMethodShape);
+export const shippingZoneSchema = z.object(shippingZoneShape);
 
 export class ValidationErrorWithIssues extends DomainError {
   public issues: z.ZodIssue[];
@@ -399,7 +452,11 @@ export function uniqueViolationToValidationError(
     field = "code";
     message = resource === "coupons"
       ? "این کد تخفیف قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
-      : "این کد محموله قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید.";
+      : resource === "shipping_methods"
+      ? "این کد روش ارسال قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
+      : resource === "shipping_zones"
+      ? "این کد منطقه ارسال قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
+      : "این کد قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید.";
   } else if (constraint.includes("slug") || detail.includes("slug")) {
     field = "slug";
     message = "این اسلاگ (شناسه یکتای آدرس) قبلاً استفاده شده است.";

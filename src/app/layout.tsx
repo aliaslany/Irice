@@ -38,6 +38,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const attrs = htmlAttributes(DEFAULT_LOCALE);
   return (
     <html {...attrs}>
+      <head>
+        {/* Google tag (gtag.js) */}
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-DRRWVFPSNB" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+
+              gtag('config', 'G-DRRWVFPSNB');
+            `,
+          }}
+        />
+      </head>
       <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
         <StorefrontFrame
           header={<HeaderClient />}

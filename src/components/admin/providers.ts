@@ -97,6 +97,7 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
     product_badges: ['list', 'show', 'create', 'edit'],
     coupons: ['list', 'show', 'create', 'edit'],
     pickup_locations: ['list', 'show', 'create', 'edit'],
+    guides: ['list', 'show', 'create', 'edit'],
   },
   orders: {
     orders: ['list', 'show', 'create', 'edit', 'fulfill'],
@@ -104,6 +105,8 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
     customers: ['list', 'show', 'create', 'edit'],
     pickup_locations: ['list', 'show', 'create', 'edit'],
     coupons: ['list', 'show'],
+    shipping_methods: ['list', 'show', 'create', 'edit'],
+    shipping_zones: ['list', 'show', 'create', 'edit'],
   },
   finance: {
     payments: ['list', 'show', 'create', 'edit', 'verify'],

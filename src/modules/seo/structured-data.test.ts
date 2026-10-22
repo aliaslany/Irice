@@ -7,6 +7,7 @@ import {
   productLd,
   returnPolicyLd,
   serializeJsonLd,
+  shippingDetailsLd,
   varietyKeywords,
   websiteLd,
   withinMetaLength,
@@ -66,11 +67,30 @@ describe("serializeJsonLd()", () => {
 });
 
 describe("returnPolicyLd()", () => {
-  it("states exactly the window the returns module enforces", () => {
+  it("states exactly the window, returnMethod and returnFees for Google Merchant listings", () => {
     expect(returnPolicyLd()).toMatchObject({
       "@type": "MerchantReturnPolicy",
       applicableCountry: "IR",
       merchantReturnDays: RETURN_WINDOW_DAYS,
+      returnMethod: "https://schema.org/ReturnByMail",
+      returnFees: "https://schema.org/FreeReturn",
+    });
+  });
+});
+
+describe("shippingDetailsLd()", () => {
+  it("provides complete delivery and destination details for Iran", () => {
+    expect(shippingDetailsLd()).toMatchObject({
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: 0,
+        currency: "IRR",
+      },
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: "IR",
+      },
     });
   });
 });
@@ -99,12 +119,35 @@ describe("breadcrumbLd()", () => {
 });
 
 describe("productLd()", () => {
-  it("emits one IRR offer per SKU, each carrying the return policy", () => {
+  it("emits one IRR offer per SKU, each carrying return policy and shipping details", () => {
     const ld = productLd(baseProduct());
     const offers = ld.offers as Record<string, unknown>[];
     expect(offers).toHaveLength(2);
     expect(offers[0]).toMatchObject({ priceCurrency: "IRR", price: 29_900_000, url: `${SITE}/lot/HSH-1405-02` });
     expect(offers[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
+    expect(offers[0]?.shippingDetails).toEqual(shippingDetailsLd());
+  });
+
+  it("does not emit invalid top-level category string that fails Google GPC validation", () => {
+    const ld = productLd(baseProduct());
+    expect(ld).not.toHaveProperty("category");
+    const props = ld.additionalProperty as { name: string; value: string }[];
+    expect(props.some((p) => p.name === "دسته‌بندی" && p.value === "برنج ایرانی")).toBe(true);
+  });
+
+  it("emits an OutOfStock offer when lots are empty so Google never sees missing offers", () => {
+    const ld = productLd(baseProduct({ lots: [] }));
+    const offers = ld.offers as Record<string, unknown>[];
+    expect(offers).toHaveLength(1);
+    expect(offers[0]).toMatchObject({
+      "@type": "Offer",
+      availability: "https://schema.org/OutOfStock",
+      price: 0,
+      priceCurrency: "IRR",
+      url: `${SITE}/rice/hashemi`,
+    });
+    expect(offers[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
+    expect(offers[0]?.shippingDetails).toEqual(shippingDetailsLd());
   });
 
   it("prefers the full description over the one-line summary", () => {

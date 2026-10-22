@@ -7,7 +7,7 @@
  * it from order_lines, the same source of truth the Rice Passport's variety
  * stamps use.
  */
-import { and, avg, count, desc, eq, isNotNull } from "drizzle-orm";
+import { and, avg, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../../db/client";
 import { customers, orderLines, orders, reviews, type Review } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
@@ -86,7 +86,7 @@ export async function getVarietyReviewSummary(varietyId: string): Promise<Variet
   const [row] = await db
     .select({ averageRating: avg(reviews.rating), reviewCount: count(reviews.id) })
     .from(reviews)
-    .where(and(eq(reviews.varietyId, varietyId), eq(reviews.isPublished, true)));
+    .where(and(eq(reviews.varietyId, varietyId), eq(reviews.isPublished, true), isNull(reviews.deletedAt)));
   return {
     averageRating: row?.averageRating ? Number(row.averageRating) : null,
     reviewCount: Number(row?.reviewCount ?? 0),
@@ -112,10 +112,11 @@ export async function listVarietyReviews(varietyId: string): Promise<DisplayRevi
       comment: reviews.comment,
       createdAt: reviews.createdAt,
       displayName: customers.displayName,
+      guestName: reviews.guestName,
     })
     .from(reviews)
-    .innerJoin(customers, eq(reviews.customerId, customers.id))
-    .where(and(eq(reviews.varietyId, varietyId), eq(reviews.isPublished, true)))
+    .leftJoin(customers, eq(reviews.customerId, customers.id))
+    .where(and(eq(reviews.varietyId, varietyId), eq(reviews.isPublished, true), isNull(reviews.deletedAt)))
     .orderBy(desc(reviews.createdAt));
 
   return rows.map((row) => ({
@@ -123,6 +124,6 @@ export async function listVarietyReviews(varietyId: string): Promise<DisplayRevi
     rating: row.rating,
     comment: row.comment,
     createdAt: row.createdAt,
-    reviewerName: row.displayName?.trim() || ANONYMOUS_REVIEWER_FA,
+    reviewerName: row.displayName?.trim() || row.guestName?.trim() || ANONYMOUS_REVIEWER_FA,
   }));
 }

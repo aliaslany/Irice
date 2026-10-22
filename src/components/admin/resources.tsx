@@ -510,7 +510,19 @@ export function PaymentList() {
       <TextField source="orderNumber" label="شماره سفارش" sx={mobileStyle} sortable={false} />
       <TomanField source="amountRial" label="مبلغ" />
       <StatusField />
-      <FunctionField source="provider" label="درگاه" render={(record) => record.provider === "zarinpal" ? "زرین‌پال" : "آزمایشی / کارت"} />
+      <FunctionField
+        source="provider"
+        label="درگاه"
+        render={(record) =>
+          record.provider === "digipay"
+            ? "دیجی‌پی (اقساطی/اعتباری)"
+            : record.provider === "zarinpal"
+            ? "زرین‌پال"
+            : record.provider === "card_to_card"
+            ? "کارت‌به‌کارت"
+            : "آزمایشی"
+        }
+      />
       <TextField source="refId" label="شماره مرجع" sx={mobileStyle} sortable={false} />
       <PersianDateField source="requestedAt" label="زمان درخواست" />
       <DeletedStatusField />
@@ -533,7 +545,9 @@ export function PaymentShow() {
             source="provider"
             label="روش پرداخت / درگاه"
             render={(record) =>
-              record.provider === "zarinpal"
+              record.provider === "digipay"
+                ? "دیجی‌پی (اقساطی / اعتباری / کیف‌پول)"
+                : record.provider === "zarinpal"
                 ? "زرین‌پال (آنلاین)"
                 : record.provider === "card_to_card"
                 ? "کارت‌به‌کارت (فیش واریزی)"
@@ -580,7 +594,19 @@ function PaymentForm() {
       <ReferenceInput source="orderId" reference="orders">
         <SelectInput optionText="orderNumber" label="سفارش مربوطه" validate={required()} fullWidth />
       </ReferenceInput>
-      <SelectInput source="provider" label="درگاه پرداخت" choices={[{ id: "zarinpal", name: "زرین‌پال" }, { id: "fake", name: "کارت‌به‌کارت / دستی / آزمایشی" }]} defaultValue="zarinpal" validate={required()} fullWidth />
+      <SelectInput
+        source="provider"
+        label="درگاه پرداخت"
+        choices={[
+          { id: "digipay", name: "دیجی‌پی (اقساطی و اعتباری)" },
+          { id: "zarinpal", name: "زرین‌پال" },
+          { id: "card_to_card", name: "کارت‌به‌کارت (فیش واریزی)" },
+          { id: "fake", name: "آزمایشی / شبیه‌ساز" },
+        ]}
+        defaultValue="digipay"
+        validate={required()}
+        fullWidth
+      />
       <TextInput source="authority" label="شناسه پرداخت / Authority" helperText="در صورت خالی ماندن خودکار ساخته می‌شود" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <SelectInput source="status" label="وضعیت تراکنش" choices={paymentStatuses} defaultValue="pending" validate={required()} fullWidth />
       <NumberInput source="amountRial" label="مبلغ تراکنش (ریال)" validate={[required(), number()]} min={1} fullWidth />
@@ -1364,3 +1390,310 @@ export function PickupLocationEdit() {
     </Edit>
   );
 }
+
+const guideFilters = [
+  search("جستجو در عنوان یا متن…"),
+  <TextInput key="category" source="category" label="دسته‌بندی" />,
+  <NullableBooleanInput key="isPublished" source="isPublished" label="وضعیت انتشار" />,
+  isDeletedFilter,
+];
+
+function GuideForm() {
+  const record = useRecordContext();
+  return (
+    <>
+      <DeletedRecordBanner />
+      <TextInput source="title" label="عنوان مقاله *" validate={[required(), minLength(3)]} fullWidth />
+      <TextInput
+        source="slug"
+        label="شناسه آدرس (Slug انگلیسی) *"
+        validate={[required(), slugValidator]}
+        helperText="شناسه یکتای آدرس مقاله در /guides/[slug] (فقط حروف کوچک انگلیسی، عدد و خط تیره)"
+        fullWidth
+      />
+      <TextInput
+        source="category"
+        label="دسته‌بندی *"
+        validate={[required()]}
+        helperText="مانند: شناخت و انتخاب برنج، پخت و نگهداری، خرید و سفارش"
+        fullWidth
+      />
+      <TextInput
+        source="summary"
+        label="خلاصه کوتاه مقاله *"
+        validate={[required(), minLength(10)]}
+        multiline
+        minRows={2}
+        fullWidth
+      />
+      <TextInput
+        source="content"
+        label="متن کامل مقاله"
+        multiline
+        minRows={8}
+        helperText="می‌توانید پاراگراف‌های مقاله را با یک سطر خالی از هم جدا کنید."
+        fullWidth
+      />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
+      <BooleanInput source="isPublished" label="منتشر شده (قابل مشاهده در سایت)" defaultValue={true} />
+    </>
+  );
+}
+
+export function GuideList() {
+  return (
+    <List title="مدیریت مقالات راهنما" filters={guideFilters} sort={{ field: "sortOrder", order: "ASC" }}>
+      <Datagrid rowClick="show">
+        <TextField source="title" label="عنوان مقاله" />
+        <TextField source="slug" label="اسلاگ" />
+        <TextField source="category" label="دسته‌بندی" />
+        <FunctionField
+          label="خلاصه"
+          render={(r: RaRecord) => {
+            const text = String(r.summary ?? "");
+            return text.length > 50 ? `${text.slice(0, 50)}…` : text;
+          }}
+        />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <BooleanField source="isPublished" label="منتشر شده" />
+        <PersianDateField source="createdAt" label="تاریخ ثبت" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </Datagrid>
+    </List>
+  );
+}
+
+export function GuideShow() {
+  return (
+    <Show title="مشاهده مقاله راهنما" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="title" label="عنوان مقاله" />
+        <TextField source="slug" label="اسلاگ" />
+        <TextField source="category" label="دسته‌بندی" />
+        <TextField source="summary" label="خلاصه" />
+        <TextField source="content" label="متن کامل" />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <BooleanField source="isPublished" label="منتشر شده" />
+        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+        <PersianDateField source="updatedAt" label="تاریخ به‌روزرسانی" />
+        <FunctionField
+          label="لینک در سایت"
+          render={(r: RaRecord) => (
+            <Button
+              variant="outlined"
+              size="small"
+              href={`/guides/${r.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              مشاهده در سایت ↗
+            </Button>
+          )}
+        />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function GuideCreate() {
+  return (
+    <Create title="افزودن مقاله راهنمای جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isPublished: true, sortOrder: 0 }}>
+        <GuideForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function GuideEdit() {
+  return (
+    <Edit title="ویرایش مقاله راهنما" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <GuideForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+const shippingMethodFilters = [
+  search("جست‌وجو در عنوان یا کد…"),
+  isDeletedFilter,
+];
+
+function ShippingMethodForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <Alert severity="info" sx={{ mb: 2 }}>
+        با غیرفعال کردن یک روش ارسال، آن روش بلافاصله از گزینه‌های تسویه‌حساب مشتریان در وبسایت حذف خواهد شد.
+      </Alert>
+      <TextInput source="titleFa" label="عنوان روش ارسال" helperText="مثلاً: ارسال با پست پیشتاز" validate={[required(), maxLength(160)]} fullWidth />
+      <TextInput source="code" label="کد یکتا (شناسه انگلیسی)" helperText="مثلاً: post, tipax, courier, freight, in_person" validate={[required(), maxLength(32)]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="badgeFa" label="نشان / برچسب" helperText="مثلاً: پست سراسری، اکسپرس، تحویل همان روز، رایگان" validate={[required(), maxLength(64)]} fullWidth />
+      <TextInput source="estimatedDays" label="مدت زمان تخمینی تحویل" helperText="مثلاً: ۲ تا ۴ روز کاری" validate={[required(), maxLength(64)]} fullWidth />
+      <TextInput source="subtitleFa" label="توضیحات تکمیلی" multiline minRows={2} helperText="توضیحاتی که زیر نام روش در سبد خرید نمایش داده می‌شود" validate={required()} fullWidth />
+      <Box sx={{ display: "flex", gap: 3, flexWrap: "wrap", my: 1 }}>
+        <BooleanInput source="isActive" label="فعال (نمایش و قابل انتخاب در وبسایت)" defaultValue={true} />
+        <BooleanInput source="isFreight" label="پس‌کرایه (پرداخت کرایه در محل پایانه باربری مقصد)" defaultValue={false} />
+      </Box>
+      <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 700 }}>
+        تعرفه‌های مازاد روش ارسال (علاوه بر نرخ منطقه):
+      </Typography>
+      <NumberInput source="extraBaseFeeRial" label="هزینه پایه اضافه (ریال)" helperText="مثلاً ۸۰,۰۰۰ ریال (۸,۰۰۰ تومان) برای تیپاکس" validate={[number()]} fullWidth />
+      <NumberInput source="extraPerKgRial" label="هزینه هر کیلوگرم اضافه (ریال)" helperText="مثلاً ۴,۰۰۰ ریال (۴۰۰ تومان) برای تیپاکس" validate={[number()]} fullWidth />
+      <NumberInput source="freeShippingThresholdRial" label="حداقل خرید برای ارسال رایگان این روش (ریال)" helperText="خالی یا ۰ یعنی از سقف پیش‌فرض سایت استفاده شود" fullWidth />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} validate={[number()]} />
+    </>
+  );
+}
+
+export function ShippingMethodList() {
+  return (
+    <List title="روش‌های ارسال" filters={shippingMethodFilters} perPage={25} sort={{ field: "sortOrder", order: "ASC" }}>
+      <Datagrid bulkActionButtons={false} rowClick="show">
+        <TextField source="titleFa" label="عنوان روش ارسال" />
+        <TextField source="code" label="کد" />
+        <TextField source="badgeFa" label="برچسب" />
+        <TextField source="estimatedDays" label="زمان تخمینی" />
+        <TomanField source="extraBaseFeeRial" label="پایه اضافه" />
+        <TomanField source="extraPerKgRial" label="هر کیلو اضافه" />
+        <TomanField source="freeShippingThresholdRial" label="سقف رایگان" />
+        <BooleanField source="isFreight" label="پس‌کرایه" />
+        <BooleanField source="isActive" label="فعال" />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </Datagrid>
+    </List>
+  );
+}
+
+export function ShippingMethodShow() {
+  return (
+    <Show title="مشاهده روش ارسال" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="titleFa" label="عنوان روش ارسال" />
+        <TextField source="code" label="کد یکتا" />
+        <TextField source="badgeFa" label="برچسب" />
+        <TextField source="estimatedDays" label="مدت زمان تخمینی" />
+        <TextField source="subtitleFa" label="توضیحات" />
+        <TomanField source="extraBaseFeeRial" label="هزینه پایه اضافه" />
+        <TomanField source="extraPerKgRial" label="هزینه هر کیلو اضافه" />
+        <TomanField source="freeShippingThresholdRial" label="سقف ارسال رایگان" />
+        <BooleanField source="isFreight" label="پس‌کرایه" />
+        <BooleanField source="isActive" label="فعال" />
+        <NumberField source="sortOrder" label="ترتیب نمایش" />
+        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+        <PersianDateField source="updatedAt" label="تاریخ به‌روزرسانی" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function ShippingMethodCreate() {
+  return (
+    <Create title="افزودن روش ارسال جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: true, isFreight: false, extraBaseFeeRial: 0, extraPerKgRial: 0, sortOrder: 0 }}>
+        <ShippingMethodForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function ShippingMethodEdit() {
+  return (
+    <Edit title="ویرایش روش ارسال" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <ShippingMethodForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+const shippingZoneFilters = [
+  search("جست‌وجو در نام منطقه یا کد یا استان…"),
+  isDeletedFilter,
+];
+
+function ShippingZoneForm() {
+  return (
+    <>
+      <DeletedRecordBanner />
+      <Alert severity="info" sx={{ mb: 2 }}>
+        تغییر هزینه پایه و نرخ هر کیلوگرم بلافاصله در محاسبه کرایه سفارش‌های مقاصد این منطقه اعمال می‌گردد.
+      </Alert>
+      <TextInput source="labelFa" label="عنوان منطقه" helperText="مثلاً: شمال کشور (مبدأ) یا تهران یا سایر استان‌ها" validate={[required(), maxLength(160)]} fullWidth />
+      <TextInput source="code" label="کد یکتا (انگلیسی)" helperText="مثلاً: north, tehran, rest_of_country" validate={[required(), maxLength(32)]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="provincesFa" label="استان‌های تحت پوشش" helperText="نام استان‌ها جداشده با کاما (مثال: گیلان، مازندران، گلستان)" multiline minRows={2} validate={required()} fullWidth />
+      <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 700 }}>
+        نرخ‌های محاسبه ارسال برای این منطقه:
+      </Typography>
+      <NumberInput source="baseFeeRial" label="هزینه پایه ورودی منطقه (ریال)" helperText="مثلاً ۲۵۰,۰۰۰ ریال (۲۵,۰۰۰ تومان)" validate={[required(), number()]} fullWidth />
+      <NumberInput source="perKgRial" label="هزینه به ازای هر کیلوگرم (ریال)" helperText="مثلاً ۱۲,۰۰۰ ریال (۱,۲۰۰ تومان)" validate={[required(), number()]} fullWidth />
+      <BooleanInput source="isActive" label="فعال" defaultValue={true} />
+      <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} validate={[number()]} />
+    </>
+  );
+}
+
+export function ShippingZoneList() {
+  return (
+    <List title="مناطق و تعرفه‌های ارسال" filters={shippingZoneFilters} perPage={25} sort={{ field: "sortOrder", order: "ASC" }}>
+      <Datagrid bulkActionButtons={false} rowClick="show">
+        <TextField source="labelFa" label="عنوان منطقه" />
+        <TextField source="code" label="کد" />
+        <TextField source="provincesFa" label="استان‌های تحت پوشش" />
+        <TomanField source="baseFeeRial" label="هزینه پایه" />
+        <TomanField source="perKgRial" label="هزینه هر کیلو" />
+        <BooleanField source="isActive" label="فعال" />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </Datagrid>
+    </List>
+  );
+}
+
+export function ShippingZoneShow() {
+  return (
+    <Show title="مشاهده منطقه ارسال" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="labelFa" label="عنوان منطقه" />
+        <TextField source="code" label="کد یکتا" />
+        <TextField source="provincesFa" label="استان‌های تحت پوشش" />
+        <TomanField source="baseFeeRial" label="هزینه پایه ورودی" />
+        <TomanField source="perKgRial" label="هزینه هر کیلوگرم" />
+        <BooleanField source="isActive" label="فعال" />
+        <NumberField source="sortOrder" label="ترتیب" />
+        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+        <PersianDateField source="updatedAt" label="تاریخ به‌روزرسانی" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function ShippingZoneCreate() {
+  return (
+    <Create title="افزودن منطقه ارسال جدید">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: true, baseFeeRial: 0, perKgRial: 0, sortOrder: 0 }}>
+        <ShippingZoneForm />
+      </SimpleForm>
+    </Create>
+  );
+}
+
+export function ShippingZoneEdit() {
+  return (
+    <Edit title="ویرایش منطقه و تعرفه ارسال" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <ShippingZoneForm />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+

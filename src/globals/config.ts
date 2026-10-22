@@ -19,6 +19,26 @@ const envSchema = z.object({
     .default("true")
     .transform((v) => v === "true"),
 
+  /** DigiPay merchant credentials */
+  DIGIPAY_CLIENT_ID: z.string().default("ir1ce-client-id"),
+  DIGIPAY_CLIENT_SECRET: z.string().default("0sJStyBO-28jG#h"),
+  DIGIPAY_USERNAME: z.string().optional(),
+  DIGIPAY_PASSWORD: z.string().optional(),
+  DIGIPAY_SANDBOX: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
+  /** Melipayamak credentials (primary SMS gateway for OTP) */
+  MELIPAYAMAK_USERNAME: z.string().min(1).optional(),
+  MELIPAYAMAK_PASSWORD: z.string().min(1).optional(),
+  MELIPAYAMAK_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ENDPOINT: z
+    .string()
+    .url()
+    .default("https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"),
+
+  /** Kavenegar credentials (fallback SMS gateway for OTP) */
   KAVENEGAR_API_KEY: z.string().min(1).optional(),
   KAVENEGAR_OTP_TEMPLATE: z.string().min(1).default("irice-otp"),
 

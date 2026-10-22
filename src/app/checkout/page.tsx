@@ -8,6 +8,12 @@ import { rial } from "../../globals/money";
 import { maxRedeemablePoints, redemptionValueRial } from "../../modules/loyalty/points";
 import { quoteShipping } from "../../modules/shipping/rate";
 import { zoneForProvince } from "../../modules/shipping/zones";
+import {
+  getActiveShippingMethods,
+  getActiveShippingZones,
+  matchZoneForProvince,
+  calculateDynamicShippingQuote,
+} from "../../modules/shipping/queries";
 import { Price, Weight } from "../../components/primitives";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { addAddressAction } from "../_actions/identity-actions";
@@ -47,21 +53,27 @@ export default async function CheckoutPage() {
   }
 
   const env = loadEnv();
-  const [customerAddresses, pickupLocations] = await Promise.all([
+  const [customerAddresses, pickupLocations, activeShippingMethods, activeShippingZones] = await Promise.all([
     db.select().from(addresses).where(eq(addresses.customerId, customer.id)),
     getActivePickupLocations(),
+    getActiveShippingMethods(),
+    getActiveShippingZones(),
   ]);
   const defaultAddress = customerAddresses.find((a) => a.isDefault) ?? customerAddresses[0];
 
   const maxPoints = maxRedeemablePoints(totals.subtotalRial, customer.pointsBalanceCache);
   const maxDiscountRial = redemptionValueRial(maxPoints);
 
-  const initialShipping = defaultAddress
-    ? quoteShipping({
+  const initialZone = defaultAddress ? matchZoneForProvince(defaultAddress.province, activeShippingZones) : null;
+  const initialMethod = activeShippingMethods[0];
+
+  const initialShipping = (defaultAddress && initialZone && initialMethod)
+    ? calculateDynamicShippingQuote({
         totalWeightG: totals.totalWeightG,
-        zone: zoneForProvince(defaultAddress.province),
+        zone: initialZone,
+        method: initialMethod,
         subtotalRial: totals.subtotalRial,
-        freeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
+        globalFreeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
       })
     : null;
 
@@ -136,6 +148,7 @@ export default async function CheckoutPage() {
           totalWeightG={totals.totalWeightG}
           initialShipping={initialShipping ? { feeRial: initialShipping.feeRial, isFree: initialShipping.isFree } : null}
           pickupLocations={pickupLocations}
+          availableShippingMethods={activeShippingMethods}
         />
       </div>
     </div>

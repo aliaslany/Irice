@@ -6,10 +6,11 @@ export interface GuideArticle {
   title: string;
   summary: string;
   category: string;
+  content?: string | null;
   sections: {
     heading: string;
     paragraphs: readonly string[];
-    bullets?: readonly string[];
+    bullets?: readonly string[] | undefined;
   }[];
   relatedSlugs: readonly string[];
 }
@@ -286,4 +287,68 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
 
 export function getGuideArticle(slug: string): GuideArticle | undefined {
   return GUIDE_ARTICLES.find((article) => article.slug === slug);
+}
+
+export async function listGuideArticles(): Promise<GuideArticle[]> {
+  try {
+    const { db } = await import("../../db/client");
+    const { guideArticles } = await import("../../db/schema/support");
+    const { and, asc, eq, isNull } = await import("drizzle-orm");
+    const rows = await db
+      .select()
+      .from(guideArticles)
+      .where(and(eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+      .orderBy(asc(guideArticles.sortOrder), asc(guideArticles.createdAt));
+
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        summary: row.summary,
+        category: row.category,
+        content: row.content,
+        sections: row.sections && row.sections.length > 0
+          ? row.sections
+          : (row.content
+              ? [{ heading: "محتوای راهنما", paragraphs: row.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) }]
+              : []),
+        relatedSlugs: row.relatedSlugs ?? [],
+      }));
+    }
+  } catch {
+    // Database may be offline during static build; fallback to static articles
+  }
+  return [...GUIDE_ARTICLES];
+}
+
+export async function getGuideArticleBySlug(slug: string): Promise<GuideArticle | undefined> {
+  try {
+    const { db } = await import("../../db/client");
+    const { guideArticles } = await import("../../db/schema/support");
+    const { and, eq, isNull } = await import("drizzle-orm");
+    const [row] = await db
+      .select()
+      .from(guideArticles)
+      .where(and(eq(guideArticles.slug, slug), eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+      .limit(1);
+
+    if (row) {
+      return {
+        slug: row.slug,
+        title: row.title,
+        summary: row.summary,
+        category: row.category,
+        content: row.content,
+        sections: row.sections && row.sections.length > 0
+          ? row.sections
+          : (row.content
+              ? [{ heading: "محتوای راهنما", paragraphs: row.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) }]
+              : []),
+        relatedSlugs: row.relatedSlugs ?? [],
+      };
+    }
+  } catch {
+    // Fallback to static articles
+  }
+  return getGuideArticle(slug);
 }

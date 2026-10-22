@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { GUIDE_ARTICLES } from "../../modules/help/content";
+import { listGuideArticles } from "../../modules/help/content";
 import { OPEN_GRAPH_BASE } from "../../modules/seo/structured-data";
 import { GuideList } from "./GuideList";
 import { BuyingGuideSection } from "../../components/BuyingGuideSection";
+
+export const revalidate = 60;
 
 const title = "راهنمای خرید و استفاده از برنج";
 const description = "راهنمای انتخاب، پخت و نگهداری برنج، شناخت شناسنامه محموله و پاسخ به پرسش‌های خرید، پرداخت، ارسال و مرجوعی در از دست.";
@@ -14,7 +16,8 @@ export const metadata: Metadata = {
   openGraph: { ...OPEN_GRAPH_BASE, title, description, url: "/guides" },
 };
 
-export default function GuidesPage() {
+export default async function GuidesPage() {
+  const articles = await listGuideArticles();
   return (
     <div>
       <section className="mb-8 max-w-3xl">
@@ -33,7 +36,7 @@ export default function GuidesPage() {
       </div>
 
       <h2 className="mb-4 text-xl font-bold">مقالات تخصصی شناخت، پخت و نگهداری</h2>
-      <GuideList articles={GUIDE_ARTICLES} />
+      <GuideList articles={articles} />
 
       <section className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-2xl border border-line/70 bg-surface-sunken/60 p-6 sm:p-8 shadow-xs">
         <div>

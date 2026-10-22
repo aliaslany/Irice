@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema, createLotSchema, updateLotSchema } from "./console-validation";
+import {
+  consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema,
+  createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema,
+  createShippingMethodSchema, updateShippingMethodSchema, createShippingZoneSchema, updateShippingZoneSchema,
+  validateFilterEnums,
+} from "./console-validation";
 
 describe("admin input validation", () => {
   it("permits safe content fields and rejects mass assignment into prices or IDs", () => {
@@ -58,4 +63,85 @@ describe("admin input validation", () => {
     url.searchParams.set("filter", JSON.stringify({ isDeleted: "invalid" }));
     expect(() => listOptions(url, "lots")).toThrow();
   });
+
+  it("validates guide articles creation and updates", () => {
+    const validGuide = {
+      slug: "choosing-rice-guide",
+      title: "راهنمای جامع انتخاب برنج",
+      summary: "چگونه بهترین برنج طارم یا هاشمی را برای خانواده خود انتخاب کنیم.",
+      category: "شناخت برنج",
+      content: "پاراگراف اول راهنما.\n\nپاراگراف دوم راهنما.",
+      sortOrder: 1,
+      isPublished: true,
+    };
+    expect(createGuideSchema.safeParse(validGuide).success).toBe(true);
+
+    // Slug validation: must not contain invalid chars like spaces or uppercase
+    expect(createGuideSchema.safeParse({ ...validGuide, slug: "Invalid Slug" }).success).toBe(false);
+    expect(createGuideSchema.safeParse({ ...validGuide, title: "ab" }).success).toBe(false); // min 3 chars
+    expect(createGuideSchema.safeParse({ ...validGuide, summary: "short" }).success).toBe(false); // min 10 chars
+
+    // Update allows partial fields
+    expect(updateGuideSchema.safeParse({ title: "عنوان ویرایش شده جدید" }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({ isPublished: false }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({ restore: true }).success).toBe(true);
+    expect(updateGuideSchema.safeParse({}).success).toBe(false); // empty refine
+  });
+
+  it("validates payment schema and filters with digipay provider", () => {
+    const validDigipayPayment = {
+      orderId: "123e4567-e89b-12d3-a456-426614174000",
+      provider: "digipay",
+      amountRial: 2500000,
+    };
+    expect(createPaymentSchema.safeParse(validDigipayPayment).success).toBe(true);
+    expect(() => validateFilterEnums("payments", { provider: "digipay" })).not.toThrow();
+  });
+
+  it("validates shipping methods creation and update schema", () => {
+    const validMethod = {
+      code: "special_courier",
+      titleFa: "ارسال اختصاصی",
+      subtitleFa: "تحویل درب منزل با هماهنگی",
+      badgeFa: "سفارشی",
+      estimatedDays: "همان روز",
+      extraBaseFeeRial: 60000,
+      extraPerKgRial: 2000,
+      freeShippingThresholdRial: 20000000,
+      isFreight: false,
+      isActive: true,
+      sortOrder: 1,
+    };
+    expect(createShippingMethodSchema.safeParse(validMethod).success).toBe(true);
+
+    // Negative amounts rejected
+    expect(createShippingMethodSchema.safeParse({ ...validMethod, extraBaseFeeRial: -100 }).success).toBe(false);
+
+    // Partial updates
+    expect(updateShippingMethodSchema.safeParse({ isActive: false }).success).toBe(true);
+    expect(updateShippingMethodSchema.safeParse({ extraBaseFeeRial: 120000 }).success).toBe(true);
+    expect(updateShippingMethodSchema.safeParse({}).success).toBe(false); // empty rejected
+  });
+
+  it("validates shipping zones creation and update schema", () => {
+    const validZone = {
+      code: "south_zone",
+      labelFa: "جنوب کشور",
+      provincesFa: "فارس، هرمزگان، بوشهر، خوزستان",
+      baseFeeRial: 380000,
+      perKgRial: 17000,
+      isActive: true,
+      sortOrder: 4,
+    };
+    expect(createShippingZoneSchema.safeParse(validZone).success).toBe(true);
+
+    // Negative rates rejected
+    expect(createShippingZoneSchema.safeParse({ ...validZone, perKgRial: -500 }).success).toBe(false);
+
+    // Updates
+    expect(updateShippingZoneSchema.safeParse({ baseFeeRial: 400000 }).success).toBe(true);
+    expect(updateShippingZoneSchema.safeParse({ provincesFa: "فارس، هرمزگان" }).success).toBe(true);
+    expect(updateShippingZoneSchema.safeParse({}).success).toBe(false);
+  });
 });
+

@@ -17,6 +17,10 @@ export interface PaymentRequestInput {
   callbackUrl: string;
   /** For a real gateway's own records; optional. */
   mobile?: string;
+  /** Associated order number or reference; optional. */
+  orderNumber?: string;
+  /** Associated order ID; optional. */
+  orderId?: string;
 }
 
 export interface PaymentRequestResult {
@@ -35,7 +39,11 @@ export interface PaymentVerifyResult {
 }
 
 export interface PaymentProvider {
-  readonly name: "zarinpal" | "fake";
+  readonly name: "zarinpal" | "fake" | "digipay" | "card_to_card";
   requestPayment(input: PaymentRequestInput): Promise<PaymentRequestResult>;
-  verifyPayment(authority: string, amountRial: Rial): Promise<PaymentVerifyResult>;
+  verifyPayment(
+    authority: string,
+    amountRial: Rial,
+    extra?: { trackingCode?: string | undefined; providerId?: string | undefined; type?: string | undefined },
+  ): Promise<PaymentVerifyResult>;
 }
