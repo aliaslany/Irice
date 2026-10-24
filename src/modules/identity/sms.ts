@@ -361,7 +361,8 @@ export class MelipayamakSmsSender implements SmsSender {
   async sendOrderPaid(data: OrderPaidNotification): Promise<void> {
     const bodyId = this.extraConfig.orderPaidBodyId;
     if (bodyId) {
-      const text = `${data.recipientName};${data.orderNumber};${data.amountToman.toLocaleString("fa-IR")};${data.refId || "موفق"}`;
+      // In Melipayamak pattern 566516: {0} recipientName, {1} orderNumber, {2} refId
+      const text = `${data.recipientName};${data.orderNumber};${data.refId || "موفق"}`;
       await this.sendPattern(data.mobile, bodyId, text);
       return;
     }
@@ -373,6 +374,7 @@ export class MelipayamakSmsSender implements SmsSender {
   async sendOrderShipped(data: OrderShippedNotification): Promise<void> {
     const bodyId = this.extraConfig.orderShippedBodyId;
     if (bodyId) {
+      // In Melipayamak pattern 566517: {0} recipientName, {1} orderNumber, {2} shippingMethod, {3} trackingCode
       const text = `${data.recipientName};${data.orderNumber};${data.shippingMethodTitle};${data.trackingCode || "-"}`;
       await this.sendPattern(data.mobile, bodyId, text);
       return;
@@ -385,7 +387,8 @@ export class MelipayamakSmsSender implements SmsSender {
   async sendOrderCancelled(data: OrderCancelledNotification): Promise<void> {
     const bodyId = this.extraConfig.orderCancelledBodyId;
     if (bodyId) {
-      const text = `${data.recipientName};${data.orderNumber};${data.reason || "لغو سفارش"}`;
+      // In Melipayamak pattern 566518: {0} recipientName, {1} orderNumber
+      const text = `${data.recipientName};${data.orderNumber}`;
       await this.sendPattern(data.mobile, bodyId, text);
       return;
     }

@@ -320,7 +320,7 @@ describe("Order lifecycle SMS notifications", () => {
     });
     const paramsCancelled = new URLSearchParams(fetchMock.mock.calls[3]![1]?.body as string);
     expect(paramsCancelled.get("bodyId")).toBe("204");
-    expect(paramsCancelled.get("text")).toContain("عدم تایید پرداخت");
+    expect(paramsCancelled.get("text")).toBe("علی اصلانی;IR-1234");
   });
 
   it("Melipayamak falls back to plain SMS when bodyId is not configured", async () => {
