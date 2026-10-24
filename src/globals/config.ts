@@ -37,6 +37,7 @@ const envSchema = z.object({
   MELIPAYAMAK_ORDER_PAID_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ORDER_SHIPPED_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ORDER_CANCELLED_BODY_ID: z.string().min(1).optional(),
+  MELIPAYAMAK_ORDER_SUSPENDED_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ENDPOINT: z
     .string()
     .url()
@@ -50,6 +51,7 @@ const envSchema = z.object({
   KAVENEGAR_ORDER_PAID_TEMPLATE: z.string().min(1).optional(),
   KAVENEGAR_ORDER_SHIPPED_TEMPLATE: z.string().min(1).optional(),
   KAVENEGAR_ORDER_CANCELLED_TEMPLATE: z.string().min(1).optional(),
+  KAVENEGAR_ORDER_SUSPENDED_TEMPLATE: z.string().min(1).optional(),
   KAVENEGAR_SENDER: z.string().min(1).optional(),
 
   SUPPORT_PHONE_PRIMARY: z.string().default("09917540350"),

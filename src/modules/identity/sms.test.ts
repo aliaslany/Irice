@@ -277,6 +277,7 @@ describe("Order lifecycle SMS notifications", () => {
       orderPaidBodyId: "202",
       orderShippedBodyId: "203",
       orderCancelledBodyId: "204",
+      orderSuspendedBodyId: "205",
     });
 
     await sender.sendOrderPlaced({
@@ -321,6 +322,16 @@ describe("Order lifecycle SMS notifications", () => {
     const paramsCancelled = new URLSearchParams(fetchMock.mock.calls[3]![1]?.body as string);
     expect(paramsCancelled.get("bodyId")).toBe("204");
     expect(paramsCancelled.get("text")).toBe("علی اصلانی;IR-1234");
+
+    await sender.sendOrderSuspended({
+      mobile: "09121112233",
+      recipientName: "علی اصلانی",
+      orderNumber: "IR-1234",
+      reason: "نقص در اطلاعات",
+    });
+    const paramsSuspended = new URLSearchParams(fetchMock.mock.calls[4]![1]?.body as string);
+    expect(paramsSuspended.get("bodyId")).toBe("205");
+    expect(paramsSuspended.get("text")).toBe("علی اصلانی;IR-1234;نقص در اطلاعات");
   });
 
   it("Melipayamak falls back to plain SMS when bodyId is not configured", async () => {

@@ -159,6 +159,7 @@ function ResendOrderSmsAction() {
   const [stage, setStage] = useState(
     record?.status === "fulfilled" ? "shipped" : record?.status === "paid" ? "paid" : "placed"
   );
+  const [reason, setReason] = useState("نقص در آدرس یا نیاز به هماهنگی");
   const [error, setError] = useState("");
 
   if (!record) return null;
@@ -169,7 +170,10 @@ function ResendOrderSmsAction() {
     try {
       await apiRequest(`/api/admin/orders/${encodeURIComponent(record.id)}/resend_sms`, {
         method: "POST",
-        body: JSON.stringify({ stage }),
+        body: JSON.stringify({
+          stage,
+          reason: stage === "suspended" ? reason : undefined,
+        }),
       });
       setOpen(false);
       notify("پیامک اطلاع‌رسانی با موفقیت برای خریدار ارسال شد.", { type: "success" });
@@ -204,8 +208,21 @@ function ResendOrderSmsAction() {
               <MenuItem value="paid">تأیید سفارش و پرداخت موفق (Order Paid)</MenuItem>
               <MenuItem value="shipped">ارسال محموله و کد رهگیری (Order Shipped)</MenuItem>
               <MenuItem value="cancelled">لغو سفارش (Order Cancelled)</MenuItem>
+              <MenuItem value="suspended">تعلیق سفارش (Order Suspended)</MenuItem>
             </Select>
           </FormControl>
+          {stage === "suspended" && (
+            <TextField
+              fullWidth
+              margin="normal"
+              label="علت تعلیق سفارش"
+              placeholder="مثال: نقص در اطلاعات یا نیاز به هماهنگی"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={busy}
+              helperText="این متن به عنوان علت تعلیق در الگوی پیامک جایگذاری می‌شود."
+            />
+          )}
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
         </DialogContent>
         <DialogActions>

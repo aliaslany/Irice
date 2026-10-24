@@ -46,12 +46,20 @@ export interface OrderCancelledNotification {
   reason?: string | undefined;
 }
 
+export interface OrderSuspendedNotification {
+  mobile: string;
+  recipientName: string;
+  orderNumber: string;
+  reason: string;
+}
+
 export interface SmsSender {
   sendOtp(mobile: string, code: string): Promise<void>;
   sendOrderPlaced?(data: OrderPlacedNotification): Promise<void>;
   sendOrderPaid?(data: OrderPaidNotification): Promise<void>;
   sendOrderShipped?(data: OrderShippedNotification): Promise<void>;
   sendOrderCancelled?(data: OrderCancelledNotification): Promise<void>;
+  sendOrderSuspended?(data: OrderSuspendedNotification): Promise<void>;
 }
 
 export class ConsoleSmsSender implements SmsSender {
@@ -91,6 +99,13 @@ export class ConsoleSmsSender implements SmsSender {
       `[sms:order_cancelled] to ${data.mobile}: سفارش شما به شماره ${data.orderNumber} لغو شد.${reasonDesc} پشتیبانی از دست: ۰۹۹۱۷۵۴۰۳۵۰`
     );
   }
+
+  async sendOrderSuspended(data: OrderSuspendedNotification): Promise<void> {
+    // eslint-disable-next-line no-console
+    console.log(
+      `[sms:order_suspended] to ${data.mobile}: مشتری گرامی ${data.recipientName}، سفارش ${data.orderNumber} به علت ${data.reason} تعلیق گردید. از دست: azdast.ir`
+    );
+  }
 }
 
 export interface KavenegarConfig {
@@ -98,6 +113,7 @@ export interface KavenegarConfig {
   orderPaidTemplate?: string | undefined;
   orderShippedTemplate?: string | undefined;
   orderCancelledTemplate?: string | undefined;
+  orderSuspendedTemplate?: string | undefined;
   sender?: string | undefined;
 }
 
@@ -201,6 +217,19 @@ export class KavenegarSmsSender implements SmsSender {
     const text = `از دست\nسفارش شما با شماره ${data.orderNumber} لغو گردید.${reason}\nپشتیبانی: ۰۹۹۱۷۵۴۰۳۵۰`;
     await this.sendSimpleSms(data.mobile, text);
   }
+
+  async sendOrderSuspended(data: OrderSuspendedNotification): Promise<void> {
+    if (this.config.orderSuspendedTemplate) {
+      await this.sendLookup(data.mobile, this.config.orderSuspendedTemplate, {
+        token: data.recipientName.replace(/\s+/g, "-"),
+        token2: data.orderNumber,
+        token3: data.reason.replace(/\s+/g, "-"),
+      });
+      return;
+    }
+    const text = `از دست\nمشتری گرامی ${data.recipientName}، سفارش شما با شماره ${data.orderNumber} به علت ${data.reason} تعلیق شده است. لطفا جهت پیگیری به بخش سفارشات خود مراجعه نمایید.\nazdast.ir`;
+    await this.sendSimpleSms(data.mobile, text);
+  }
 }
 
 export const MELIPAYAMAK_ERROR_MESSAGES: Record<number, string> = {
@@ -236,6 +265,7 @@ export interface MelipayamakExtraConfig {
   orderPaidBodyId?: number | string | undefined;
   orderShippedBodyId?: number | string | undefined;
   orderCancelledBodyId?: number | string | undefined;
+  orderSuspendedBodyId?: number | string | undefined;
   fromNumber?: string | undefined;
 }
 
@@ -396,6 +426,18 @@ export class MelipayamakSmsSender implements SmsSender {
     const text = `از دست\nسفارش شما با شماره ${data.orderNumber} لغو گردید.${reason}\nپشتیبانی: ۰۹۹۱۷۵۴۰۳۵۰`;
     await this.sendPlainSms(data.mobile, text);
   }
+
+  async sendOrderSuspended(data: OrderSuspendedNotification): Promise<void> {
+    const bodyId = this.extraConfig.orderSuspendedBodyId;
+    if (bodyId) {
+      // In Melipayamak pattern 566519: {0} recipientName, {1} orderNumber, {2} reason
+      const text = `${data.recipientName};${data.orderNumber};${data.reason}`;
+      await this.sendPattern(data.mobile, bodyId, text);
+      return;
+    }
+    const text = `از دست\nمشتری گرامی ${data.recipientName}، سفارش شما با شماره ${data.orderNumber} به علت ${data.reason} تعلیق شده است. لطفا برای بررسی و تکمیل سفارش به بخش سفارشات خود مراجعه فرمایید.\nazdast.ir`;
+    await this.sendPlainSms(data.mobile, text);
+  }
 }
 
 export class FallbackSmsSender implements SmsSender {
@@ -447,6 +489,10 @@ export class FallbackSmsSender implements SmsSender {
   async sendOrderCancelled(data: OrderCancelledNotification): Promise<void> {
     await this.dispatch("sendOrderCancelled", data.mobile, (s) => (s.sendOrderCancelled ? s.sendOrderCancelled(data) : Promise.resolve()));
   }
+
+  async sendOrderSuspended(data: OrderSuspendedNotification): Promise<void> {
+    await this.dispatch("sendOrderSuspended", data.mobile, (s) => (s.sendOrderSuspended ? s.sendOrderSuspended(data) : Promise.resolve()));
+  }
 }
 
 export function defaultSmsSender(): SmsSender {
@@ -460,6 +506,7 @@ export function defaultSmsSender(): SmsSender {
     orderPaidBodyId: process.env.MELIPAYAMAK_ORDER_PAID_BODY_ID,
     orderShippedBodyId: process.env.MELIPAYAMAK_ORDER_SHIPPED_BODY_ID,
     orderCancelledBodyId: process.env.MELIPAYAMAK_ORDER_CANCELLED_BODY_ID,
+    orderSuspendedBodyId: process.env.MELIPAYAMAK_ORDER_SUSPENDED_BODY_ID,
     fromNumber: process.env.MELIPAYAMAK_FROM_NUMBER,
   };
 
@@ -470,6 +517,7 @@ export function defaultSmsSender(): SmsSender {
     orderPaidTemplate: process.env.KAVENEGAR_ORDER_PAID_TEMPLATE,
     orderShippedTemplate: process.env.KAVENEGAR_ORDER_SHIPPED_TEMPLATE,
     orderCancelledTemplate: process.env.KAVENEGAR_ORDER_CANCELLED_TEMPLATE,
+    orderSuspendedTemplate: process.env.KAVENEGAR_ORDER_SUSPENDED_TEMPLATE,
     sender: process.env.KAVENEGAR_SENDER,
   };
 
@@ -536,5 +584,15 @@ export async function notifyOrderCancelled(data: OrderCancelledNotification): Pr
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error("[sms:order_cancelled:failed]", err);
+  }
+}
+
+export async function notifyOrderSuspended(data: OrderSuspendedNotification): Promise<void> {
+  try {
+    const sender = defaultSmsSender();
+    if (sender.sendOrderSuspended) await sender.sendOrderSuspended(data);
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[sms:order_suspended:failed]", err);
   }
 }

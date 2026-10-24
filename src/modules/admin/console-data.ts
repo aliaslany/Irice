@@ -13,7 +13,7 @@ import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
 import { markOrderFulfilled, type FulfillOrderShippingDetails } from "./operations";
-import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCancelled } from "../identity/sms";
+import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCancelled, notifyOrderSuspended } from "../identity/sms";
 import { grams, PACK_SIZES_G } from "../../globals/weight";
 import { fromToman, rial } from "../../globals/money";
 import { derivePrice, roundToDisplayStep } from "../pricing/price";
@@ -1191,7 +1191,8 @@ export async function fulfillConsoleOrder(
 export async function resendConsoleOrderSms(
   id: string,
   actor: AdminIdentity,
-  stage?: "placed" | "paid" | "shipped" | "cancelled",
+  stage?: "placed" | "paid" | "shipped" | "cancelled" | "suspended",
+  reason?: string,
 ) {
   assertAdminPermission(actor, "orders", "show");
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
@@ -1200,7 +1201,14 @@ export async function resendConsoleOrderSms(
   const targetStage =
     stage || (order.status === "fulfilled" ? "shipped" : order.status === "paid" ? "paid" : "placed");
 
-  if (targetStage === "shipped") {
+  if (targetStage === "suspended") {
+    await notifyOrderSuspended({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+      reason: reason || "نقص در اطلاعات یا نیاز به هماهنگی",
+    });
+  } else if (targetStage === "shipped") {
     const methodCode = order.shippingMethod;
     const methodTitle =
       methodCode === "tipax"

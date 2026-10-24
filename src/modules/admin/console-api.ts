@@ -189,8 +189,8 @@ export async function handleConsoleAction(request: Request, rawResource: string,
           ? await fulfillConsoleOrder(id, actor, shippingDetails)
           : await fulfillConsoleOrder(id, actor);
       } else {
-        const { stage } = validated(resendSmsActionSchema, input);
-        data = await resendConsoleOrderSms(id, actor, stage);
+        const { stage, reason } = validated(resendSmsActionSchema, input);
+        data = await resendConsoleOrderSms(id, actor, stage, reason);
       }
     } else if (resource === "payments") {
       validated(emptyActionSchema, input);

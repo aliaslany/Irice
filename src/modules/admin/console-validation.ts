@@ -220,7 +220,8 @@ export const fulfillOrderActionSchema = z.object({
 }).strict();
 
 export const resendSmsActionSchema = z.object({
-  stage: z.enum(["placed", "paid", "shipped", "cancelled"]).optional(),
+  stage: z.enum(["placed", "paid", "shipped", "cancelled", "suspended"]).optional(),
+  reason: z.string().trim().max(160).optional(),
 }).strict();
 
 export const paymentShape = {
