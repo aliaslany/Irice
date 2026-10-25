@@ -63,6 +63,7 @@ interface ResourceQuery {
   columns: Record<string, AnyPgColumn>;
   search: AnyPgColumn[];
   join?: { table: PgTable; on: SQL };
+  joins?: Array<{ table: PgTable; on: SQL }>;
 }
 
 function resourceQuery(resource: ConsoleResource): ResourceQuery {
@@ -94,7 +95,10 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         fields: { ...getTableColumns(skus), lotCode: lots.code, varietyNameFa: varieties.nameFa },
         columns: getTableColumns(skus),
         search: [skus.barcode, lots.code, varieties.nameFa],
-        join: { table: lots, on: eq(skus.lotId, lots.id) },
+        joins: [
+          { table: lots, on: eq(skus.lotId, lots.id) },
+          { table: varieties, on: eq(lots.varietyId, varieties.id) },
+        ],
       };
     case "orders":
       return {
@@ -276,6 +280,12 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
     query.leftJoin(config.join.table, config.join.on);
     countQuery.leftJoin(config.join.table, config.join.on);
   }
+  if (config.joins) {
+    for (const j of config.joins) {
+      query.leftJoin(j.table, j.on);
+      countQuery.leftJoin(j.table, j.on);
+    }
+  }
   const [data, totals] = await Promise.all([
     query.where(where).orderBy(options.order === "ASC" ? asc(sortColumn) : desc(sortColumn), asc(idColumn)).limit(options.perPage).offset((options.page - 1) * options.perPage),
     countQuery.where(where),
@@ -289,6 +299,11 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
   if (!idColumn) throw new DomainError("NOT_FOUND");
   const query = db.select(config.fields).from(config.table).$dynamic();
   if (config.join) query.leftJoin(config.join.table, config.join.on);
+  if (config.joins) {
+    for (const j of config.joins) {
+      query.leftJoin(j.table, j.on);
+    }
+  }
   const [record] = await query.where(eq(idColumn, id)).limit(1);
   if (!record) throw new DomainError("NOT_FOUND");
   if (actor && actor.role !== "admin" && record.deletedAt) {
