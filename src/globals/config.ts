@@ -32,6 +32,7 @@ const envSchema = z.object({
   /** Melipayamak credentials (primary SMS gateway for OTP and order notifications) */
   MELIPAYAMAK_USERNAME: z.string().min(1).optional(),
   MELIPAYAMAK_PASSWORD: z.string().min(1).optional(),
+  MELIPAYAMAK_API_KEY: z.string().min(1).optional(),
   MELIPAYAMAK_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ORDER_PLACED_BODY_ID: z.string().min(1).optional(),
   MELIPAYAMAK_ORDER_PAID_BODY_ID: z.string().min(1).optional(),

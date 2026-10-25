@@ -286,6 +286,7 @@ export class MelipayamakSmsSender implements SmsSender {
     const params = new URLSearchParams({
       username: this.username,
       password: this.password,
+      apiKey: this.password,
       text: textArgs,
       to: mobile,
       bodyId: String(bodyId),
@@ -336,6 +337,7 @@ export class MelipayamakSmsSender implements SmsSender {
     const params = new URLSearchParams({
       username: this.username,
       password: this.password,
+      apiKey: this.password,
       to: mobile,
       from,
       text,
@@ -497,7 +499,7 @@ export class FallbackSmsSender implements SmsSender {
 
 export function defaultSmsSender(): SmsSender {
   const meliUser = process.env.MELIPAYAMAK_USERNAME;
-  const meliPass = process.env.MELIPAYAMAK_PASSWORD;
+  const meliPass = process.env.MELIPAYAMAK_API_KEY || process.env.MELIPAYAMAK_PASSWORD;
   const meliBodyId = process.env.MELIPAYAMAK_BODY_ID;
   const meliEndpoint = process.env.MELIPAYAMAK_ENDPOINT;
 
