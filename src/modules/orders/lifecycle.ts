@@ -29,6 +29,7 @@ const TRANSITIONS: Record<OrderStatus, Partial<Record<OrderEvent, OrderStatus>>>
   pending_payment: {
     pay_success: "paid",
     pay_fail: "payment_failed",
+    retry_payment: "pending_payment",
     expire: "cancelled",
   },
   payment_failed: {

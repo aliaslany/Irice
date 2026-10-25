@@ -45,9 +45,9 @@ export function fromToman(toman: number): Rial {
   return rial(Math.round(toman * RIAL_PER_TOMAN));
 }
 
-/** Exact only when the amount is a whole number of Toman; use for display. */
+/** Convert Rial to Toman. Always rounds to an integer Toman for display and payment gateways. */
 export function toToman(amount: Rial): number {
-  return amount / RIAL_PER_TOMAN;
+  return Math.round(amount / RIAL_PER_TOMAN);
 }
 
 export function addRial(...amounts: Rial[]): Rial {
@@ -144,12 +144,12 @@ export interface FormatMoneyOptions {
 
 const UNIT_LABEL_FA = { toman: "تومان", rial: "ریال" } as const;
 
-/** Format money for display. Grouping uses the fa-IR locale separator. */
+/** Format money for display. Grouping uses the fa-IR locale separator (3-digit grouping). */
 export function formatMoney(amount: Rial, options: FormatMoneyOptions = {}): string {
   const { unit = "toman", persianDigits = true, withLabel = true } = options;
-  const value = unit === "toman" ? toToman(amount) : (amount as number);
+  const value = unit === "toman" ? toToman(amount) : Math.round(amount as number);
   const formatted = new Intl.NumberFormat(persianDigits ? "fa-IR" : "en-US", {
-    maximumFractionDigits: 1,
+    maximumFractionDigits: 0,
     useGrouping: true,
   }).format(value);
   return withLabel ? `${formatted} ${UNIT_LABEL_FA[unit]}` : formatted;

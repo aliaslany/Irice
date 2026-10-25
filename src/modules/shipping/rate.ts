@@ -5,7 +5,7 @@
  * `f(total_grams, destination_zone, method)`, not per line item — a 20kg bag *is*
  * the cost model.
  */
-import { addRial, mulRatioRial, rial, subRial, type Rial } from "../../globals/money";
+import { addRial, mulRatioRial, rial, subRial, RIAL_PER_TOMAN, type Rial } from "../../globals/money";
 import { GRAMS_PER_KG, type Grams } from "../../globals/weight";
 import type { ShippingZone, ShippingMethodCode } from "./zones";
 
@@ -55,8 +55,11 @@ export function quoteShipping(input: QuoteShippingInput): ShippingQuote {
     mulRatioRial(perKg, totalWeightG, GRAMS_PER_KG, "ceil"),
   );
 
+  // In Iranian commerce, all customer fees must resolve to whole Tomans (multiples of 10 Rials)
+  const normalizedRaw = rial(Math.ceil(raw / RIAL_PER_TOMAN) * RIAL_PER_TOMAN);
+
   const qualifiesForFree = freeShippingThresholdRial > 0 && subtotalRial >= freeShippingThresholdRial;
-  const feeRial = qualifiesForFree ? rial(0) : raw;
+  const feeRial = qualifiesForFree ? rial(0) : normalizedRaw;
 
   const remainingToFreeRial =
     freeShippingThresholdRial > 0 && !qualifiesForFree

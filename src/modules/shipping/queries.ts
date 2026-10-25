@@ -13,7 +13,7 @@ import {
   type ShippingMethodRow,
   type ShippingZoneRow,
 } from "../../db/schema/shipping";
-import { addRial, mulRatioRial, rial, subRial, type Rial } from "../../globals/money";
+import { addRial, mulRatioRial, rial, subRial, RIAL_PER_TOMAN, type Rial } from "../../globals/money";
 import { GRAMS_PER_KG, type Grams } from "../../globals/weight";
 import {
   SHIPPING_METHODS,
@@ -266,12 +266,15 @@ export function calculateDynamicShippingQuote(input: DynamicShippingQuoteInput):
     mulRatioRial(perKg, totalWeightG, GRAMS_PER_KG, "ceil"),
   );
 
+  // In Iranian commerce, all customer fees must resolve to whole Tomans (multiples of 10 Rials)
+  const normalizedFee = rial(Math.ceil(rawFee / RIAL_PER_TOMAN) * RIAL_PER_TOMAN);
+
   const effectiveThreshold = methodFreeThreshold !== null && methodFreeThreshold > 0
     ? methodFreeThreshold
     : globalFreeShippingThresholdRial;
 
   const qualifiesForFree = effectiveThreshold > 0 && subtotalRial >= effectiveThreshold;
-  const feeRial = qualifiesForFree ? rial(0) : rawFee;
+  const feeRial = qualifiesForFree ? rial(0) : normalizedFee;
 
   const remainingToFreeRial =
     effectiveThreshold > 0 && !qualifiesForFree

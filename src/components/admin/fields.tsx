@@ -51,7 +51,7 @@ export function formatToman(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   const rial = Number(value);
   return Number.isFinite(rial)
-    ? `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 }).format(rial / 10)} تومان`
+    ? `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 0, useGrouping: true }).format(Math.round(rial / 10))} تومان`
     : "—";
 }
 

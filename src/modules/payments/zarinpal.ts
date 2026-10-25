@@ -50,7 +50,7 @@ export class ZarinpalProvider implements PaymentProvider {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         merchant_id: this.merchantId,
-        amount: toToman(input.amountRial),
+        amount: Math.round(toToman(input.amountRial)),
         description: input.description,
         callback_url: input.callbackUrl,
         ...(input.mobile ? { metadata: { mobile: input.mobile } } : {}),
@@ -74,7 +74,7 @@ export class ZarinpalProvider implements PaymentProvider {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         merchant_id: this.merchantId,
-        amount: toToman(amountRial),
+        amount: Math.round(toToman(amountRial)),
         authority,
       }),
     });

@@ -119,4 +119,19 @@ describe("formatMoney()", () => {
   it("can render Latin digits without a label", () => {
     expect(formatMoney(fromToman(1500), { persianDigits: false, withLabel: false })).toBe("1,500");
   });
+
+  it("never leaks decimal fractions and groups every 3 digits from the right", () => {
+    // 250,006 rials = 25,000.6 toman, should format as 25,001 without decimal point
+    const shipping = formatMoney(rial(250_006));
+    expect(shipping).not.toContain("٫");
+    expect(shipping).not.toContain(".");
+    expect(shipping).toContain("۲۵٬۰۰۱");
+
+    const total = formatMoney(rial(6_550_006));
+    expect(total).not.toContain("٫");
+    expect(total).not.toContain(".");
+    expect(total).toContain("۶۵۵٬۰۰۱");
+
+    expect(toToman(rial(6_550_006))).toBe(655_001);
+  });
 });

@@ -8,10 +8,11 @@ import { Price, Weight } from "../../../components/primitives";
 import { formatJalali } from "../../../globals/date";
 import { toPersianDigits } from "../../../globals/digits";
 import { getCurrentCustomer } from "../../lib/session";
-import { cancelOrderAction, retryPaymentAction } from "../../_actions/checkout-actions";
+import { cancelOrderAction } from "../../_actions/checkout-actions";
 import { checkReturnEligibility } from "../../../modules/returns/eligibility";
 import { getReturnRequestForOrder } from "../../../modules/returns/returns";
 import { ReturnRequestForm } from "./ReturnRequestForm";
+import { RetryPaymentButton } from "./RetryPaymentButton";
 
 export const metadata: Metadata = { title: "جزئیات سفارش", robots: { index: false } };
 
@@ -222,13 +223,8 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         </section>
       )}
 
-      {order.status === "payment_failed" && (
-        <form action={retryPaymentAction} className="mb-4">
-          <input type="hidden" name="orderId" value={order.id} />
-          <button type="submit" className="w-full rounded-md bg-brand px-4 py-3 font-semibold text-white">
-            تلاش دوباره برای پرداخت
-          </button>
-        </form>
+      {(order.status === "payment_failed" || (order.status === "pending_payment" && order.paymentMethod !== "card_to_card")) && (
+        <RetryPaymentButton orderId={order.id} amountRial={order.totalRial} />
       )}
 
       {(order.status === "pending_payment" || order.status === "payment_failed") && (

@@ -69,6 +69,7 @@ export function CheckoutForm({
   const [shipping, setShipping] = useState(initialShipping);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isNavigatingToGateway, setIsNavigatingToGateway] = useState(false);
 
   // Coupon state
   const [couponInput, setCouponInput] = useState("");
@@ -155,8 +156,20 @@ export function CheckoutForm({
 
   async function handleSubmit(formData: FormData) {
     setError(null);
-    const result = await placeOrderAction(formData);
-    if (result && !result.ok) setError(result.error ?? "خطایی رخ داد.");
+    setIsNavigatingToGateway(true);
+    try {
+      const result = await placeOrderAction(formData);
+      if (result && !result.ok) {
+        setError(result.error ?? "خطایی رخ داد.");
+        setIsNavigatingToGateway(false);
+      }
+    } catch (err: unknown) {
+      if ((err as { digest?: string })?.digest?.startsWith?.("NEXT_REDIRECT")) {
+        return;
+      }
+      setError(err instanceof Error ? err.message : "خطایی در ثبت سفارش رخ داد.");
+      setIsNavigatingToGateway(false);
+    }
   }
 
   async function handleReceiptUpload(file: File | undefined) {
@@ -642,7 +655,17 @@ export function CheckoutForm({
         </dl>
 
         {paymentMethod !== "card_to_card" ? (
-          <form action={handleSubmit} className="mt-5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway) return;
+              const formData = new FormData(e.currentTarget);
+              startTransition(async () => {
+                await handleSubmit(formData);
+              });
+            }}
+            className="mt-5"
+          >
             <input type="hidden" name="cartId" value={cartId} />
             <input type="hidden" name="addressId" value={addressId} />
             <input type="hidden" name="deliveryMethod" value={deliveryMethod} />
@@ -653,14 +676,14 @@ export function CheckoutForm({
             <input type="hidden" name="paymentMethod" value={paymentMethod} />
             <button
               type="submit"
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
+              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
               className={`btn-press flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 font-bold text-white shadow-xs transition disabled:opacity-50 ${
                 paymentMethod === "digipay"
                   ? "bg-blue-600 hover:bg-blue-700 active:bg-blue-800"
                   : "bg-brand hover:bg-brand-strong active:bg-brand-strong"
               }`}
             >
-              {isPending ? (
+              {isPending || isNavigatingToGateway ? (
                 <span>
                   {paymentMethod === "digipay"
                     ? "در حال اتصال به درگاه دیجی‌پی…"
@@ -693,10 +716,10 @@ export function CheckoutForm({
                 setModalValidationError(null);
                 setIsReceiptModalOpen(true);
               }}
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending}
+              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
             >
-              {isPending ? (
+              {isPending || isNavigatingToGateway ? (
                 <span>در حال ثبت سفارش…</span>
               ) : (
                 <>
@@ -852,6 +875,54 @@ export function CheckoutForm({
               >
                 {isPending ? "در حال ثبت سفارش…" : "تأیید فیش و ثبت نهایی سفارش"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Payment Gateway Loading/Waiting Overlay */}
+      {isNavigatingToGateway && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div
+            className="w-full max-w-sm rounded-2xl bg-surface p-7 text-center shadow-2xl border border-line flex flex-col items-center animate-in zoom-in-95 duration-200"
+            dir="rtl"
+          >
+            <div className="relative mb-5 flex items-center justify-center">
+              <div className="absolute h-24 w-24 rounded-full bg-brand/20 animate-ping duration-1000" />
+              <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-brand/10 border-2 border-brand/30 shadow-inner">
+                <svg className="animate-spin absolute h-20 w-20 text-brand" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-15" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2.5" />
+                  <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                <svg className="h-8 w-8 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+              </div>
+            </div>
+
+            <h3 className="text-lg font-bold text-ink">
+              {paymentMethod === "digipay"
+                ? "در حال اتصال به درگاه دیجی‌پی…"
+                : paymentMethod === "card_to_card"
+                ? "در حال ثبت سفارش و اطلاعات فیش…"
+                : "در حال انتقال امن به درگاه بانکی…"}
+            </h3>
+
+            <p className="mt-2 text-xs sm:text-sm text-muted leading-relaxed">
+              {paymentMethod === "card_to_card"
+                ? "لطفاً چند لحظه شکیبا باشید، اطلاعات سفارش و فیش واریزی شما در حال ثبت است."
+                : "در حال اتصال مستقیم به درگاه پرداخت شاپرک هستیم. لطفاً چند لحظه شکیبا باشید."}
+            </p>
+
+            <div className="mt-4 w-full rounded-xl bg-surface-sunken p-3 text-xs text-muted flex items-center justify-between border border-line/60">
+              <span>مبلغ نهایی سفارش:</span>
+              <span className="font-bold text-sm text-brand-strong">
+                <Price amountRial={totalRial} />
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2 border border-amber-200/70">
+              <span>⚠️</span>
+              <span>لطفاً صفحه را نبندید و دکمه بازگشت را نزنید.</span>
             </div>
           </div>
         </div>
