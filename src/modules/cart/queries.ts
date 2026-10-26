@@ -4,19 +4,20 @@
  * A cart line stores only (variety, pack size, quantity) — see cart.ts for
  * why. Every read here re-resolves the current price and availability
  * against today's sellable lots, using the exact same FEFO ordering
- * (`allocatePacksFefo`) that checkout will use, so what the cart shows is
+ * (`allocateCartForCheckout`) that checkout will use, so what the cart shows is
  * what checkout is actually about to charge, not an approximation of it.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { cartItems, carts, lots, skus, varieties, type Cart } from "../../db/schema/index";
-import { rial, type Rial } from "../../globals/money";
+import { addRial, rial } from "../../globals/money";
+import { DomainError } from "../../globals/errors";
 import { grams, type Grams } from "../../globals/weight";
-import { allocatePacksFefo, type AllocatableLot } from "../inventory/allocate";
+import { allocateCartForCheckout } from "../checkout/allocation";
 import { clampQuantity, type ResolvedCartLine } from "./cart";
 
-const isSellableLot = and(eq(lots.status, "active"), gt(sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`, 0));
+const isSellableLot = and(eq(lots.status, "active"), isNull(lots.deletedAt), gt(sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`, 0));
 
 export async function getOrCreateCartByToken(token: string | undefined): Promise<Cart> {
   if (token) {
@@ -95,54 +96,46 @@ export async function resolveCartLines(
 
   const varietyIds = [...new Set(items.map((i) => i.varietyId))];
   const [varietyRows, lotRows] = await Promise.all([
-    db.select().from(varieties).where(inArray(varieties.id, varietyIds)),
+    db.select().from(varieties).where(and(inArray(varieties.id, varietyIds), eq(varieties.isPublished, true), isNull(varieties.deletedAt))),
     db.select().from(lots).where(and(inArray(lots.varietyId, varietyIds), isSellableLot)),
   ]);
   const skuRows = lotRows.length
     ? await db
         .select()
         .from(skus)
-        .where(and(eq(skus.isActive, true), inArray(skus.lotId, lotRows.map((l) => l.id))))
+        .where(and(eq(skus.isActive, true), isNull(skus.deletedAt), inArray(skus.lotId, lotRows.map((l) => l.id))))
     : [];
 
   const varietyById = new Map(varietyRows.map((v) => [v.id, v]));
 
-  return items.map((item) => {
+  // Checkout allocates in stable item-ID order. Carry each successful line's
+  // grams forward so different pack sizes cannot promise the same stock.
+  const allocatedGByLot = new Map<string, number>();
+  const resolvedByItemId = new Map<string, ResolvedCartLine & { itemId: string }>();
+  for (const item of [...items].sort((a, b) => a.id.localeCompare(b.id))) {
     const variety = varietyById.get(item.varietyId);
-    const varietyLots = lotRows
-      .filter((l) => l.varietyId === item.varietyId)
-      .sort((a, b) => a.harvestYear - b.harvestYear || a.code.localeCompare(b.code));
-
-    const allocatable: AllocatableLot[] = varietyLots.map((l) => ({
-      id: l.id,
-      harvestYear: l.harvestYear,
-      quantityOnHandG: grams(l.quantityOnHandG),
-      quantityReservedG: grams(l.quantityReservedG),
-      status: l.status,
-    }));
-
-    let isAvailable = variety !== undefined;
-    if (isAvailable) {
+    let quote: ReturnType<typeof allocateCartForCheckout> | undefined;
+    if (variety) {
       try {
-        allocatePacksFefo(allocatable, item.packSizeG, item.quantity);
-      } catch {
-        isAvailable = false;
+        quote = allocateCartForCheckout([item], lotRows.map((lot) => ({
+          ...lot,
+          quantityOnHandG: lot.quantityOnHandG - (allocatedGByLot.get(lot.id) ?? 0),
+        })), skuRows);
+      } catch (error) {
+        if (!(error instanceof DomainError) || !["OUT_OF_STOCK", "LOT_UNAVAILABLE", "VALIDATION"].includes(error.code)) throw error;
       }
     }
-
-    // Priced from the oldest lot that actually stocks this pack size — the
-    // lot FEFO would draw from first, so the quoted price matches checkout
-    // for the common case where one lot covers the whole line.
-    const firstLot = varietyLots.find((l) =>
-      skuRows.some((s) => s.lotId === l.id && s.packSizeG === item.packSizeG),
-    );
-    const sku = firstLot && skuRows.find((s) => s.lotId === firstLot.id && s.packSizeG === item.packSizeG);
-    if (!sku) isAvailable = false;
-
-    const unitPriceRial: Rial = sku ? rial(sku.priceRial) : rial(0);
-    const lineWeightG = grams(item.packSizeG * item.quantity);
-
-    return {
+    if (quote) {
+      for (const allocation of quote.reservationRows) {
+        allocatedGByLot.set(allocation.lotId, (allocatedGByLot.get(allocation.lotId) ?? 0) + allocation.quantityG);
+      }
+    }
+    // A line may span differently priced lots. Keep the first allocated
+    // pack's actual unit price as a reference; never multiply it to infer
+    // the line total. The cart renders the exact sum of the allocated packs.
+    const unitPriceRial = rial(quote?.orderLineRows[0]?.unitPriceRial ?? 0);
+    const lineTotalRial = quote ? addRial(...quote.orderLineRows.map((line) => rial(line.lineTotalRial)), rial(0)) : rial(0);
+    resolvedByItemId.set(item.id, {
       itemId: item.id,
       varietyId: item.varietyId,
       varietySlug: variety?.slug ?? "",
@@ -150,9 +143,11 @@ export async function resolveCartLines(
       packSizeG: item.packSizeG,
       quantity: item.quantity,
       unitPriceRial,
-      lineTotalRial: rial(unitPriceRial * item.quantity),
-      lineWeightG,
-      isAvailable,
-    };
-  });
+      lineTotalRial,
+      lineWeightG: grams(item.packSizeG * item.quantity),
+      isAvailable: quote !== undefined,
+    });
+  }
+  // Preserve display order while allocating independently of query order.
+  return items.map((item) => resolvedByItemId.get(item.id)!);
 }

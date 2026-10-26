@@ -1,0 +1,15 @@
+[Unit]
+Description=Release expired unpaid Irice order reservations
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=irice
+WorkingDirectory=/opt/irice/app
+EnvironmentFile=/etc/irice/irice.env
+ExecStart=/usr/bin/node /opt/irice/app/node_modules/tsx/dist/cli.mjs /opt/irice/app/scripts/expire-orders.ts
+TimeoutStartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

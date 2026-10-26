@@ -1,4 +1,5 @@
 import { HttpError } from 'react-admin';
+import { adminUpdatePayload } from './write-payload';
 import type {
   AuthProvider,
   DataProvider,
@@ -103,6 +104,7 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
     orders: ['list', 'show', 'create', 'edit', 'fulfill'],
     returns: ['list', 'show', 'create', 'edit', 'approve', 'reject'],
     customers: ['list', 'show', 'create', 'edit'],
+    skus: ['list', 'show'],
     pickup_locations: ['list', 'show', 'create', 'edit'],
     coupons: ['list', 'show'],
     shipping_methods: ['list', 'show', 'create', 'edit'],
@@ -111,6 +113,9 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
   finance: {
     payments: ['list', 'show', 'create', 'edit', 'verify'],
     orders: ['list', 'show', 'create', 'edit'],
+    customers: ['list', 'show'],
+    skus: ['list', 'show'],
+    shipping_methods: ['list', 'show'],
     coupons: ['list', 'show', 'create', 'edit'],
   },
 };
@@ -213,7 +218,7 @@ export const adminDataProvider: AdminDataProvider = {
     body: JSON.stringify(params.data),
   }),
   update: async <RecordType extends RaRecord = RaRecord>(resource: string, params: UpdateParams<RecordType>) => {
-    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...dataToSubmit } = (params.data as any) || {};
+    const dataToSubmit = adminUpdatePayload(resource, params.data ?? {});
     return apiRequest<{ data: RecordType }>(resourcePath(resource, params.id), {
       method: 'PATCH',
       body: JSON.stringify(dataToSubmit),
@@ -226,7 +231,7 @@ export const adminDataProvider: AdminDataProvider = {
     const results = await Promise.all(params.ids.map(id =>
       apiRequest<{ data: RaRecord }>(resourcePath(resource, id), {
         method: 'PATCH',
-        body: JSON.stringify(params.data),
+        body: JSON.stringify(adminUpdatePayload(resource, params.data ?? {})),
       }),
     ));
     return { data: results.map(result => result.data.id) };

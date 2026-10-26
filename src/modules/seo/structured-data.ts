@@ -30,6 +30,10 @@ const GRAIN_TYPE_FA: Record<string, string> = {
   long: "دانه بلند",
   medium: "دانه متوسط",
   short: "دانه کوتاه",
+  nim_daneh: "نیم‌دانه",
+  laasheh: "لاشه",
+  sar_laasheh: "سرلاشه",
+  makhloot: "مخلوط",
 };
 
 export function grainTypeLabel(grainType: string): string {

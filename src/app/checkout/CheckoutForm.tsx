@@ -4,11 +4,14 @@
  * Address selection, shipping vs in-person pickup selection, coupon code redemption, points redemption, payment method (online vs card-to-card offline), and final submit.
  */
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Price } from "../../components/primitives";
-import { placeOrderAction, previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
-import { SHIPPING_METHODS, type ShippingMethodCode } from "../../modules/shipping/zones";
+import { Price, Weight } from "../../components/primitives";
+import { placeOrderAction, previewShippingAction, previewCheckoutItemsAction, type CheckoutItemsPreview, type ShippingPreview } from "../_actions/checkout-actions";
+import type { ShippingMethodCode } from "../../modules/shipping/zones";
 import { ShippingMethodLogo } from "../../components/ShippingMethodLogos";
 import type { PickupLocation } from "../../db/schema/index";
+import type { PublicBankAccount } from "../../modules/payments/bank-accounts";
+import { SUPPORT_CONTACTS } from "../../modules/support/contacts";
+import { toLatinDigits } from "../../globals/digits";
 
 export interface CheckoutAddress {
   id: string;
@@ -24,17 +27,40 @@ interface AppliedCoupon {
   message: string;
 }
 
+/** The same server-selected recipient is shown before and during receipt entry. */
+export function BankAccountDetails({ account }: { account: PublicBankAccount }) {
+  return <section aria-label="مشخصات حساب واریز" className="mt-3 space-y-3 text-xs">
+    <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="rounded-lg border border-amber-200/80 bg-surface/90 p-3">
+        <dt className="mb-1 text-muted">شماره کارت ({account.bankName})</dt>
+        <dd dir="ltr" className="font-mono text-sm font-bold tracking-wider">{account.cardNumber.replace(/(\d{4})(?=\d)/g, "$1 ")}</dd>
+      </div>
+      {account.iban && <div className="rounded-lg border border-amber-200/80 bg-surface/90 p-3">
+        <dt className="mb-1 text-muted">شماره شبا</dt>
+        <dd dir="ltr" className="break-all font-mono font-bold">{account.iban}</dd>
+      </div>}
+      <div className="rounded-lg border border-amber-200/80 bg-surface/90 p-3">
+        <dt className="mb-1 text-muted">به نام</dt>
+        <dd className="font-bold">{account.accountHolder}</dd>
+      </div>
+      <div className="rounded-lg border border-amber-200/80 bg-surface/90 p-3">
+        <dt className="mb-1 text-muted">شماره تماس هماهنگی و پشتیبانی</dt>
+        <dd className="font-semibold text-brand">{SUPPORT_CONTACTS.phonePrimaryFa} — {SUPPORT_CONTACTS.phoneSecondaryFa}</dd>
+      </div>
+    </dl>
+    {account.instructions && <p className="whitespace-pre-wrap leading-relaxed">{account.instructions}</p>}
+  </section>;
+}
+
 export function CheckoutForm({
   cartId,
   addresses,
   defaultAddressId,
-  maxPoints,
-  maxDiscountRial,
-  subtotalRial,
-  totalWeightG,
-  initialShipping,
   pickupLocations = [],
   availableShippingMethods,
+  bankAccount = null,
+  digipayAvailable = false,
+  digipayInstallmentsAvailable = false,
 }: {
   cartId: string;
   addresses: CheckoutAddress[];
@@ -54,19 +80,31 @@ export function CheckoutForm({
     isFreight?: boolean;
     isActive?: boolean;
   }>;
+  bankAccount?: PublicBankAccount | null;
+  digipayAvailable?: boolean;
+  digipayInstallmentsAvailable?: boolean;
 }) {
-  const methodsToDisplay = (availableShippingMethods && availableShippingMethods.length > 0)
-    ? availableShippingMethods.filter((m) => m.isActive !== false)
-    : Object.values(SHIPPING_METHODS);
+  const activeMethods = (availableShippingMethods ?? []).filter((m) => m.isActive !== false);
+  const methodsToDisplay = activeMethods.filter((m) => m.code !== "in_person");
+  const activePickupLocations = pickupLocations.filter((location) => location.isActive && !location.deletedAt);
+  const pickupAvailable = activeMethods.some((m) => m.code === "in_person") && activePickupLocations.length > 0;
+  const methodCodes = methodsToDisplay.map((m) => m.code).join(",");
 
   const [addressId, setAddressId] = useState(defaultAddressId ?? "");
-  const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">("shipping");
-  const [selectedPickupLocationId, setSelectedPickupLocationId] = useState<string>(
-    pickupLocations[0]?.id ?? ""
+  const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
+    methodsToDisplay.length === 0 && pickupAvailable ? "pickup" : "shipping",
   );
-  const [shippingMethod, setShippingMethod] = useState<string>(methodsToDisplay[0]?.code ?? "post");
+  const [selectedPickupLocationId, setSelectedPickupLocationId] = useState<string>(
+    activePickupLocations[0]?.id ?? ""
+  );
+  const [shippingMethod, setShippingMethod] = useState<string>(methodsToDisplay[0]?.code ?? "");
   const [redeemPoints, setRedeemPoints] = useState(false);
-  const [shipping, setShipping] = useState(initialShipping);
+  const [shippingResult, setShipping] = useState<ShippingPreview | null>(null);
+  const [shippingForKey, setShippingForKey] = useState("");
+  const [itemsPreview, setItemsPreview] = useState<{ key: string; quote: CheckoutItemsPreview } | null>(null);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isNavigatingToGateway, setIsNavigatingToGateway] = useState(false);
@@ -76,6 +114,17 @@ export function CheckoutForm({
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const couponRequest = useRef(0);
+
+  const isPickup = deliveryMethod === "pickup";
+  const itemsKey = `${cartId}:${deliveryMethod}:${isPickup ? selectedPickupLocationId : ""}`;
+  const itemsQuote = itemsPreview?.key === itemsKey ? itemsPreview.quote : null;
+  const subtotalRial = itemsQuote?.subtotalRial ?? 0;
+  const totalWeightG = itemsQuote?.totalWeightG ?? 0;
+  const maxPoints = itemsQuote?.maxPoints ?? 0;
+  const maxDiscountRial = itemsQuote?.maxDiscountRial ?? 0;
+  const shippingKey = `${itemsKey}:${addressId}:${shippingMethod}:${subtotalRial}:${totalWeightG}`;
+  const shipping = shippingForKey === shippingKey ? shippingResult : null;
 
   // Payment method and offline card-to-card state
   const [paymentMethod, setPaymentMethod] = useState<"online" | "digipay" | "card_to_card">("online");
@@ -90,30 +139,87 @@ export function CheckoutForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if ((paymentMethod === "digipay" && !digipayAvailable) || (paymentMethod === "card_to_card" && !bankAccount)) {
+      setPaymentMethod("online");
+      setIsReceiptModalOpen(false);
+    }
+  }, [paymentMethod, digipayAvailable, bankAccount]);
+
+  useEffect(() => {
     if (!addressId && defaultAddressId) {
-      selectAddressAndMethod(defaultAddressId, shippingMethod);
+      setAddressId(defaultAddressId);
     }
   }, [defaultAddressId]);
+
+  useEffect(() => {
+    if (!methodsToDisplay.some((method) => method.code === shippingMethod)) {
+      setShippingMethod(methodsToDisplay[0]?.code ?? "");
+      setShipping(null);
+    }
+  }, [methodCodes]);
+
+  useEffect(() => {
+    if (deliveryMethod === "pickup" && !pickupAvailable) setDeliveryMethod("shipping");
+  }, [pickupAvailable, deliveryMethod]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setItemsPreview(null);
+    setItemsError(null);
+    setAppliedCoupon(null);
+    setCouponError(null);
+    setCouponLoading(false);
+    setIsReceiptModalOpen(false);
+    couponRequest.current += 1;
+    if (isPickup && !selectedPickupLocationId) return;
+    void (async () => {
+      try {
+        const result = await previewCheckoutItemsAction(cartId, isPickup ? selectedPickupLocationId : undefined);
+        if (cancelled) return;
+        if (result.ok) setItemsPreview({ key: itemsKey, quote: result.quote });
+        else setItemsError(result.error);
+      } catch {
+        if (!cancelled) setItemsError("محاسبه قیمت و موجودی کالاها انجام نشد. دوباره تلاش کنید.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [itemsKey, quoteRetry]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setShipping(null);
+    setShippingError(null);
+    if (deliveryMethod !== "shipping" || !addressId || !shippingMethod || !itemsQuote) return;
+
+    startTransition(async () => {
+      try {
+        const preview = await previewShippingAction(addressId, totalWeightG, subtotalRial, shippingMethod);
+        if (!cancelled) {
+          setShipping(preview);
+          setShippingForKey(shippingKey);
+          if (!preview) setShippingError("ارسال به این نشانی با روش انتخاب‌شده امکان‌پذیر نیست. نشانی یا روش تحویل را تغییر دهید.");
+        }
+      } catch {
+        if (!cancelled) setShippingError("محاسبه هزینه ارسال انجام نشد. لطفاً دوباره تلاش کنید یا روش تحویل را تغییر دهید.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [addressId, shippingMethod, totalWeightG, subtotalRial, deliveryMethod, itemsQuote, shippingKey, quoteRetry]);
 
   function selectAddressAndMethod(addrId: string, method: string) {
     setAddressId(addrId);
     setShippingMethod(method);
-    startTransition(async () => {
-      const preview = await previewShippingAction(addrId, totalWeightG, subtotalRial, method);
-      setShipping(preview);
-    });
+    setShipping(null);
   }
 
   function handleMethodChange(method: string) {
-    setShippingMethod(method);
-    if (addressId) {
-      selectAddressAndMethod(addressId, method);
-    }
+    selectAddressAndMethod(addressId, method);
   }
 
   async function handleApplyCoupon() {
     const cleanCode = couponInput.trim();
-    if (!cleanCode) return;
+    if (!cleanCode || !itemsQuote) return;
+    const request = ++couponRequest.current;
     setCouponLoading(true);
     setCouponError(null);
 
@@ -124,6 +230,7 @@ export function CheckoutForm({
         body: JSON.stringify({ code: cleanCode, subtotalRial }),
       });
       const data = await res.json();
+      if (request !== couponRequest.current) return;
       if (!res.ok || !data.ok) {
         setCouponError(data.message || "کد تخفیف نامعتبر است.");
         setAppliedCoupon(null);
@@ -136,9 +243,9 @@ export function CheckoutForm({
         setCouponError(null);
       }
     } catch {
-      setCouponError("خطا در برقراری ارتباط با سرور جهت بررسی کد تخفیف.");
+      if (request === couponRequest.current) setCouponError("خطا در برقراری ارتباط با سرور جهت بررسی کد تخفیف.");
     } finally {
-      setCouponLoading(false);
+      if (request === couponRequest.current) setCouponLoading(false);
     }
   }
 
@@ -148,13 +255,19 @@ export function CheckoutForm({
     setCouponError(null);
   }
 
-  const isPickup = deliveryMethod === "pickup";
   const shippingFee = isPickup ? 0 : shipping?.isFree ? 0 : (shipping?.feeRial ?? 0);
-  const pointsDiscount = redeemPoints ? maxDiscountRial : 0;
-  const couponDiscount = appliedCoupon ? appliedCoupon.discountRial : 0;
-  const totalRial = Math.max(0, subtotalRial - pointsDiscount - couponDiscount + shippingFee);
+  const pointsDiscount = Math.min(subtotalRial, redeemPoints ? maxDiscountRial : 0);
+  const couponDiscount = Math.min(subtotalRial - pointsDiscount, appliedCoupon?.discountRial ?? 0);
+  const totalDiscountRial = Math.min(subtotalRial, pointsDiscount + couponDiscount);
+  const totalRial = Math.max(0, subtotalRial - totalDiscountRial) + shippingFee;
+  const deliveryReady = Boolean(itemsQuote) && Boolean(addressId) && (isPickup
+    ? pickupAvailable && activePickupLocations.some((location) => location.id === selectedPickupLocationId)
+    : methodsToDisplay.some((method) => method.code === shippingMethod) && shipping !== null && !shippingError);
+  const paymentReady = paymentMethod === "online" || (paymentMethod === "digipay" ? digipayAvailable : bankAccount !== null);
+  const canSubmit = deliveryReady && paymentReady && !couponLoading && !isPending && !isNavigatingToGateway;
 
   async function handleSubmit(formData: FormData) {
+    if (!canSubmit) return;
     setError(null);
     setIsNavigatingToGateway(true);
     try {
@@ -200,12 +313,13 @@ export function CheckoutForm({
   }
 
   function submitCardToCardOrder() {
+    if (!canSubmit || !bankAccount) return;
     if (!receiptTrackingCode.trim()) {
       setModalValidationError("وارد کردن شماره پیگیری یا ارجاع فیش الزامی است.");
       return;
     }
     if (!cardLastFour.trim() || !/^\d{4}$/.test(cardLastFour.trim())) {
-      setModalValidationError("لطفاً ۴ رقم آخر کارت واریزکننده را به درستی (۴ رقم انگلیسی) وارد فرمایید.");
+      setModalValidationError("لطفاً ۴ رقم آخر کارت واریزکننده را به درستی وارد فرمایید.");
       return;
     }
     setModalValidationError(null);
@@ -219,7 +333,11 @@ export function CheckoutForm({
     formData.set("shippingMethod", shippingMethod);
     formData.set("couponCode", appliedCoupon?.code ?? "");
     formData.set("pointsToRedeem", String(redeemPoints ? maxPoints : 0));
+    formData.set("expectedSubtotalRial", String(subtotalRial));
+    formData.set("expectedTotalRial", String(totalRial));
     formData.set("paymentMethod", "card_to_card");
+    formData.set("bankAccountId", bankAccount.id);
+    formData.set("bankAccountUpdatedAt", bankAccount.updatedAt);
     formData.set("receiptTrackingCode", receiptTrackingCode.trim());
     formData.set("cardLastFour", cardLastFour.trim());
     formData.set("receiptImageUrl", receiptImageUrl.trim());
@@ -270,23 +388,24 @@ export function CheckoutForm({
       <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
           <h2 className="text-base font-bold text-ink">۲. انتخاب نحوه تحویل سفارش</h2>
-          <span className="text-xs text-muted">ارسال سراسری یا تحویل حضوری در مراکز از دست</span>
+          <span className="text-xs text-muted">روش‌های فعال تحویل سفارش</span>
         </div>
 
         {/* Delivery Method Tabs */}
-        <div className="mb-5 grid grid-cols-2 gap-3">
+        <div className={`mb-5 grid gap-3 ${pickupAvailable ? "grid-cols-2" : "grid-cols-1"}`}>
           <button
             type="button"
             onClick={() => setDeliveryMethod("shipping")}
+            disabled={methodsToDisplay.length === 0}
             className={`btn-press rounded-xl border p-3.5 text-center text-xs sm:text-sm font-bold transition-all ${
               deliveryMethod === "shipping"
                 ? "border-brand bg-brand text-white shadow-xs"
                 : "border-line/80 bg-surface text-ink hover:border-brand/50"
             }`}
           >
-            🚚 ارسال با پست / پیک / باربری
+            🚚 ارسال به نشانی
           </button>
-          <button
+          {pickupAvailable && <button
             type="button"
             onClick={() => setDeliveryMethod("pickup")}
             className={`btn-press rounded-xl border p-3.5 text-center text-xs sm:text-sm font-bold transition-all ${
@@ -296,11 +415,16 @@ export function CheckoutForm({
             }`}
           >
             🏢 تحویل حضوری در انبار (کرایه ۰ تومان)
-          </button>
+          </button>}
         </div>
 
         {deliveryMethod === "shipping" ? (
           <div className="space-y-3">
+            {methodsToDisplay.length === 0 && (
+              <p className="rounded-xl bg-surface-sunken p-4 text-sm text-muted" role="status">
+                در حال حاضر روش فعالی برای ارسال ثبت نشده است.{pickupAvailable ? " لطفاً تحویل حضوری را انتخاب کنید." : " لطفاً با پشتیبانی تماس بگیرید."}
+              </p>
+            )}
             {methodsToDisplay.map((method) => {
               const isSelected = shippingMethod === method.code;
               return (
@@ -346,12 +470,12 @@ export function CheckoutForm({
             <p className="text-xs text-stone-600 mb-2">
               با انتخاب تحویل حضوری، هیچ هزینه‌ای برای ارسال پرداخت نخواهید کرد و می‌توانید سفارش را مستقیماً از مرکز انتخاب‌شده تحویل بگیرید:
             </p>
-            {pickupLocations.length === 0 ? (
+            {activePickupLocations.length === 0 ? (
               <p className="text-xs text-muted p-4 bg-surface-sunken rounded-xl text-center">
                 در حال حاضر مرکز فعالی برای تحویل حضوری ثبت نشده است. لطفاً گزینه ارسال پستی را انتخاب فرمایید.
               </p>
             ) : (
-              pickupLocations.map((loc) => {
+              activePickupLocations.map((loc) => {
                 const isSelected = selectedPickupLocationId === loc.id;
                 return (
                   <label
@@ -441,7 +565,7 @@ export function CheckoutForm({
               <button
                 type="button"
                 onClick={handleApplyCoupon}
-                disabled={couponLoading || !couponInput.trim()}
+                disabled={couponLoading || !couponInput.trim() || !itemsQuote}
                 className="btn-press rounded-xl bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-strong disabled:opacity-50"
               >
                 {couponLoading ? "در حال بررسی…" : "اعمال کد"}
@@ -484,6 +608,7 @@ export function CheckoutForm({
             <input
               type="radio"
               name="paymentMethodOption"
+              value="online"
               checked={paymentMethod === "online"}
               onChange={() => setPaymentMethod("online")}
               className="mt-1 text-brand"
@@ -498,7 +623,7 @@ export function CheckoutForm({
 
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
-              paymentMethod === "digipay"
+              !digipayAvailable ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "digipay"
                 ? "border-blue-500 bg-blue-500/5 ring-1 ring-blue-500"
                 : "border-line/70 bg-surface hover:border-blue-500/40"
             }`}
@@ -506,21 +631,24 @@ export function CheckoutForm({
             <input
               type="radio"
               name="paymentMethodOption"
+              value="digipay"
+              aria-label="پرداخت با دیجی‌پی"
+              disabled={!digipayAvailable}
               checked={paymentMethod === "digipay"}
-              onChange={() => setPaymentMethod("digipay")}
+              onChange={() => digipayAvailable && setPaymentMethod("digipay")}
               className="mt-1 text-blue-600"
             />
             <div>
-              <span className="font-bold text-sm text-ink block">🔷 پرداخت با دیجی‌پی (اقساطی و اعتباری)</span>
+              <span className="font-bold text-sm text-ink block">🔷 پرداخت با دیجی‌پی{digipayInstallmentsAvailable ? " (اقساطی و اعتباری)" : ""}</span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                پرداخت در ۴ قسط بدون ضامن با اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی
+                {!digipayAvailable ? "پرداخت با دیجی‌پی در حال حاضر در دسترس نیست؛ روش دیگری را انتخاب کنید." : digipayInstallmentsAvailable ? "پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی" : "پرداخت از طریق درگاه دیجی‌پی"}
               </p>
             </div>
           </label>
 
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
-              paymentMethod === "card_to_card"
+              !bankAccount ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "card_to_card"
                 ? "border-brand bg-brand/5 ring-1 ring-brand"
                 : "border-line/70 bg-surface hover:border-brand/40"
             }`}
@@ -528,57 +656,40 @@ export function CheckoutForm({
             <input
               type="radio"
               name="paymentMethodOption"
+              value="card_to_card"
+              aria-label="کارت‌به‌کارت و ثبت فیش"
+              disabled={!bankAccount}
               checked={paymentMethod === "card_to_card"}
-              onChange={() => setPaymentMethod("card_to_card")}
+              onChange={() => bankAccount && setPaymentMethod("card_to_card")}
               className="mt-1 text-brand"
             />
             <div>
               <span className="font-bold text-sm text-ink block">🏦 کارت‌به‌کارت و ثبت فیش (پرداخت آفلاین)</span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                انتقال وجه کارت‌به‌کارت یا پایا و ثبت شماره پیگیری و تصویر فیش واریز
+                {bankAccount ? "انتقال وجه کارت‌به‌کارت یا پایا و ثبت شماره پیگیری و تصویر فیش واریز" : "کارت‌به‌کارت در حال حاضر در دسترس نیست؛ لطفاً پرداخت آنلاین را انتخاب کنید."}
               </p>
             </div>
           </label>
         </div>
 
-        {paymentMethod === "digipay" && (
+        {paymentMethod === "digipay" && digipayAvailable && (
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs sm:text-sm text-blue-950">
             <div className="flex items-center gap-2 font-bold text-blue-950 mb-2">
               <span className="text-base">✨</span>
-              <span>خرید اقساطی و اعتباری دیجی‌پی (BNPL):</span>
+              <span>{digipayInstallmentsAvailable ? "پرداخت اقساطی و اعتباری دیجی‌پی:" : "پرداخت با دیجی‌پی:"}</span>
             </div>
             <ul className="space-y-1.5 text-xs text-blue-900 list-disc list-inside">
-              <li>امکان پرداخت هزینه سفارش در ۴ قسط بدون کارمزد اضافی، چک یا ضامن (ویژه دارندگان اعتبار دیجی‌پی)</li>
-              <li>امکان پرداخت مستقیم از اعتبار کیف پول دیجی‌پی یا تمامی کارت‌های بانکی شتاب</li>
+              {digipayInstallmentsAvailable && <li>امکان پرداخت اقساطی مطابق اعتبار و شرایط نمایش‌داده‌شده در دیجی‌پی</li>}
+              <li>روش‌های پرداخت قابل استفاده و شرایط آن‌ها را در درگاه دیجی‌پی مشاهده می‌کنید.</li>
               <li>پس از تأیید سفارش، مستقیماً به درگاه پرداخت هوشمند دیجی‌پی منتقل خواهید شد.</li>
             </ul>
           </div>
         )}
 
-        {paymentMethod === "card_to_card" && (
+        {paymentMethod === "card_to_card" && bankAccount && (
           <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs sm:text-sm text-stone-800">
-            <div className="flex items-center gap-2 font-bold text-amber-950 mb-2.5">
-              <span>📌</span>
-              <span>مشخصات حساب «برنج اصیل از دست» جهت واریز کارت‌به‌کارت:</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
-                <span className="text-muted block text-[11px] mb-1">شماره کارت (بانک ملی ایران):</span>
-                <strong className="text-sm tracking-wider font-mono text-ink ltr-run block">۶۰۳۷-۹۹۷۹-۵۰۱۱-۲۲۳۳</strong>
-              </div>
-              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
-                <span className="text-muted block text-[11px] mb-1">شماره شبا:</span>
-                <strong className="text-xs font-mono text-ink ltr-run block">IR72 0170 0000 0010 8822 3344</strong>
-              </div>
-              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
-                <span className="text-muted block text-[11px] mb-1">به نام:</span>
-                <strong className="text-ink">برنج اصیل از دست (آقای اصلانی)</strong>
-              </div>
-              <div className="rounded-lg bg-surface/90 p-3 border border-amber-200/80 shadow-xs">
-                <span className="text-muted block text-[11px] mb-1">شماره تماس هماهنگی و پشتیبانی:</span>
-                <strong className="text-brand text-xs">۰۹۹۱۷۵۴۰۳۵۰ — ۰۹۹۲۲۴۳۴۳۳۸</strong>
-              </div>
-            </div>
+            <h3 className="font-bold text-amber-950">مشخصات حساب جهت واریز کارت‌به‌کارت</h3>
+            <BankAccountDetails account={bankAccount} />
           </div>
         )}
       </section>
@@ -586,11 +697,18 @@ export function CheckoutForm({
       {/* 6. Order Summary & Payment Button */}
       <aside className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
         <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">مجموع و پرداخت نهایی</h2>
+        {itemsQuote ? <section aria-label="قیمت کالاها برای روش تحویل انتخاب‌شده" className="mb-4 space-y-2 rounded-xl bg-surface-sunken/60 p-3 text-xs">
+          <h3 className="font-bold">{isPickup ? "قیمت و موجودی مرکز تحویل انتخاب‌شده" : "قیمت کالاهای قابل ارسال"}</h3>
+          {itemsQuote.lines.map((line, index) => <div key={`${line.lotCode}:${line.packSizeG}:${index}`} className="flex flex-wrap justify-between gap-2 border-t border-line/50 pt-2">
+            <span>{line.varietyNameFa} — <Weight valueG={line.packSizeG} /> × {line.packs.toLocaleString("fa-IR")} بسته<br /><span className="text-muted">محموله {line.lotCode}</span></span>
+            <Price amountRial={line.lineTotalRial} className="font-bold" />
+          </div>)}
+        </section> : !itemsError && <p role="status" className="mb-4 text-sm text-muted">در حال بررسی قیمت و موجودی برای روش تحویل انتخاب‌شده…</p>}
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted">جمع کالاها</dt>
             <dd>
-              <Price amountRial={subtotalRial} />
+              {itemsQuote ? <Price amountRial={subtotalRial} /> : <span className="text-muted">پس از بررسی موجودی</span>}
             </dd>
           </div>
 
@@ -598,7 +716,7 @@ export function CheckoutForm({
             <div className="flex justify-between text-success">
               <dt>تخفیف کد ({appliedCoupon.code})</dt>
               <dd>
-                −<Price amountRial={appliedCoupon.discountRial} />
+                −<Price amountRial={couponDiscount} />
               </dd>
             </div>
           )}
@@ -607,7 +725,7 @@ export function CheckoutForm({
             <div className="flex justify-between text-success">
               <dt>تخفیف امتیاز وفاداری</dt>
               <dd>
-                −<Price amountRial={maxDiscountRial} />
+                −<Price amountRial={pointsDiscount} />
               </dd>
             </div>
           )}
@@ -616,7 +734,7 @@ export function CheckoutForm({
             <dt className="text-muted">
               {isPickup
                 ? "روش تحویل: حضوری در انبار"
-                : `شیوه تحویل (${methodsToDisplay.find((m) => m.code === shippingMethod)?.badgeFa ?? SHIPPING_METHODS[shippingMethod as ShippingMethodCode]?.badgeFa ?? "ارسال"})`}
+                : `شیوه تحویل (${methodsToDisplay.find((m) => m.code === shippingMethod)?.badgeFa ?? "انتخاب نشده"})`}
             </dt>
             <dd>
               {isPickup ? (
@@ -639,17 +757,17 @@ export function CheckoutForm({
             <dt className="text-muted">روش انتخابی پرداخت</dt>
             <dd className="font-medium text-ink">
               {paymentMethod === "digipay"
-                ? "درگاه دیجی‌پی (اقساطی و اعتباری)"
+                ? (digipayInstallmentsAvailable ? "درگاه دیجی‌پی (اقساطی و اعتباری)" : "درگاه دیجی‌پی")
                 : paymentMethod === "online"
                 ? "درگاه پرداخت آنلاین شتاب"
                 : "کارت‌به‌کارت (ثبت فیش واریزی)"}
             </dd>
           </div>
 
-          <div className="flex justify-between border-t border-line pt-2 font-semibold text-base">
+          <div className="flex justify-between border-t border-line pt-2 font-semibold text-base" aria-live="polite">
             <dt>مبلغ نهایی قابل پرداخت</dt>
             <dd className="text-brand-strong">
-              <Price amountRial={totalRial} />
+              {deliveryReady ? <Price amountRial={totalRial} /> : <span className="text-sm text-muted">پس از تأیید روش تحویل</span>}
             </dd>
           </div>
         </dl>
@@ -658,7 +776,7 @@ export function CheckoutForm({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway) return;
+              if (!canSubmit) return;
               const formData = new FormData(e.currentTarget);
               startTransition(async () => {
                 await handleSubmit(formData);
@@ -673,10 +791,12 @@ export function CheckoutForm({
             <input type="hidden" name="shippingMethod" value={shippingMethod} />
             <input type="hidden" name="couponCode" value={appliedCoupon?.code ?? ""} />
             <input type="hidden" name="pointsToRedeem" value={redeemPoints ? maxPoints : 0} />
+            <input type="hidden" name="expectedSubtotalRial" value={itemsQuote ? subtotalRial : ""} />
+            <input type="hidden" name="expectedTotalRial" value={deliveryReady ? totalRial : ""} />
             <input type="hidden" name="paymentMethod" value={paymentMethod} />
             <button
               type="submit"
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
+              disabled={!canSubmit}
               className={`btn-press flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 font-bold text-white shadow-xs transition disabled:opacity-50 ${
                 paymentMethod === "digipay"
                   ? "bg-blue-600 hover:bg-blue-700 active:bg-blue-800"
@@ -694,7 +814,7 @@ export function CheckoutForm({
                   {paymentMethod === "digipay" ? (
                     <>
                       <span className="text-lg">🔷</span>
-                      <span>پرداخت با دیجی‌پی (اقساطی / اعتباری)</span>
+                      <span>پرداخت با دیجی‌پی{digipayInstallmentsAvailable ? " (اقساطی / اعتباری)" : ""}</span>
                     </>
                   ) : (
                     <>
@@ -716,7 +836,7 @@ export function CheckoutForm({
                 setModalValidationError(null);
                 setIsReceiptModalOpen(true);
               }}
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
+              disabled={!canSubmit}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
             >
               {isPending || isNavigatingToGateway ? (
@@ -731,11 +851,23 @@ export function CheckoutForm({
           </div>
         )}
 
-        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+        {itemsError && <div className="mt-3 text-sm text-danger" role="alert">
+          <p>{itemsError}</p>
+          <button type="button" onClick={() => setQuoteRetry((retry) => retry + 1)} disabled={isPending} className="mt-2 underline">تلاش مجدد برای بررسی قیمت و موجودی</button>
+        </div>}
+        {shippingError && !isPickup && (
+          <div className="mt-3 text-sm text-danger" role="alert">
+            <p>{shippingError}</p>
+            <button type="button" onClick={() => setQuoteRetry((retry) => retry + 1)} disabled={isPending} className="mt-2 underline">
+              تلاش مجدد برای محاسبه ارسال
+            </button>
+          </div>
+        )}
+        {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
       </aside>
 
       {/* Card-to-Card Pop-up Modal */}
-      {isReceiptModalOpen && (
+      {isReceiptModalOpen && bankAccount && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in">
           <div
             className="w-full max-w-lg rounded-2xl bg-surface p-6 sm:p-7 shadow-2xl border border-line max-h-[90vh] overflow-y-auto"
@@ -757,9 +889,7 @@ export function CheckoutForm({
 
             <div className="my-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-stone-800 leading-relaxed">
               مبلغ قابل پرداخت: <strong className="text-brand text-sm font-bold"><Price amountRial={totalRial} /></strong>
-              <div className="mt-1 text-stone-600">
-                واریز به شماره کارت: <strong className="font-mono text-ink">۶۰۳۷-۹۹۷۹-۵۰۱۱-۲۲۳۳</strong> (بانک ملی ایران — برنج اصیل از دست)
-              </div>
+              <BankAccountDetails account={bankAccount} />
             </div>
 
             <div className="space-y-4">
@@ -771,7 +901,7 @@ export function CheckoutForm({
                   type="text"
                   placeholder="مثال: 94827103 یا 123456789"
                   value={receiptTrackingCode}
-                  onChange={(e) => setReceiptTrackingCode(e.target.value)}
+                  onChange={(e) => setReceiptTrackingCode(toLatinDigits(e.target.value))}
                   className="w-full rounded-xl border border-line bg-surface-sunken/40 px-3.5 py-2.5 text-sm focus:bg-surface focus:border-brand focus:outline-none"
                   dir="ltr"
                 />
@@ -786,7 +916,7 @@ export function CheckoutForm({
                   maxLength={4}
                   placeholder="مثال: 5821"
                   value={cardLastFour}
-                  onChange={(e) => setCardLastFour(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => setCardLastFour(toLatinDigits(e.target.value).replace(/\D/g, ""))}
                   className="w-full rounded-xl border border-line bg-surface-sunken/40 px-3.5 py-2.5 text-sm text-center font-mono tracking-widest focus:bg-surface focus:border-brand focus:outline-none"
                   dir="ltr"
                 />
@@ -870,7 +1000,7 @@ export function CheckoutForm({
               <button
                 type="button"
                 onClick={submitCardToCardOrder}
-                disabled={isPending || uploadingReceipt}
+                disabled={!canSubmit || uploadingReceipt}
                 className="btn-press rounded-xl bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-strong disabled:opacity-50"
               >
                 {isPending ? "در حال ثبت سفارش…" : "تأیید فیش و ثبت نهایی سفارش"}

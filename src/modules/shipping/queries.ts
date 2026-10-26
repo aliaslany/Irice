@@ -3,8 +3,8 @@
  *
  * Administrators configure methods (enable/disable, fees, thresholds) and
  * zone pricing (base fee, per kg, provinces) from the admin console.
- * This module fetches those live configurations, falling back seamlessly
- * to hardcoded defaults if tables are empty (e.g. initial setup or offline tests).
+ * Empty active configurations stay empty. Initial defaults are seeded into
+ * the database, never silently reinstated while serving customer orders.
  */
 import { and, asc, eq, isNull } from "drizzle-orm";
 import {
@@ -15,16 +15,15 @@ import {
 } from "../../db/schema/shipping";
 import { addRial, mulRatioRial, rial, subRial, RIAL_PER_TOMAN, type Rial } from "../../globals/money";
 import { GRAMS_PER_KG, type Grams } from "../../globals/weight";
+import { DomainError } from "../../globals/errors";
 import {
-  SHIPPING_METHODS,
-  SHIPPING_ZONES,
   type ShippingMethodCode,
   type ShippingMethodInfo,
   type ShippingZone,
 } from "./zones";
 import type { ShippingQuote } from "./rate";
 
-/** Default fallback shipping method records if database table is unpopulated */
+/** Initial shipping records for explicit database setup/seed operations. */
 export const DEFAULT_SHIPPING_METHOD_ROWS: Array<Omit<ShippingMethodRow, "id" | "createdAt" | "updatedAt" | "deletedAt">> = [
   {
     code: "post",
@@ -93,7 +92,7 @@ export const DEFAULT_SHIPPING_METHOD_ROWS: Array<Omit<ShippingMethodRow, "id" | 
   },
 ];
 
-/** Default fallback shipping zones if database table is unpopulated */
+/** Initial shipping zones for explicit database setup/seed operations. */
 export const DEFAULT_SHIPPING_ZONE_ROWS: Array<Omit<ShippingZoneRow, "id" | "createdAt" | "updatedAt" | "deletedAt">> = [
   {
     code: "north",
@@ -131,52 +130,23 @@ async function getDbClient() {
 
 /** Get all active shipping methods for the storefront checkout */
 export async function getActiveShippingMethods(): Promise<ShippingMethodRow[]> {
-  try {
-    const db = await getDbClient();
-    const rows = await db
-      .select()
-      .from(shippingMethods)
-      .where(and(eq(shippingMethods.isActive, true), isNull(shippingMethods.deletedAt)))
-      .orderBy(asc(shippingMethods.sortOrder));
-
-    if (rows.length > 0) return rows;
-  } catch {
-    // Database unready or running in pure unit-test mode
-  }
-
-  // Fallback
-  return DEFAULT_SHIPPING_METHOD_ROWS.map((r, i) => ({
-    ...r,
-    id: `default-method-${i}`,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-  }));
+  const db = await getDbClient();
+  return db.select().from(shippingMethods)
+    .where(and(eq(shippingMethods.isActive, true), isNull(shippingMethods.deletedAt)))
+    .orderBy(asc(shippingMethods.sortOrder));
 }
 
 /** Get all active shipping zones with their live rates */
 export async function getActiveShippingZones(): Promise<ShippingZoneRow[]> {
-  try {
-    const db = await getDbClient();
-    const rows = await db
-      .select()
-      .from(shippingZones)
-      .where(and(eq(shippingZones.isActive, true), isNull(shippingZones.deletedAt)))
-      .orderBy(asc(shippingZones.sortOrder));
+  const db = await getDbClient();
+  return db.select().from(shippingZones)
+    .where(and(eq(shippingZones.isActive, true), isNull(shippingZones.deletedAt)))
+    .orderBy(asc(shippingZones.sortOrder));
+}
 
-    if (rows.length > 0) return rows;
-  } catch {
-    // Database unready or running in pure unit-test mode
-  }
-
-  // Fallback
-  return DEFAULT_SHIPPING_ZONE_ROWS.map((r, i) => ({
-    ...r,
-    id: `default-zone-${i}`,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-  }));
+function normalizeProvince(province: string): string {
+  return province.normalize("NFKC").replace(/[يى]/g, "ی").replace(/ك/g, "ک")
+    .replace(/[\u200c\u200d]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /** Find corresponding zone for a customer's province */
@@ -184,33 +154,22 @@ export function matchZoneForProvince(
   province: string,
   zones: ShippingZoneRow[],
 ): ShippingZoneRow {
-  const cleanProvince = province.trim();
+  const cleanProvince = normalizeProvince(province);
+  if (!cleanProvince) throw new DomainError("VALIDATION", "Shipping province is required", { field: "province" });
   for (const zone of zones) {
-    if (!zone.isActive) continue;
+    if (!zone.isActive || zone.deletedAt || zone.code === "rest_of_country") continue;
     const provinceList = zone.provincesFa
-      .split(/[،,;\n]+/)
-      .map((p) => p.trim())
+      .split(/[،,;؛\n]+/)
+      .map(normalizeProvince)
       .filter(Boolean);
     if (provinceList.includes(cleanProvince)) {
       return zone;
     }
   }
 
-  // Fallback to "rest_of_country" or first zone
-  const restOfCountry = zones.find((z) => z.code === "rest_of_country" && z.isActive);
-  return restOfCountry ?? zones[0] ?? {
-    id: "default-fallback",
-    code: "rest_of_country",
-    labelFa: "سایر استان‌ها",
-    provincesFa: "",
-    baseFeeRial: 350_000,
-    perKgRial: 16_000,
-    isActive: true,
-    sortOrder: 99,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt: null,
-  };
+  const restOfCountry = zones.find((z) => z.code === "rest_of_country" && z.isActive && !z.deletedAt);
+  if (restOfCountry) return restOfCountry;
+  throw new DomainError("VALIDATION", "Shipping is not available for this province", { field: "province", province: cleanProvince });
 }
 
 export interface DynamicShippingQuoteInput {
@@ -227,8 +186,10 @@ export function calculateDynamicShippingQuote(input: DynamicShippingQuoteInput):
 
   const methodCode = typeof method === "string" ? method : (method?.code ?? "post");
   const isFreight = typeof method === "object" && method !== null ? Boolean(method.isFreight) : methodCode === "freight";
-  const extraBaseFee = (typeof method === "object" && method !== null && "extraBaseFeeRial" in method) ? Number(method.extraBaseFeeRial) : 0;
-  const extraPerKg = (typeof method === "object" && method !== null && "extraPerKgRial" in method) ? Number(method.extraPerKgRial) : 0;
+  const extraBaseFee = (typeof method === "object" && method !== null && "extraBaseFeeRial" in method)
+    ? Number(method.extraBaseFeeRial) : methodCode === "tipax" ? 80_000 : methodCode === "courier" ? 50_000 : 0;
+  const extraPerKg = (typeof method === "object" && method !== null && "extraPerKgRial" in method)
+    ? Number(method.extraPerKgRial) : methodCode === "tipax" ? 4_000 : 0;
   const methodFreeThreshold = (typeof method === "object" && method !== null && "freeShippingThresholdRial" in method && method.freeShippingThresholdRial != null)
     ? rial(Number(method.freeShippingThresholdRial))
     : null;
@@ -247,19 +208,8 @@ export function calculateDynamicShippingQuote(input: DynamicShippingQuoteInput):
   let baseFee = rial(zone.baseFeeRial);
   let perKg = rial(zone.perKgRial);
 
-  if (extraBaseFee > 0) {
-    baseFee = addRial(baseFee, rial(extraBaseFee));
-  } else if (methodCode === "tipax") {
-    baseFee = addRial(baseFee, rial(80_000));
-  } else if (methodCode === "courier") {
-    baseFee = addRial(baseFee, rial(50_000));
-  }
-
-  if (extraPerKg > 0) {
-    perKg = addRial(perKg, rial(extraPerKg));
-  } else if (methodCode === "tipax") {
-    perKg = addRial(perKg, rial(4_000));
-  }
+  baseFee = addRial(baseFee, rial(extraBaseFee));
+  perKg = addRial(perKg, rial(extraPerKg));
 
   const rawFee = addRial(
     baseFee,

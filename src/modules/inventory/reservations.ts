@@ -6,9 +6,9 @@
  * of them commit on their own, because a reservation is only ever meaningful
  * alongside the order or lot-row lock it belongs to.
  */
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Transaction } from "../../db/client";
-import { lots, stockMovements, stockReservations } from "../../db/schema/index";
+import { lots, orders, stockMovements, stockReservations } from "../../db/schema/index";
 import type { Grams } from "../../globals/weight";
 
 export const RESERVATION_HOLD_MINUTES = 20;
@@ -143,10 +143,21 @@ export async function sweepExpiredReservations(tx: Transaction, now: Date = new 
   const expired = await tx
     .select({ id: stockReservations.id, orderId: stockReservations.orderId })
     .from(stockReservations)
-    .where(and(eq(stockReservations.status, "active"), lt(stockReservations.expiresAt, now)));
+    .leftJoin(orders, eq(orders.id, stockReservations.orderId))
+    .where(and(eq(stockReservations.status, "active"), lt(stockReservations.expiresAt, now),
+      or(isNull(stockReservations.orderId), inArray(orders.status, ["pending_payment", "payment_failed"]))))
+    .orderBy(stockReservations.orderId, stockReservations.id);
 
   const affectedOrderIds = new Set<string>();
   for (const row of expired) {
+    if (row.orderId) {
+      // Settlement and cancellation lock the order before its holds. Recheck
+      // after acquiring that lock: a payment may have completed since the
+      // candidate query, and its stock must never be returned to the shelf.
+      const [order] = await tx.select({ status: orders.status }).from(orders)
+        .where(eq(orders.id, row.orderId)).for("update");
+      if (!order || !["pending_payment", "payment_failed"].includes(order.status)) continue;
+    }
     await releaseReservation(tx, row.id);
     if (row.orderId) affectedOrderIds.add(row.orderId);
   }

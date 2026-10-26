@@ -21,6 +21,8 @@ export interface PaymentRequestInput {
   orderNumber?: string;
   /** Associated order ID; optional. */
   orderId?: string;
+  /** Stable merchant-generated identifier for one persisted payment attempt. */
+  paymentAttemptId?: string;
 }
 
 export interface PaymentRequestResult {

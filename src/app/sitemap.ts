@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { listPublicRoutes } from "../modules/catalog/queries";
 import { SITE_URL } from "../globals/site";
-import { GUIDE_ARTICLES } from "../modules/help/content";
+import { listGuideArticles } from "../modules/help/content";
 
 export const revalidate = 3600;
 
@@ -11,40 +11,34 @@ export const revalidate = 3600;
  * indexed is what makes the traceability claim verifiable from outside.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
   const staticEntries: MetadataRoute.Sitemap = [
     {
       url: SITE_URL,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${SITE_URL}/guides`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.7,
     },
     {
       url: `${SITE_URL}/support`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.5,
     },
-    ...GUIDE_ARTICLES.map((article) => ({
-      url: `${SITE_URL}/guides/${article.slug}`,
-      lastModified: now,
-      changeFrequency: "monthly" as const,
-      priority: 0.6,
-    })),
   ];
 
   try {
-    const { varieties, lotCodes } = await listPublicRoutes();
+    const [{ varieties, lotCodes }, articles] = await Promise.all([listPublicRoutes(), listGuideArticles()]);
 
     return [
       ...staticEntries,
+      ...articles.map((article) => ({
+        url: `${SITE_URL}/guides/${article.slug}`,
+        changeFrequency: "monthly" as const,
+        priority: 0.6,
+      })),
       ...varieties.map((v) => ({
         url: `${SITE_URL}/rice/${v.slug}`,
         lastModified: v.updatedAt,

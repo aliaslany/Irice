@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { toLatinDigits } from "../../globals/digits";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
+export { createBankAccountSchema, updateBankAccountSchema } from "../payments/bank-account-details";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
   "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
-  "shipping_methods", "shipping_zones",
+  "shipping_methods", "shipping_zones", "bank_accounts",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -49,6 +51,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   guides: { sorts: ["id", "slug", "title", "category", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "category", "isDeleted"], defaultSort: "sortOrder" },
   shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
   shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  bank_accounts: { sorts: ["id", "bankName", "accountHolder", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -89,7 +92,7 @@ export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOpt
 }
 
 const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly string[]>>> = {
-  varieties: { grainType: ["long", "medium", "short"] },
+  varieties: { grainType: ["long", "medium", "short", "nim_daneh", "laasheh", "sar_laasheh", "makhloot"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
   payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
@@ -178,7 +181,7 @@ export const lotShape = {
   mediaItems: z.array(lotMediaItemSchema).optional(),
 };
 export const createLotSchema = z.object(lotShape).strict();
-export const updateLotSchema = z.object(lotShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateLotSchema = z.object(lotShape).omit({ quantityReservedG: true }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const skuShape = {
   lotId: z.string().uuid(),
@@ -210,8 +213,23 @@ export const orderShape = {
   shippingTrackingCode: z.string().trim().max(64).nullable().optional(),
   shippedAt: z.coerce.date().nullable().optional(),
 };
-export const createOrderSchema = z.object(orderShape).strict();
-export const updateOrderSchema = z.object(orderShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const createOrderSchema = z.object(orderShape).pick({
+  orderNumber: true, customerId: true, shipRecipientName: true, shipRecipientMobile: true,
+  shipProvince: true, shipCity: true, shipLine1: true, shipPostalCode: true,
+}).extend({
+  status: z.literal("pending_payment").optional(),
+  shipPostalCode: z.string().trim().regex(/^\d{10}$/, "کد پستی باید ۱۰ رقم باشد.").nullable().optional().or(z.literal("")),
+  shippingMethod: z.string().trim().min(1).max(32),
+  items: z.array(z.object({
+    skuId: z.string().uuid(), packs: z.coerce.number().int().min(1).max(1000),
+  }).strict()).min(1, "حداقل یک بسته‌بندی به سفارش اضافه کنید.").max(50)
+    .refine((items) => new Set(items.map((item) => item.skuId)).size === items.length, "هر بسته‌بندی را تنها یک بار با تعداد دلخواه انتخاب کنید."),
+}).strict();
+export type CreateConsoleOrderInput = z.infer<typeof createOrderSchema>;
+export const updateOrderSchema = z.object(orderShape).omit({
+  orderNumber: true, customerId: true, status: true, subtotalRial: true, shippingFeeRial: true,
+  discountRial: true, totalRial: true, totalWeightG: true, shippedAt: true,
+}).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const fulfillOrderActionSchema = z.object({
   shippingTrackingCode: z.string().trim().max(64).optional(),
@@ -233,8 +251,11 @@ export const paymentShape = {
   refId: z.string().trim().max(64).nullable().optional(),
   failureReason: z.string().max(2000).nullable().optional(),
 };
-export const createPaymentSchema = z.object(paymentShape).strict();
-export const updatePaymentSchema = z.object(paymentShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const createPaymentSchema = z.object({ ...paymentShape,
+  provider: z.literal("card_to_card"), status: z.literal("pending").optional(),
+  refId: z.string().trim().min(1, "شماره پیگیری واریز را وارد کنید.").max(64),
+}).strict();
+export const updatePaymentSchema = z.object({ failureReason: paymentShape.failureReason }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const customerShape = {
   mobile: z.string().trim().regex(/^09[0-9]{9}$/, "شماره موبایل باید ۱۱ رقم با پیش‌شماره ۰۹ باشد."),
@@ -266,10 +287,21 @@ export const returnShape = {
   resolutionNote: z.string().trim().max(2000).nullable().optional(),
 };
 export const createReturnSchema = z.object(returnShape).strict();
-export const updateReturnSchema = z.object(returnShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateReturnSchema = z.object({ reason: returnShape.reason, resolutionNote: returnShape.resolutionNote }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
+
+/** Gateway correlation is supplied explicitly; reference and amount remain server-owned. */
+export const digipayReconciliationSchema = z.object({
+  trackingCode: z.string({ required_error: "شماره پیگیری واقعی دیجی‌پی را وارد کنید." }).trim()
+    .min(1, "شماره پیگیری واقعی دیجی‌پی را وارد کنید.").max(64)
+    .regex(/^\S+$/, "شماره پیگیری نباید فاصله داشته باشد.").transform(toLatinDigits),
+  type: z.enum(["0", "11", "5", "13", "24"], {
+    errorMap: () => ({ message: "نوع واقعی پرداخت را از گزارش دیجی‌پی انتخاب کنید." }),
+  }),
+}).strict();
+export const paymentVerificationActionSchema = digipayReconciliationSchema.partial();
 
 export const homeGalleryShape = {
   titleFa: z.string().trim().min(2, "عنوان باید حداقل ۲ کاراکتر باشد").max(160),
@@ -338,7 +370,16 @@ export const couponValidationRefinement = z.object(couponShape).strict().superRe
   }
 });
 export const createCouponSchema = couponValidationRefinement;
-export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict()
+  .refine((v) => Object.keys(v).length > 0)
+  .superRefine((val, ctx) => {
+    if (val.discountType === "percentage" && val.discountValue !== undefined && val.discountValue > 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "درصد تخفیف نمی‌تواند بیشتر از ۱۰۰٪ باشد" });
+    }
+    if (val.discountType === "fixed_toman" && val.discountValue !== undefined && val.discountValue < 1000) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "مبلغ تخفیف ثابت نمی‌تواند کمتر از ۱,۰۰۰ تومان باشد" });
+    }
+  });
 
 export const pickupLocationInventoryItemSchema = z.object({
   lotId: z.string().uuid("شناسه محموله معتبر نیست"),

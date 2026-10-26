@@ -1,5 +1,6 @@
 import { toPersianDigits } from "../../globals/digits";
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
+import type { GuideArticleRow } from "../../db/schema/support";
 
 export interface GuideArticle {
   slug: string;
@@ -17,6 +18,7 @@ export interface GuideArticle {
 
 const returnWindowDaysFa = toPersianDigits(String(RETURN_WINDOW_DAYS));
 
+/** Initial editorial copy for explicit setup/migration; public reads use DB. */
 export const GUIDE_ARTICLES: readonly GuideArticle[] = [
   {
     slug: "choosing-rice",
@@ -289,66 +291,43 @@ export function getGuideArticle(slug: string): GuideArticle | undefined {
   return GUIDE_ARTICLES.find((article) => article.slug === slug);
 }
 
-export async function listGuideArticles(): Promise<GuideArticle[]> {
-  try {
-    const { db } = await import("../../db/client");
-    const { guideArticles } = await import("../../db/schema/support");
-    const { and, asc, eq, isNull } = await import("drizzle-orm");
-    const rows = await db
-      .select()
-      .from(guideArticles)
-      .where(and(eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
-      .orderBy(asc(guideArticles.sortOrder), asc(guideArticles.createdAt));
+function articleFromRow(row: GuideArticleRow): GuideArticle {
+  return {
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    category: row.category,
+    content: row.content,
+    sections: row.sections.length > 0
+      ? row.sections
+      : (row.content
+          ? [{ heading: "محتوای راهنما", paragraphs: row.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) }]
+          : []),
+    relatedSlugs: row.relatedSlugs,
+  };
+}
 
-    if (rows.length > 0) {
-      return rows.map((row) => ({
-        slug: row.slug,
-        title: row.title,
-        summary: row.summary,
-        category: row.category,
-        content: row.content,
-        sections: row.sections && row.sections.length > 0
-          ? row.sections
-          : (row.content
-              ? [{ heading: "محتوای راهنما", paragraphs: row.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) }]
-              : []),
-        relatedSlugs: row.relatedSlugs ?? [],
-      }));
-    }
-  } catch {
-    // Database may be offline during static build; fallback to static articles
-  }
-  return [...GUIDE_ARTICLES];
+export async function listGuideArticles(): Promise<GuideArticle[]> {
+  const { db } = await import("../../db/client");
+  const { guideArticles } = await import("../../db/schema/support");
+  const { and, asc, eq, isNull } = await import("drizzle-orm");
+  const rows = await db
+    .select()
+    .from(guideArticles)
+    .where(and(eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+    .orderBy(asc(guideArticles.sortOrder), asc(guideArticles.createdAt));
+
+  return rows.map(articleFromRow);
 }
 
 export async function getGuideArticleBySlug(slug: string): Promise<GuideArticle | undefined> {
-  try {
-    const { db } = await import("../../db/client");
-    const { guideArticles } = await import("../../db/schema/support");
-    const { and, eq, isNull } = await import("drizzle-orm");
-    const [row] = await db
-      .select()
-      .from(guideArticles)
-      .where(and(eq(guideArticles.slug, slug), eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
-      .limit(1);
-
-    if (row) {
-      return {
-        slug: row.slug,
-        title: row.title,
-        summary: row.summary,
-        category: row.category,
-        content: row.content,
-        sections: row.sections && row.sections.length > 0
-          ? row.sections
-          : (row.content
-              ? [{ heading: "محتوای راهنما", paragraphs: row.content.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) }]
-              : []),
-        relatedSlugs: row.relatedSlugs ?? [],
-      };
-    }
-  } catch {
-    // Fallback to static articles
-  }
-  return getGuideArticle(slug);
+  const { db } = await import("../../db/client");
+  const { guideArticles } = await import("../../db/schema/support");
+  const { and, eq, isNull } = await import("drizzle-orm");
+  const [row] = await db
+    .select()
+    .from(guideArticles)
+    .where(and(eq(guideArticles.slug, slug), eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+    .limit(1);
+  return row ? articleFromRow(row) : undefined;
 }

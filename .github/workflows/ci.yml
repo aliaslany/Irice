@@ -34,6 +34,8 @@ jobs:
       # real SMS provider. Never set this outside CI/local dev — see the
       # flag's own comment in globals/config.ts.
       ALLOW_DEV_OTP_PEEK: "true"
+      # Simulate payments only against this disposable CI database.
+      ALLOW_FAKE_PAYMENTS: "true"
 
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +43,9 @@ jobs:
           fetch-depth: 0
 
       - name: Deployment regression tests
-        run: python3 -m unittest discover -s deploy/tests -v
+        run: |
+          python3 -m unittest discover -s deploy/tests -v
+          bash deploy/environment.test.sh
 
       - uses: pnpm/action-setup@v4
         with:

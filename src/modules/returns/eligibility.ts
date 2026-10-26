@@ -1,10 +1,9 @@
 /**
  * The 10-day return guarantee's eligibility rule.
  *
- * Pure. The window runs from `fulfilledAt`, the closest fact this system has
- * to "delivered" — see the schema comment on orders.fulfilled_at for why
- * that's a stand-in rather than a real carrier delivery event. An order that
- * was never marked fulfilled is not eligible: there is nothing to return yet.
+ * Pure. The window runs from `fulfilledAt`, set on confirmed delivery.
+ * Dispatch only sets `shippedAt`; transit days never consume the guarantee.
+ * Existing historical delivery timestamps are retained.
  */
 
 export const RETURN_WINDOW_DAYS = 10;

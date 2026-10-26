@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { listVarietyCards, getPublishedHomeGallery } from "../modules/catalog/queries";
-import { Price } from "../components/primitives";
+import { Price, Weight } from "../components/primitives";
 import { toPersianDigits } from "../globals/digits";
 import { JsonLd } from "../components/JsonLd";
-import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
+import { graphLd, grainTypeLabel, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
 import { HomeGallerySection } from "../components/HomeGallerySection";
 
@@ -128,13 +128,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       {variety.nameFa}
                     </h2>
                     <span className="text-[11px] text-muted">
-                      {variety.grainType === "long" ? "دانه بلند" : "دانه متوسط"}
+                      {grainTypeLabel(variety.grainType)}
                     </span>
                   </div>
 
                   {/* Clean contextual meta */}
                   <div className="mt-1 text-[11px] text-muted">
-                    {latestHarvestYear ? `برداشت ${latestHarvestYear}` : "برداشت تازه"}
+                    {latestHarvestYear ? `برداشت ${toPersianDigits(String(latestHarvestYear))}` : "برداشت تازه"}
                     {variety.isImported ? " · وارداتی" : " · محصول شمال ایران"}
                   </div>
 
@@ -159,9 +159,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                                 : "border-line/70 bg-surface-sunken/80 font-medium text-ink"
                             }`}
                           >
-                            {isSample
-                              ? `نمونه ${toPersianDigits(String(sizeG))} گرمی`
-                              : `${Math.round(sizeG / 1000).toLocaleString("fa-IR")} کیلویی`}
+                            {isSample && "نمونه "}<Weight valueG={sizeG} />
                           </span>
                         );
                       })}
@@ -177,11 +175,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                             <div className="flex items-baseline gap-1">
                               <span className="text-[10px] text-muted">شروع از:</span>
                               <Price amountRial={minPackPriceRial} className="text-base font-extrabold text-brand-strong" />
-                              <span className="text-[10px] font-semibold text-accent">
-                                {availablePackSizesG[0]! < 1000
-                                  ? `(نمونه ${toPersianDigits(String(availablePackSizesG[0]!))}گ)`
-                                  : `(${Math.round(availablePackSizesG[0]! / 1000).toLocaleString("fa-IR")}ک)`}
-                              </span>
                             </div>
                           ) : (
                             <Price

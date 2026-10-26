@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -14,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { lots, skus, varieties } from "./catalog";
 import { addresses, customers } from "./identity";
+import type { PublicBankAccount } from "../../modules/payments/bank-account-details";
 import {
   deliveryMethodEnum,
   discountTypeEnum,
@@ -197,12 +199,8 @@ export const orders = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     /**
-     * Set when an operator marks the order fulfilled (see admin/orders). This
-     * is a stand-in for a real "delivered" event from a carrier integration,
-     * which doesn't exist yet — see docs/ARCHITECTURE.md §7 on shipping. The
-     * 10-day return guarantee is legally "10 days after delivery"
-     * (docs/MARKET-REVIEW.md), and fulfilment date is the closest fact this
-     * system actually has to that.
+     * Confirmed receipt by the customer. Dispatch sets shippedAt separately;
+     * the ten-day return guarantee starts only when receipt is confirmed.
      */
     fulfilledAt: timestamp("fulfilled_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -273,6 +271,7 @@ export const payments = pgTable(
     receiptTrackingCode: varchar("receipt_tracking_code", { length: 64 }),
     receiptNote: text("receipt_note"),
     cardLastFour: varchar("card_last_four", { length: 4 }),
+    bankAccountSnapshot: jsonb("bank_account_snapshot").$type<PublicBankAccount>(),
     failureReason: text("failure_reason"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),

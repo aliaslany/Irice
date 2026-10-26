@@ -17,6 +17,9 @@
 import { chromium } from "playwright";
 
 const BASE = process.env.BASE_URL ?? "http://127.0.0.1:3000";
+if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(BASE).hostname)) {
+  throw new Error("Checkout regression tests require a disposable local preview");
+}
 const CHROMIUM_PATH = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined;
 const mobile = "0912" + String(Math.floor(1000000 + Math.random() * 8999999));
 const log = (...args) => console.log("[e2e]", ...args);
@@ -110,7 +113,7 @@ await page.getByRole("button", { name: "ذخیره آدرس" }).click();
 await page.waitForLoadState("networkidle");
 await page.screenshot({ path: "./e2e-shots/04-address-added.png", fullPage: true });
 
-const placeOrderButton = page.getByRole("button", { name: "پرداخت و ثبت سفارش" });
+const placeOrderButton = page.getByRole("button", { name: "پرداخت آنلاین و انتقال به شاپرک" });
 assert(await placeOrderButton.isEnabled(), "place-order button enabled once an address exists");
 
 // 6. Place the order -> redirected to the fake gateway.
@@ -150,7 +153,7 @@ if (await redeemCheckbox.isVisible().catch(() => false)) {
   assert(await page.getByText("تخفیف امتیاز").isVisible(), "redemption discount line appears once checked");
   await page.screenshot({ path: "./e2e-shots/08-redeem-points.png", fullPage: true });
 }
-const secondPlaceOrderButton = page.getByRole("button", { name: "پرداخت و ثبت سفارش" });
+const secondPlaceOrderButton = page.getByRole("button", { name: "پرداخت آنلاین و انتقال به شاپرک" });
 await secondPlaceOrderButton.waitFor({ state: "visible", timeout: 10_000 });
 await secondPlaceOrderButton.click();
 await page.waitForURL(/\/pay\/fake\//, { timeout: 10_000 });

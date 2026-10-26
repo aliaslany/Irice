@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "../../db/client";
 import { addresses } from "../../db/schema/index";
@@ -9,16 +9,31 @@ import { DomainError } from "../../globals/errors";
 import { rial } from "../../globals/money";
 import { grams } from "../../globals/weight";
 import { cancelOrder, placeOrder, retryPayment } from "../../modules/checkout/checkout";
-import { quoteShipping } from "../../modules/shipping/rate";
-import { zoneForProvince } from "../../modules/shipping/zones";
 import {
   getActiveShippingMethods,
   getActiveShippingZones,
   matchZoneForProvince,
   calculateDynamicShippingQuote,
 } from "../../modules/shipping/queries";
-import { getCurrentCustomer } from "../lib/session";
+import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import type { ActionResult } from "./identity-actions";
+import { previewCheckoutItems, type CheckoutItemsPreview } from "../../modules/checkout/preview";
+
+export type { CheckoutItemsPreview } from "../../modules/checkout/preview";
+
+export async function previewCheckoutItemsAction(cartId: string, pickupLocationId?: string): Promise<
+  { ok: true; quote: CheckoutItemsPreview } | { ok: false; error: string }
+> {
+  const customer = await getCurrentCustomer();
+  if (!customer) return { ok: false, error: "برای محاسبه مبلغ سفارش ابتدا وارد شوید." };
+  const ownCart = await getCartSummary();
+  if (ownCart.cartId !== cartId) return { ok: false, error: "سبد خرید معتبر نیست. صفحه را تازه کنید." };
+  try {
+    return { ok: true, quote: await previewCheckoutItems(cartId, customer.id, pickupLocationId) };
+  } catch (error) {
+    return { ok: false, error: error instanceof DomainError ? error.messageFa : "محاسبه قیمت و موجودی انجام نشد. دوباره تلاش کنید." };
+  }
+}
 
 /**
  * Places the order and redirects straight to the payment gateway. A thrown
@@ -33,7 +48,7 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
 
   const cartId = String(formData.get("cartId") ?? "");
   const addressId = String(formData.get("addressId") ?? "");
-  const shippingMethod = (String(formData.get("shippingMethod") ?? "post") as any);
+  const shippingMethod = String(formData.get("shippingMethod") ?? "post");
   const pointsToRedeem = Number(formData.get("pointsToRedeem") ?? 0) || 0;
   const deliveryMethod = String(formData.get("deliveryMethod") ?? "shipping") as "shipping" | "pickup";
   const pickupLocationId = String(formData.get("pickupLocationId") ?? "").trim() || undefined;
@@ -43,8 +58,19 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const receiptImageUrl = String(formData.get("receiptImageUrl") ?? "").trim() || undefined;
   const receiptNote = String(formData.get("receiptNote") ?? "").trim() || undefined;
   const cardLastFour = String(formData.get("cardLastFour") ?? "").trim() || undefined;
+  const bankAccountId = String(formData.get("bankAccountId") ?? "").trim() || undefined;
+  const bankAccountUpdatedAt = String(formData.get("bankAccountUpdatedAt") ?? "").trim() || undefined;
+  const subtotalValue = formData.get("expectedSubtotalRial");
+  const totalValue = formData.get("expectedTotalRial");
+  const expectedSubtotalRial = typeof subtotalValue === "string" && /^\d+$/.test(subtotalValue) ? Number(subtotalValue) : NaN;
+  const expectedTotalRial = typeof totalValue === "string" && /^\d+$/.test(totalValue) ? Number(totalValue) : NaN;
+  if (!Number.isSafeInteger(expectedSubtotalRial) || !Number.isSafeInteger(expectedTotalRial)) {
+    return { ok: false, error: "مبلغ سفارش آماده نیست. صفحه را تازه کنید و دوباره تلاش کنید." };
+  }
 
   if (!cartId || !addressId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
+  const ownCart = await getCartSummary();
+  if (ownCart.cartId !== cartId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
 
   const env = loadEnv();
   let redirectUrl: string;
@@ -63,6 +89,10 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
       receiptImageUrl,
       receiptNote,
       cardLastFour,
+      bankAccountId,
+      bankAccountUpdatedAt,
+      expectedSubtotalRial,
+      expectedTotalRial,
       siteUrl: env.SITE_URL,
     });
     redirectUrl = result.redirectUrl;
@@ -72,7 +102,7 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
     }
     if (error instanceof DomainError) return { ok: false, error: error.messageFa };
     console.error("placeOrderAction error:", error);
-    return { ok: false, error: error instanceof Error ? error.message : "خطایی در ثبت سفارش رخ داد. لطفاً دوباره تلاش کنید." };
+    return { ok: false, error: "خطایی در ثبت سفارش رخ داد. لطفاً دوباره تلاش کنید." };
   }
 
   // The gateway URL is absolute; our fake gateway's is same-origin. Either
@@ -81,11 +111,18 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   redirect(redirectUrl);
 }
 
-export async function retryPaymentAction(formData: FormData): Promise<void> {
+export async function retryPaymentAction(formData: FormData): Promise<ActionResult | void> {
+  const customer = await getCurrentCustomer();
+  if (!customer) return { ok: false, error: "برای پرداخت سفارش ابتدا وارد شوید." };
   const orderId = String(formData.get("orderId") ?? "");
   if (!orderId) return;
   const env = loadEnv();
-  const { redirectUrl } = await retryPayment(orderId, env.SITE_URL);
+  let redirectUrl: string;
+  try {
+    ({ redirectUrl } = await retryPayment(orderId, customer.id, env.SITE_URL));
+  } catch (error) {
+    return { ok: false, error: error instanceof DomainError ? error.messageFa : "ارتباط با درگاه برقرار نشد. دوباره تلاش کنید." };
+  }
   redirect(redirectUrl);
 }
 
@@ -108,9 +145,13 @@ export async function previewShippingAction(
   addressId: string,
   totalWeightG: number,
   subtotalRial: number,
-  method: any = "post",
+  method: string = "post",
 ): Promise<ShippingPreview | null> {
-  const [address] = await db.select().from(addresses).where(eq(addresses.id, addressId));
+  const customer = await getCurrentCustomer();
+  if (!customer || !Number.isSafeInteger(totalWeightG) || totalWeightG <= 0
+    || !Number.isSafeInteger(subtotalRial) || subtotalRial < 0) return null;
+  const [address] = await db.select().from(addresses)
+    .where(and(eq(addresses.id, addressId), eq(addresses.customerId, customer.id)));
   if (!address) return null;
 
   const [activeMethods, activeZones] = await Promise.all([
@@ -118,9 +159,9 @@ export async function previewShippingAction(
     getActiveShippingZones(),
   ]);
 
+  const selectedMethod = activeMethods.find((m) => m.code === method);
+  if (!selectedMethod || selectedMethod.code === "in_person") return null;
   const zone = matchZoneForProvince(address.province, activeZones);
-  const methodCode = typeof method === "string" ? method : (method?.code ?? "post");
-  const selectedMethod = activeMethods.find((m) => m.code === methodCode) ?? activeMethods[0];
 
   const quote = calculateDynamicShippingQuote({
     totalWeightG: grams(totalWeightG),

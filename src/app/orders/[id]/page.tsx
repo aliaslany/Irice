@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { db } from "../../../db/client";
-import { orderLines, orders, payments } from "../../../db/schema/index";
+import { orderLines, orders, payments, shippingMethods } from "../../../db/schema/index";
 import { badgeDefinition } from "../../../modules/loyalty/badges";
 import { Price, Weight } from "../../../components/primitives";
 import { formatJalali } from "../../../globals/date";
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "جزئیات سفارش", robots: { 
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ pointsEarned?: string; newBadges?: string; offline?: string }>;
+  searchParams: Promise<{ pointsEarned?: string; newBadges?: string; payment?: string }>;
 }
 
 const STATUS_LABEL_FA: Record<string, string> = {
@@ -48,7 +48,8 @@ const RETURN_STATUS_LABEL_FA: Record<string, string> = {
 
 export default async function OrderPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { pointsEarned, newBadges, offline } = await searchParams;
+  const { pointsEarned, newBadges, payment } = await searchParams;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
   const customer = await getCurrentCustomer();
   if (!customer) redirect("/checkout");
@@ -57,8 +58,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
   if (!order || order.customerId !== customer.id) notFound();
 
   const lines = await db.select().from(orderLines).where(eq(orderLines.orderId, id));
-  const paymentAttempts = await db.select().from(payments).where(eq(payments.orderId, id));
-  const latestPayment = paymentAttempts[paymentAttempts.length - 1];
+  const paymentAttempts = await db.select().from(payments).where(eq(payments.orderId, id)).orderBy(desc(payments.requestedAt));
+  const latestPayment = paymentAttempts[0];
+  const [shippingMethod] = order.shippingMethod
+    ? await db.select({ titleFa: shippingMethods.titleFa, isFreight: shippingMethods.isFreight })
+      .from(shippingMethods).where(eq(shippingMethods.code, order.shippingMethod)).limit(1)
+    : [];
+  const shippingTitle = shippingMethod?.titleFa || order.shippingMethod || "روش ارسال ثبت نشده";
+  const isFreight = shippingMethod?.isFreight ?? order.shippingMethod === "freight";
 
   const returnRequest = await getReturnRequestForOrder(order.id);
   const returnEligibility = checkReturnEligibility(order, returnRequest?.resolvedAt == null && returnRequest !== null);
@@ -71,6 +78,16 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {(payment === "start_failed" || payment === "verification_failed")
+        && (order.status === "pending_payment" || order.status === "payment_failed") && (
+        <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">
+          <p className="font-bold">{payment === "start_failed" ? "اتصال به درگاه پرداخت برقرار نشد" : "تأیید پرداخت کامل نشد"}</p>
+          <p className="mt-2 text-sm leading-relaxed">
+            سفارش شما ذخیره شده است. می‌توانید تا پایان زمان رزرو، از دکمهٔ تلاش مجدد استفاده کنید.
+            اگر مبلغی از حسابتان کم شده، پیش از پرداخت دوباره با پشتیبانی تماس بگیرید.
+          </p>
+        </div>
+      )}
       {latestPayment?.provider === "card_to_card" && order.status === "pending_payment" && (
         <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">
           <div className="flex items-center gap-2 font-bold text-amber-950 text-base mb-1">
@@ -81,6 +98,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             سفارش شما با موفقیت ثبت شده و اطلاعات پرداخت کارت‌به‌کارت جهت بررسی ارسال گردید. پس از تأیید حسابداری، پیامک تأیید پرداخت ارسال و سفارش جهت بسته‌بندی و تحویل پردازش می‌شود.
           </p>
           <div className="rounded-lg bg-surface/90 p-3 text-xs border border-amber-200/80 space-y-1">
+            {latestPayment.bankAccountSnapshot && (
+              <div className="mb-3 border-b border-amber-200 pb-3">
+                <p className="font-semibold">حساب مقصد ثبت‌شده برای این واریز</p>
+                <p>{latestPayment.bankAccountSnapshot.bankName} — {latestPayment.bankAccountSnapshot.accountHolder}</p>
+                <p className="font-mono ltr-run">{latestPayment.bankAccountSnapshot.cardNumber}</p>
+                {latestPayment.bankAccountSnapshot.iban && <p className="font-mono ltr-run">{latestPayment.bankAccountSnapshot.iban}</p>}
+              </div>
+            )}
             {latestPayment.receiptTrackingCode && (
               <div>
                 <span className="text-muted">شماره پیگیری فیش: </span>
@@ -103,7 +128,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         </div>
       )}
 
-      {(pointsEarned || unlockedBadges.length > 0) && (
+      {order.paidAt && (pointsEarned || unlockedBadges.length > 0) && (
         <div className="mb-6 rounded-lg border-2 border-accent bg-accent/10 p-5 text-center">
           <p className="text-lg font-bold">🎉 سفارش شما با موفقیت پرداخت شد!</p>
           {pointsEarned && Number(pointsEarned) > 0 && (
@@ -136,7 +161,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <h1 className="ltr-run text-2xl font-bold">{order.orderNumber}</h1>
         </div>
         <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_TONE[order.status] ?? ""}`}>
-          {STATUS_LABEL_FA[order.status] ?? order.status}
+          {order.status === "fulfilled" && order.fulfilledAt ? "تحویل‌شده" : STATUS_LABEL_FA[order.status] ?? order.status}
         </span>
       </div>
 
@@ -161,7 +186,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           </div>
           {order.discountRial > 0 && (
             <div className="flex justify-between text-success">
-              <dt>تخفیف امتیاز</dt>
+              <dt>تخفیف سفارش</dt>
               <dd>
                 −<Price amountRial={order.discountRial} />
               </dd>
@@ -169,7 +194,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           )}
           <div className="flex justify-between">
             <dt className="text-muted">هزینه ارسال</dt>
-            <dd>{order.shippingFeeRial === 0 ? "رایگان" : <Price amountRial={order.shippingFeeRial} />}</dd>
+            <dd>{isFreight ? "پس‌کرایه — پرداخت در مقصد" : order.shippingFeeRial === 0 ? "رایگان" : <Price amountRial={order.shippingFeeRial} />}</dd>
           </div>
           <div className="flex justify-between font-semibold">
             <dt>مبلغ پرداختی</dt>
@@ -199,15 +224,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             <div>
               <span className="text-muted">روش ارسال: </span>
               <strong>
-                {order.shippingMethod === "tipax"
-                  ? "تیپاکس"
-                  : order.shippingMethod === "freight"
-                  ? "باربری بین‌شهری"
-                  : order.shippingMethod === "courier"
-                  ? "پیک شهری"
-                  : order.shippingMethod === "in_person"
-                  ? "تحویل حضوری در شالیکوبی"
-                  : "پست پیشتاز"}
+                {shippingTitle}
               </strong>
             </div>
             <div>
@@ -250,10 +267,19 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
       )}
 
       {latestPayment?.status === "failed" && latestPayment.failureReason && (
-        <p className="mt-3 text-sm text-danger">دلیل: {latestPayment.failureReason}</p>
+        <p className="mt-3 text-sm text-danger">
+          {latestPayment.failureReason.startsWith("gateway_request_failed:")
+            ? "شروع پرداخت در درگاه انجام نشد. لطفاً کمی بعد دوباره تلاش کنید."
+            : "این تلاش پرداخت تأیید نشده است. برای پیگیری با پشتیبانی تماس بگیرید."}
+        </p>
       )}
 
       {order.paidAt && <p className="mt-4 text-xs text-muted">پرداخت‌شده در {formatJalali(order.paidAt)}</p>}
+      {order.shippedAt && <p className="mt-2 text-xs text-muted">ارسال‌شده در {formatJalali(order.shippedAt)}</p>}
+      {order.status === "fulfilled" && !order.fulfilledAt && (
+        <p className="mt-2 text-xs text-muted">سفارش در مسیر تحویل است؛ ضمانت ۱۰ روزه از زمان تأیید دریافت شما آغاز می‌شود.</p>
+      )}
+      {order.fulfilledAt && <p className="mt-2 text-xs text-muted">تحویل تأییدشده در {formatJalali(order.fulfilledAt)}؛ آغاز ضمانت ۱۰ روزه پخت</p>}
     </div>
   );
 }

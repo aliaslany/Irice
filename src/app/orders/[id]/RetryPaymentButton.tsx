@@ -24,7 +24,11 @@ export function RetryPaymentButton({
     formData.set("orderId", orderId);
     startTransition(async () => {
       try {
-        await retryPaymentAction(formData);
+        const result = await retryPaymentAction(formData);
+        if (result && !result.ok) {
+          setError(result.error ?? "ارتباط با درگاه برقرار نشد. دوباره تلاش کنید.");
+          setIsRedirecting(false);
+        }
       } catch (err: unknown) {
         if ((err as { digest?: string })?.digest?.startsWith?.("NEXT_REDIRECT")) {
           return;

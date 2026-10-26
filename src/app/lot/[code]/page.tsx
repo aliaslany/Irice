@@ -7,11 +7,11 @@ import { formatPercentFa, toPersianDigits } from "../../../globals/digits";
 import { rial } from "../../../globals/money";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
 import { PriceHistoryChart } from "../../../components/PriceHistoryChart";
-import { AddToCartButton } from "../../../components/AddToCartButton";
 import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
 import { SITE_URL } from "../../../globals/site";
 import { LotMediaGallery } from "../../../components/LotMediaGallery";
+import { isIndexablePassport } from "../../../modules/seo/indexing";
 
 /** A passport is near-immutable once the lot ships; cache it hard. */
 export const revalidate = 3600;
@@ -45,7 +45,7 @@ const STATUS_NOTE_FA: Record<string, string> = {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const passport = await getLotPassport(code);
-  if (!passport) return { title: "محموله یافت نشد" };
+  if (!passport) notFound();
 
   const { lot, variety } = passport;
   const title = `شناسنامه محموله ${lot.code}`;
@@ -60,7 +60,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: { ...OPEN_GRAPH_BASE, title, description, url: `/lot/${lot.code}` },
     // A passport is a reference page reached by QR, not a search landing page;
     // it should be indexable but never compete with the variety page.
-    robots: { index: true, follow: true },
+    robots: { index: isIndexablePassport(lot), follow: true },
   };
 }
 
@@ -70,6 +70,10 @@ export default async function LotPassportPage({ params }: PageProps) {
   if (!passport) notFound();
 
   const { lot, variety, skus, certificates, priceHistory, media } = passport;
+  const productPublished = variety.isPublished && !variety.deletedAt;
+  const availableG = lot.quantityOnHandG - lot.quantityReservedG;
+  const canShop = variety.isPublished && !variety.deletedAt && !lot.deletedAt && lot.status === "active"
+    && skus.some((sku) => sku.isActive && !sku.deletedAt && sku.packSizeG <= availableG);
   const first = priceHistory[0];
   const last = priceHistory[priceHistory.length - 1];
   const change =
@@ -82,7 +86,7 @@ export default async function LotPassportPage({ params }: PageProps) {
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
-          { name: variety.nameFa, path: `/rice/${variety.slug}` },
+          ...(productPublished ? [{ name: variety.nameFa, path: `/rice/${variety.slug}` }] : []),
           { name: `محموله ${lot.code}`, path: `/lot/${lot.code}` },
         ])}
       />
@@ -91,9 +95,7 @@ export default async function LotPassportPage({ params }: PageProps) {
           انواع برنج
         </a>
         <span className="px-2">/</span>
-        <a href={`/rice/${variety.slug}`} className="hover:text-brand">
-          {variety.nameFa}
-        </a>
+        {productPublished ? <a href={`/rice/${variety.slug}`} className="hover:text-brand">{variety.nameFa}</a> : <span>{variety.nameFa}</span>}
         <span className="px-2">/</span>
         <span aria-current="page">شناسنامه محموله</span>
       </nav>
@@ -102,7 +104,7 @@ export default async function LotPassportPage({ params }: PageProps) {
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-bold text-accent">
             <span>📜</span>
-            <span>شناسنامه رسمی اصالت و آزمون آزمایشگاهی محموله</span>
+            <span>شناسنامه و اطلاعات محموله</span>
           </span>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -112,7 +114,7 @@ export default async function LotPassportPage({ params }: PageProps) {
           <HarvestBadge harvestYear={lot.harvestYear} />
         </div>
         <p className="mt-2 text-sm text-muted">
-          رقم: <strong className="text-ink">{variety.nameFa}</strong> — {STATUS_NOTE_FA[lot.status] ?? ""}
+          رقم: <strong className="text-ink">{variety.nameFa}</strong> — {canShop ? STATUS_NOTE_FA.active : lot.status === "active" ? "این محموله در حال حاضر برای فروش ارائه نمی‌شود." : STATUS_NOTE_FA[lot.status] ?? ""}
         </p>
       </header>
 
@@ -141,9 +143,9 @@ export default async function LotPassportPage({ params }: PageProps) {
         </dl>
       </section>
 
-      {certificates.length > 0 && (
+      {certificates.length > 0 ? (
         <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
-          <h2 className="mb-4 text-xl font-bold text-ink border-b border-line/60 pb-3">گواهی‌ها و تاییدیه‌های آزمایشگاهی</h2>
+          <h2 className="mb-4 text-xl font-bold text-ink border-b border-line/60 pb-3">مدارک منتشرشده محموله</h2>
           <ul className="space-y-3">
             {certificates.map((cert) => (
               <li key={cert.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-surface-sunken/60 p-3">
@@ -166,6 +168,11 @@ export default async function LotPassportPage({ params }: PageProps) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : (
+        <section className="mb-8 rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
+          <h2 className="mb-2 font-bold text-ink">مدارک محموله</h2>
+          <p>هنوز گواهی یا گزارش آزمایشگاهی عمومی برای این محموله منتشر نشده است.</p>
         </section>
       )}
 
@@ -223,8 +230,7 @@ export default async function LotPassportPage({ params }: PageProps) {
       {skus.length > 0 && (
         <section className="mb-8 rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
-            <h2 className="text-lg font-bold text-ink">بسته‌بندی‌های مستقیم این محموله</h2>
-            <span className="text-xs text-muted">تضمین انطباق ۱۰۰٪ با همین شناسنامه آزمایشگاهی</span>
+            <h2 className="text-lg font-bold text-ink">بسته‌بندی‌های ثبت‌شده این محموله</h2>
           </div>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
             {skus.map((sku) => {
@@ -242,27 +248,22 @@ export default async function LotPassportPage({ params }: PageProps) {
                       هر کیلو <Price amountRial={perKg} />
                     </div>
                   </div>
-                  {lot.status === "active" && (
-                    <div className="mt-2 pt-2 border-t border-line/40">
-                      <AddToCartButton
-                        varietyId={variety.id}
-                        varietyName={variety.nameFa}
-                        packSizeG={sku.packSizeG}
-                      />
-                    </div>
-                  )}
                 </li>
               );
             })}
           </ul>
+          {canShop && <div className="mt-5 border-t border-line pt-4 text-sm">
+            <p className="mb-3 text-muted">برای خرید، وزن مورد نظر را در صفحه محصول انتخاب کنید. محموله بر اساس موجودی و اولویت برداشت قدیمی‌تر تخصیص می‌یابد و ممکن است با این شناسنامه متفاوت باشد.</p>
+            <a href={`/rice/${variety.slug}`} className="inline-block rounded-lg bg-brand px-4 py-2 font-semibold text-white hover:bg-brand-strong">مشاهده بسته‌های قابل خرید محصول ←</a>
+          </div>}
         </section>
       )}
 
-      <p className="text-sm text-muted">
+      {variety.isPublished && !variety.deletedAt && <p className="text-sm text-muted">
         <a href={`/rice/${variety.slug}`} className="text-brand hover:underline">
           بازگشت به {variety.nameFa}
         </a>
-      </p>
+      </p>}
     </>
   );
 }

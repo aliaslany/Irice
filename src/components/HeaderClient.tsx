@@ -18,7 +18,7 @@ interface ItemAddedDetail {
   packSizeG: number;
 }
 
-export function HeaderClient() {
+export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
   const pathname = usePathname();
   const [summary, setSummary] = useState<CartSummary | null>(null);
   const [isPopping, setIsPopping] = useState(false);
@@ -180,7 +180,7 @@ export function HeaderClient() {
               href="/guides#shipping"
               className="hover:text-accent transition hidden md:inline-flex items-center gap-1 text-[#d8d1be]"
             >
-              <span>🚚 ارسال با پست، تیپاکس و باربری</span>
+              <span className="max-w-72 truncate" title={shippingLabels.join("، ")}>{shippingLabels.length > 0 ? `🚚 ${shippingLabels.join("، ")}` : "اطلاعات ارسال"}</span>
             </a>
             <span className="text-[#315739] hidden md:inline">|</span>
             <a

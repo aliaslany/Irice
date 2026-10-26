@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema,
-  createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema,
+  createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema, createOrderSchema,
   createShippingMethodSchema, updateShippingMethodSchema, createShippingZoneSchema, updateShippingZoneSchema,
   validateFilterEnums,
 } from "./console-validation";
@@ -88,14 +88,29 @@ describe("admin input validation", () => {
     expect(updateGuideSchema.safeParse({}).success).toBe(false); // empty refine
   });
 
-  it("validates payment schema and filters with digipay provider", () => {
+  it("creates only manually evidenced bank payments while allowing DigiPay list filters", () => {
     const validDigipayPayment = {
       orderId: "123e4567-e89b-12d3-a456-426614174000",
       provider: "digipay",
       amountRial: 2500000,
     };
-    expect(createPaymentSchema.safeParse(validDigipayPayment).success).toBe(true);
+    expect(createPaymentSchema.safeParse(validDigipayPayment).success).toBe(false);
+    expect(createPaymentSchema.safeParse({ ...validDigipayPayment, provider: "card_to_card", refId: "test-bank-receipt" }).success).toBe(true);
+    expect(createPaymentSchema.safeParse({ ...validDigipayPayment, provider: "card_to_card" }).success).toBe(false);
     expect(() => validateFilterEnums("payments", { provider: "digipay" })).not.toThrow();
+  });
+
+  it("requires manual order packs and delivery while leaving financial snapshots to the server", () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    const input = { customerId: id, shipRecipientName: "گیرنده", shipRecipientMobile: "09120000000",
+      shipProvince: "گیلان", shipCity: "رشت", shipLine1: "نشانی", shippingMethod: "post",
+      items: [{ skuId: id, packs: 2 }] };
+    expect(createOrderSchema.safeParse(input).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...input, items: [] }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...input, totalRial: 1 }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...input, shippingMethod: "" }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...input, items: [{ skuId: id, packs: 0 }] }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...input, items: [input.items[0], input.items[0]] }).success).toBe(false);
   });
 
   it("validates shipping methods creation and update schema", () => {

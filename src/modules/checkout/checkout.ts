@@ -7,9 +7,8 @@
  * round trip to an external service. Transaction 1 does all the inventory
  * and money work and commits with the order in `pending_payment`;
  * transaction 2 (a single small update) attaches the gateway's authority
- * once we have it. If the gateway call itself fails, the order is left
- * `pending_payment` with no payment row — the reservation still expires on
- * its own via `sweepExpiredReservations`, so nothing leaks.
+ * once we have it. A failed initiation leaves a failed attempt and a saved,
+ * retryable order. Expired unpaid holds are reclaimed by the scheduled sweep.
  *
  * `verifyPayment` is the idempotent half: ZarinPal (and our fake gateway)
  * can and will redeliver the callback, so the whole function must be safe to
@@ -17,10 +16,13 @@
  * under a row lock before any stock or points move, which is what makes a
  * replay a no-op instead of a double-sale.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Transaction } from "../../db/client";
 import {
   addresses,
+  bankAccounts,
+  carts,
   cartItems,
   customers,
   lots,
@@ -30,12 +32,15 @@ import {
   skus,
   coupons,
   pickupLocations,
+  pickupLocationInventory,
+  stockReservations,
+  varieties,
 } from "../../db/schema/index";
 import { loadEnv } from "../../globals/config";
 import { DomainError } from "../../globals/errors";
-import { addRial, rial, type Rial } from "../../globals/money";
-import { grams, type Grams } from "../../globals/weight";
-import { allocatePacksFefo, type AllocatableLot } from "../inventory/allocate";
+import { addRial, rial } from "../../globals/money";
+import { grams } from "../../globals/weight";
+import { allocateCartForCheckout } from "./allocation";
 import {
   consumeReservationsForOrder,
   createReservation,
@@ -46,9 +51,10 @@ import { applyPurchaseRewards, redeemPointsAtCheckout, refundPointsForOrder, typ
 import { applyRedemption } from "../loyalty/points";
 import { canHandle, holdsReservation, nextOrderStatus, type OrderStatus } from "../orders/lifecycle";
 import { generateOrderNumber } from "../orders/order-number";
-import { defaultPaymentProvider, getPaymentProvider } from "../payments";
-import { quoteShipping } from "../shipping/rate";
-import { zoneForProvince, type ShippingMethodCode } from "../shipping/zones";
+import { getPaymentProvider } from "../payments";
+import { DigipayError } from "../payments/digipay";
+import type { PaymentProvider } from "../payments/provider";
+import { getActiveBankAccount, type PublicBankAccount } from "../payments/bank-accounts";
 import {
   getActiveShippingMethods,
   getActiveShippingZones,
@@ -64,11 +70,10 @@ import {
 /**
  * Release any hold whose lease has passed, cancelling orders that never paid
  * and refunding any points they'd redeemed. Called at the top of every
- * checkout so an abandoned cart's grams are free again before the next
- * shopper's allocation runs — see reservations.ts for why this is "lazy"
- * rather than cron-driven.
+ * checkout and the scheduled expiry job so abandoned holds become available
+ * even when another customer has not visited checkout yet.
  */
-async function expireStaleHolds(tx: Transaction): Promise<void> {
+export async function expireStaleHolds(tx: Transaction): Promise<void> {
   const affectedOrderIds = await sweepExpiredReservations(tx);
   for (const orderId of affectedOrderIds) {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
@@ -83,11 +88,29 @@ async function expireStaleHolds(tx: Transaction): Promise<void> {
   }
 }
 
+/** Center holds are the same stock reservations as global holds, never a second counter. */
+async function pickupReservedByLot(tx: Transaction, pickupLocationId: string, lotIds: string[]) {
+  if (lotIds.length === 0) return new Map<string, number>();
+  const rows = await tx.select({
+    lotId: stockReservations.lotId,
+    heldG: sql<string>`sum(${stockReservations.quantityG})`,
+  }).from(stockReservations)
+    .innerJoin(orders, eq(orders.id, stockReservations.orderId))
+    .where(and(
+      eq(stockReservations.status, "active"),
+      inArray(stockReservations.lotId, lotIds),
+      eq(orders.deliveryMethod, "pickup"),
+      eq(orders.pickupLocationId, pickupLocationId),
+      inArray(orders.status, ["pending_payment", "payment_failed"]),
+    )).groupBy(stockReservations.lotId);
+  return new Map(rows.map((row) => [row.lotId, Number(row.heldG)]));
+}
+
 export interface PlaceOrderInput {
   cartId: string;
   customerId: string;
   addressId: string;
-  shippingMethod?: ShippingMethodCode | undefined;
+  shippingMethod?: string | undefined;
   /** Requested redemption; silently clamped to what's actually allowed. */
   pointsToRedeem: number;
   deliveryMethod?: "shipping" | "pickup" | undefined;
@@ -98,6 +121,11 @@ export interface PlaceOrderInput {
   receiptImageUrl?: string | undefined;
   receiptNote?: string | undefined;
   cardLastFour?: string | undefined;
+  bankAccountId?: string | undefined;
+  bankAccountUpdatedAt?: string | undefined;
+  /** Values last shown to the buyer; rechecked against the locked allocation. */
+  expectedSubtotalRial?: number | undefined;
+  expectedTotalRial?: number | undefined;
   siteUrl: string;
 }
 
@@ -107,11 +135,84 @@ export interface PlaceOrderResult {
   redirectUrl: string;
 }
 
+/** Manual bank receipts need an accounting review window, not a gateway lease. */
+export const CARD_TO_CARD_HOLD_HOURS = 24;
+
+/** Persist the attempt before contacting a gateway, so every return can be correlated. */
+async function startGatewayAttempt(order: { id: string; orderNumber: string; totalRial: number; mobile: string }, provider: PaymentProvider, siteUrl: string): Promise<string> {
+  const attemptId = randomUUID();
+  const initialAuthority = provider.name === "digipay" ? `dp_${attemptId}` : `pending_${attemptId}`;
+  await db.insert(payments).values({ id: attemptId, orderId: order.id, provider: provider.name,
+    authority: initialAuthority, status: "pending", amountRial: order.totalRial });
+  try {
+    const requested = await provider.requestPayment({
+      amountRial: rial(order.totalRial), description: `سفارش از دست ${order.orderNumber}`,
+      callbackUrl: `${siteUrl}/pay/callback?gateway=${provider.name}&orderId=${order.id}`,
+      mobile: order.mobile, orderNumber: order.orderNumber, orderId: order.id, paymentAttemptId: attemptId,
+    });
+    await db.update(payments).set({ authority: requested.authority }).where(eq(payments.id, attemptId));
+    return requested.redirectUrl;
+  } catch (error) {
+    const reason = error instanceof DigipayError ? `${error.stage}:${error.reason}` : "unavailable";
+    await db.transaction(async (tx) => {
+      const [payment] = await tx.select().from(payments).where(eq(payments.id, attemptId)).for("update");
+      if (!payment || payment.status !== "pending") return;
+      const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update");
+      await tx.update(payments).set({ status: "failed", failureReason: `gateway_request_failed:${provider.name}:${reason}` })
+        .where(eq(payments.id, attemptId));
+      if (current && canHandle(current.status as OrderStatus, "pay_fail")) {
+        await tx.update(orders).set({ status: nextOrderStatus(current.status as OrderStatus, "pay_fail"), updatedAt: new Date() })
+          .where(eq(orders.id, order.id));
+      }
+    });
+    // The saved order and its stock hold are visible and retryable. Do not
+    // leave a buyer on an emptied checkout with only a generic error toast.
+    return `/orders/${order.id}?payment=start_failed`;
+  }
+}
+
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
   const env = loadEnv();
+  if (input.deliveryMethod !== undefined && !["shipping", "pickup"].includes(input.deliveryMethod)) {
+    throw new DomainError("VALIDATION", "unsupported delivery mode");
+  }
+  if (input.paymentMethod !== undefined && !["online", "digipay", "card_to_card"].includes(input.paymentMethod)) {
+    throw new DomainError("VALIDATION", "unsupported payment method");
+  }
+  if (!Number.isSafeInteger(input.pointsToRedeem) || input.pointsToRedeem < 0) {
+    throw new DomainError("VALIDATION", "invalid redemption amount");
+  }
+  for (const amount of [input.expectedSubtotalRial, input.expectedTotalRial]) {
+    if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 0)) {
+      throw new DomainError("VALIDATION", "invalid checkout quote amount");
+    }
+  }
+  const isPickup = input.deliveryMethod === "pickup";
+  // Fail missing merchant configuration before changing the cart or taking stock.
+  const onlineProvider = input.paymentMethod === "card_to_card" ? null
+    : getPaymentProvider(input.paymentMethod === "digipay" ? "digipay" : "online", input.siteUrl);
 
   const created = await db.transaction(async (tx) => {
     await expireStaleHolds(tx);
+    let bankAccount: PublicBankAccount | null = null;
+    if (input.paymentMethod === "card_to_card") {
+      await tx.select({ id: bankAccounts.id }).from(bankAccounts)
+        .where(and(eq(bankAccounts.isActive, true), isNull(bankAccounts.deletedAt))).orderBy(bankAccounts.id).for("share");
+      bankAccount = await getActiveBankAccount(tx);
+      if (!bankAccount || !input.bankAccountId || !input.bankAccountUpdatedAt
+        || input.bankAccountId !== bankAccount.id || input.bankAccountUpdatedAt !== bankAccount.updatedAt) {
+        throw new DomainError("BANK_ACCOUNT_CHANGED");
+      }
+      if (!input.receiptTrackingCode?.trim()) throw new DomainError("VALIDATION", "bank receipt tracking code is required");
+    }
+
+    const [cart] = await tx.select().from(carts).where(eq(carts.id, input.cartId)).for("update");
+    if (!cart || (cart.customerId !== null && cart.customerId !== input.customerId)) {
+      throw new DomainError("NOT_FOUND", "cart does not belong to this customer");
+    }
+    // Anonymous carts are bound to the authenticated customer only after the
+    // Server Action has checked the cart cookie against the submitted ID.
+    if (cart.customerId === null) await tx.update(carts).set({ customerId: input.customerId }).where(eq(carts.id, cart.id));
 
     const [address] = await tx
       .select()
@@ -121,6 +222,12 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       throw new DomainError("VALIDATION", "address does not belong to this customer", {
         addressId: input.addressId,
       });
+    }
+    if (isPickup) {
+      if (!input.pickupLocationId) throw new DomainError("VALIDATION", "pickup center is required");
+      const [location] = await tx.select({ id: pickupLocations.id }).from(pickupLocations)
+        .where(and(eq(pickupLocations.id, input.pickupLocationId), eq(pickupLocations.isActive, true), isNull(pickupLocations.deletedAt)));
+      if (!location) throw new DomainError("VALIDATION", "pickup center is unavailable");
     }
 
     const items = await tx.select().from(cartItems).where(eq(cartItems.cartId, input.cartId));
@@ -133,89 +240,58 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     // would let two concurrent checkouts across different varieties lock in
     // opposite orders and deadlock each other.
     const varietyIds = [...new Set(items.map((i) => i.varietyId))];
+    const publishedVarieties = await tx.select({ id: varieties.id }).from(varieties)
+      .where(and(inArray(varieties.id, varietyIds), eq(varieties.isPublished, true), isNull(varieties.deletedAt)));
+    if (publishedVarieties.length !== varietyIds.length) {
+      throw new DomainError("LOT_UNAVAILABLE", "a cart product is no longer published");
+    }
     const lockedLots = await tx
       .select()
       .from(lots)
-      .where(and(inArray(lots.varietyId, varietyIds), eq(lots.status, "active")))
+      .where(and(inArray(lots.varietyId, varietyIds), eq(lots.status, "active"), isNull(lots.deletedAt)))
       .orderBy(lots.id) // fixed lock order, belt-and-suspenders against deadlock
       .for("update");
 
     const lotIds = lockedLots.map((l) => l.id);
+    // All checkout and settlement paths lock global lots first, then center
+    // rows in lot order. A simultaneous shopper must see the committed hold.
+    const centerRows = isPickup && input.pickupLocationId && lotIds.length > 0
+      ? await tx.select().from(pickupLocationInventory)
+        .where(and(eq(pickupLocationInventory.pickupLocationId, input.pickupLocationId), inArray(pickupLocationInventory.lotId, lotIds)))
+        .orderBy(pickupLocationInventory.lotId).for("update")
+      : [];
+    const centerOnHandByLot = new Map(centerRows.map((row) => [row.lotId, row.quantityOnHandG]));
+    const centerHeldByLot = isPickup && input.pickupLocationId
+      ? await pickupReservedByLot(tx, input.pickupLocationId, lotIds)
+      : new Map<string, number>();
     const skuRows = lotIds.length
-      ? await tx.select().from(skus).where(and(eq(skus.isActive, true), inArray(skus.lotId, lotIds)))
+      ? await tx.select().from(skus).where(and(eq(skus.isActive, true), isNull(skus.deletedAt), inArray(skus.lotId, lotIds)))
       : [];
 
-    const orderLineRows: {
-      varietyId: string;
-      lotId: string;
-      skuId: string;
-      packSizeG: number;
-      packs: number;
-      unitPriceRial: number;
-      lineTotalRial: number;
-      lineWeightG: number;
-    }[] = [];
-    const reservationRows: { lotId: string; quantityG: Grams }[] = [];
-    let totalWeightG = 0;
-    const lineTotals: Rial[] = [];
-
-    for (const item of items) {
-      const varietyLots: AllocatableLot[] = lockedLots
-        .filter((l) => l.varietyId === item.varietyId)
-        .map((l) => ({
-          id: l.id,
-          harvestYear: l.harvestYear,
-          quantityOnHandG: grams(l.quantityOnHandG),
-          quantityReservedG: grams(l.quantityReservedG),
-          status: l.status,
-        }));
-
-      // Throws OUT_OF_STOCK, which aborts the whole transaction — no partial
-      // order is ever created. The customer sees this as "an item in your
-      // cart just sold out"; nothing has been charged or reserved yet.
-      const allocations = allocatePacksFefo(varietyLots, grams(item.packSizeG), item.quantity);
-
-      for (const allocation of allocations) {
-        const sku = skuRows.find((s) => s.lotId === allocation.lotId && s.packSizeG === item.packSizeG);
-        if (!sku) {
-          throw new DomainError("LOT_UNAVAILABLE", "no active SKU for this pack size on the allocated lot", {
-            lotId: allocation.lotId,
-            packSizeG: item.packSizeG,
-          });
-        }
-        const lineTotalRial = rial(sku.priceRial * allocation.packs);
-        const lineWeightG = item.packSizeG * allocation.packs;
-        lineTotals.push(lineTotalRial);
-        totalWeightG += lineWeightG;
-        orderLineRows.push({
-          varietyId: item.varietyId,
-          lotId: allocation.lotId,
-          skuId: sku.id,
-          packSizeG: item.packSizeG,
-          packs: allocation.packs,
-          unitPriceRial: sku.priceRial,
-          lineTotalRial,
-          lineWeightG,
-        });
-        reservationRows.push({ lotId: allocation.lotId, quantityG: grams(lineWeightG) });
-      }
+    const { orderLineRows, reservationRows, subtotalRial, totalWeightG } = allocateCartForCheckout(
+      items, lockedLots, skuRows,
+      isPickup ? { onHandByLot: centerOnHandByLot, heldByLot: centerHeldByLot } : undefined,
+    );
+    if (input.expectedSubtotalRial !== undefined && input.expectedSubtotalRial !== subtotalRial) {
+      throw new DomainError("CHECKOUT_QUOTE_CHANGED");
     }
-
-    const subtotalRial = addRial(...lineTotals, rial(0));
     const [activeMethods, activeZones] = await Promise.all([
       getActiveShippingMethods(),
       getActiveShippingZones(),
     ]);
-    const zone = matchZoneForProvince(address.province, activeZones);
-    const chosenMethod = activeMethods.find((m) => m.code === input.shippingMethod);
-
-    const shippingQuote = calculateDynamicShippingQuote({
-      totalWeightG: grams(totalWeightG),
-      zone,
-      method: chosenMethod ?? input.shippingMethod,
-      subtotalRial,
-      globalFreeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
-    });
+    const methodCode = isPickup ? "in_person" : (input.shippingMethod ?? "post");
+    const chosenMethod = activeMethods.find((m) => m.code === methodCode);
+    if (!chosenMethod || (!isPickup && chosenMethod.code === "in_person")) {
+      throw new DomainError("VALIDATION", "selected delivery method is unavailable");
+    }
+    let shippingFeeRial = 0;
+    if (!isPickup) {
+      const zone = matchZoneForProvince(address.province, activeZones);
+      shippingFeeRial = calculateDynamicShippingQuote({
+        totalWeightG: grams(totalWeightG), zone, method: chosenMethod, subtotalRial,
+        globalFreeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
+      }).feeRial;
+    }
 
     const [customer] = await tx
       .select()
@@ -226,9 +302,6 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     const redemption = applyRedemption(subtotalRial, customer.pointsBalanceCache, input.pointsToRedeem);
 
-    const isPickup = input.deliveryMethod === "pickup";
-    const shippingFeeRial = isPickup ? 0 : shippingQuote.feeRial;
-
     let couponDiscountRial = 0;
     let couponId: string | null = null;
     let validatedCouponCode: string | null = null;
@@ -238,12 +311,18 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       const [foundCoupon] = await tx
         .select()
         .from(coupons)
-        .where(and(eq(coupons.code, cleanCode), eq(coupons.isActive, true), isNull(coupons.deletedAt)));
+        .where(and(eq(coupons.code, cleanCode), eq(coupons.isActive, true), isNull(coupons.deletedAt)))
+        .for("update");
 
       if (foundCoupon) {
         const now = new Date();
         const expired = foundCoupon.expiresAt && foundCoupon.expiresAt < now;
-        const limitReached = foundCoupon.usageLimit !== null && foundCoupon.usageLimit !== undefined && foundCoupon.usageCount >= foundCoupon.usageLimit;
+        // A pending order reserves a coupon use, but only successful payment
+        // counts as redemption. The coupon row lock serializes reservations.
+        const [pending] = await tx.select({ count: sql<number>`count(*)::int` }).from(orders)
+          .where(and(eq(orders.couponId, foundCoupon.id), inArray(orders.status, ["pending_payment", "payment_failed"]), isNull(orders.deletedAt)));
+        const limitReached = foundCoupon.usageLimit !== null && foundCoupon.usageLimit !== undefined
+          && foundCoupon.usageCount + Number(pending?.count ?? 0) >= foundCoupon.usageLimit;
         const minNotMet = subtotalRial < foundCoupon.minOrderToman * 10;
 
         if (!expired && !limitReached && !minNotMet) {
@@ -257,17 +336,21 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           } else {
             couponDiscountRial = Math.min(foundCoupon.discountValue * 10, subtotalRial);
           }
-          await tx
-            .update(coupons)
-            .set({ usageCount: sql`${coupons.usageCount} + 1` })
-            .where(eq(coupons.id, foundCoupon.id));
+        } else {
+          throw new DomainError("VALIDATION", "coupon is expired, exhausted or below minimum order");
         }
+      } else {
+        throw new DomainError("VALIDATION", "coupon is unavailable");
       }
     }
 
     const totalDiscountRial = Math.min(subtotalRial, redemption.discountRial + couponDiscountRial);
     const subtotalAfterDiscount = Math.max(0, subtotalRial - totalDiscountRial);
     const totalRial = addRial(rial(subtotalAfterDiscount), rial(shippingFeeRial));
+
+    if (input.expectedTotalRial !== undefined && input.expectedTotalRial !== totalRial) {
+      throw new DomainError("CHECKOUT_QUOTE_CHANGED");
+    }
 
     const orderNumber = generateOrderNumber();
     const [order] = await tx
@@ -314,6 +397,10 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         idempotencyKey: `reserve:${order.id}:${reservation.lotId}:${index}`,
       });
     }
+    if (input.paymentMethod === "card_to_card") {
+      await tx.update(stockReservations).set({ expiresAt: new Date(Date.now() + CARD_TO_CARD_HOLD_HOURS * 60 * 60 * 1000) })
+        .where(eq(stockReservations.orderId, order.id));
+    }
 
     if (redemption.pointsRedeemed > 0) {
       await redeemPointsAtCheckout(tx, {
@@ -325,6 +412,20 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     await tx.delete(cartItems).where(eq(cartItems.cartId, input.cartId));
 
+    // Receipt and its destination snapshot belong to the order transaction:
+    // a failed insert must leave the buyer's cart and stock untouched.
+    if (input.paymentMethod === "card_to_card") {
+      await tx.insert(payments).values({
+        orderId: order.id, provider: "card_to_card", authority: `c2c_${randomUUID()}`,
+        status: "pending", amountRial: totalRial,
+        receiptTrackingCode: input.receiptTrackingCode?.trim() || null,
+        receiptImageUrl: input.receiptImageUrl?.trim() || null,
+        receiptNote: input.receiptNote?.trim() || null,
+        cardLastFour: input.cardLastFour?.trim() || null,
+        bankAccountSnapshot: bankAccount,
+      });
+    }
+
     return {
       orderId: order.id,
       orderNumber,
@@ -332,6 +433,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       customerMobile: customer.mobile,
       recipientMobile: address.recipientMobile,
       recipientName: address.recipientName,
+      bankAccount,
     };
   });
 
@@ -347,19 +449,6 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   // If card_to_card offline payment, record receipt and redirect to order page directly
   const isCardToCard = input.paymentMethod === "card_to_card";
   if (isCardToCard) {
-    const authority = `c2c_${created.orderId}_${Date.now()}`;
-    await db.insert(payments).values({
-      orderId: created.orderId,
-      provider: "card_to_card",
-      authority,
-      status: "pending",
-      amountRial: created.totalRial,
-      receiptTrackingCode: input.receiptTrackingCode?.trim() || null,
-      receiptImageUrl: input.receiptImageUrl?.trim() || null,
-      receiptNote: input.receiptNote?.trim() || null,
-      cardLastFour: input.cardLastFour?.trim() || null,
-    });
-
     return {
       orderId: created.orderId,
       orderNumber: created.orderNumber,
@@ -367,38 +456,10 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     };
   }
 
-  // Outside the transaction: the online payment gateway's own HTTP call.
-  const providerName = input.paymentMethod === "digipay" ? "digipay" : "online";
-  const provider = getPaymentProvider(providerName, input.siteUrl);
-  let paymentRequest;
-  try {
-    paymentRequest = await provider.requestPayment({
-      amountRial: created.totalRial,
-      description: `سفارش از دست ${created.orderNumber}`,
-      callbackUrl: `${input.siteUrl}/pay/callback?gateway=${provider.name}&orderId=${created.orderId}`,
-      mobile: created.customerMobile,
-      orderNumber: created.orderNumber,
-      orderId: created.orderId,
-    });
-  } catch (error) {
-    // The order stands in pending_payment with its hold intact; the customer
-    // can retry from the order page, and the hold expires on its own if they
-    // never do. Nothing to unwind here.
-    throw new DomainError("PAYMENT_FAILED", "could not start a payment with the gateway", {
-      orderId: created.orderId,
-      cause: error instanceof Error ? error.message : String(error),
-    });
-  }
-
-  await db.insert(payments).values({
-    orderId: created.orderId,
-    provider: provider.name,
-    authority: paymentRequest.authority,
-    status: "pending",
-    amountRial: created.totalRial,
-  });
-
-  return { orderId: created.orderId, orderNumber: created.orderNumber, redirectUrl: paymentRequest.redirectUrl };
+  if (!onlineProvider) throw new DomainError("PAYMENT_FAILED");
+  const redirectUrl = await startGatewayAttempt({ id: created.orderId, orderNumber: created.orderNumber,
+    totalRial: created.totalRial, mobile: created.customerMobile }, onlineProvider, input.siteUrl);
+  return { orderId: created.orderId, orderNumber: created.orderNumber, redirectUrl };
 }
 
 export interface VerifyPaymentResult {
@@ -409,11 +470,79 @@ export interface VerifyPaymentResult {
   reward?: RewardResult;
 }
 
+/** Complete online and manually verified payments through the same ledger path. */
+export async function settlePendingPayment(
+  tx: Transaction,
+  paymentId: string,
+  options: { refId?: string | undefined; requireUnexpiredHold?: boolean | undefined } = {},
+): Promise<VerifyPaymentResult> {
+  const [payment] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for("update");
+  if (!payment) throw new DomainError("NOT_FOUND", "payment not found");
+  const [order] = await tx.select().from(orders).where(eq(orders.id, payment.orderId)).for("update");
+  if (!order) throw new DomainError("NOT_FOUND", "order not found");
+  if (payment.status === "paid") return { orderId: order.id, orderNumber: order.orderNumber, success: true };
+  if (payment.status !== "pending" || !holdsReservation(order.status as OrderStatus) || order.deletedAt) {
+    throw new DomainError("CONFLICT", "payment no longer belongs to an unpaid active order");
+  }
+  if (payment.amountRial !== order.totalRial) throw new DomainError("CONFLICT", "payment amount differs from order snapshot");
+
+  const reservations = await tx.select().from(stockReservations)
+    .where(and(eq(stockReservations.orderId, order.id), eq(stockReservations.status, "active")))
+    .orderBy(stockReservations.id).for("update");
+  const totalHeld = reservations.reduce((sum, hold) => sum + hold.quantityG, 0);
+  if (reservations.length === 0 || totalHeld !== order.totalWeightG
+    || (options.requireUnexpiredHold && reservations.some((hold) => hold.expiresAt <= new Date()))) {
+    throw new DomainError("RESERVATION_EXPIRED", "the order no longer has its complete stock hold");
+  }
+
+  const heldLotIds = [...new Set(reservations.map((hold) => hold.lotId))];
+  await tx.select({ id: lots.id }).from(lots).where(inArray(lots.id, heldLotIds)).orderBy(lots.id).for("update");
+  if (order.deliveryMethod === "pickup") {
+    if (!order.pickupLocationId) throw new DomainError("CONFLICT", "pickup order has no selected center");
+    const centerRows = await tx.select().from(pickupLocationInventory)
+      .where(and(eq(pickupLocationInventory.pickupLocationId, order.pickupLocationId), inArray(pickupLocationInventory.lotId, heldLotIds)))
+      .orderBy(pickupLocationInventory.lotId).for("update");
+    const centerHolds = await pickupReservedByLot(tx, order.pickupLocationId, heldLotIds);
+    const neededByLot = new Map<string, number>();
+    for (const hold of reservations) neededByLot.set(hold.lotId, (neededByLot.get(hold.lotId) ?? 0) + hold.quantityG);
+    for (const [lotId, neededG] of neededByLot) {
+      const centerRow = centerRows.find((row) => row.lotId === lotId);
+      if (!centerRow || centerRow.quantityOnHandG < Math.max(neededG, centerHolds.get(lotId) ?? 0)) {
+        throw new DomainError("OUT_OF_STOCK", "selected pickup center no longer holds the reserved stock");
+      }
+      await tx.update(pickupLocationInventory).set({
+        quantityOnHandG: sql`${pickupLocationInventory.quantityOnHandG} - ${neededG}`,
+        updatedAt: new Date(),
+      }).where(eq(pickupLocationInventory.id, centerRow.id));
+    }
+  }
+
+  // Checkout takes lot/center → customer → coupon locks. Rewards also update
+  // this customer, so acquire it before the coupon to prevent a second cart
+  // and this settlement from waiting on each other's inverted locks.
+  const [customer] = await tx.select({ id: customers.id }).from(customers)
+    .where(eq(customers.id, order.customerId)).for("update");
+  if (!customer) throw new DomainError("NOT_FOUND", "order customer not found");
+
+  // An unpaid order already reserved its coupon use at checkout.
+  await consumeReservationsForOrder(tx, order.id, `payment:${payment.authority}`);
+  if (order.couponId) {
+    await tx.update(coupons).set({ usageCount: sql`${coupons.usageCount} + 1` }).where(eq(coupons.id, order.couponId));
+  }
+  const current = order.status === "payment_failed" ? "pending_payment" : order.status as OrderStatus;
+  await tx.update(orders).set({ status: nextOrderStatus(current, "pay_success"), paidAt: new Date(), updatedAt: new Date() })
+    .where(eq(orders.id, order.id));
+  await tx.update(payments).set({ status: "paid", refId: options.refId ?? null, verifiedAt: new Date() })
+    .where(eq(payments.id, payment.id));
+  const reward = await applyPurchaseRewards(tx, order.id);
+  return { orderId: order.id, orderNumber: order.orderNumber, success: true, reward };
+}
+
 export async function verifyPayment(
   authority: string | undefined,
   siteUrl: string,
   withinTransaction?: (tx: Transaction, result: VerifyPaymentResult) => Promise<void>,
-  extra?: { trackingCode?: string | undefined; providerId?: string | undefined; type?: string | undefined; orderId?: string | undefined },
+  extra?: { trackingCode?: string | undefined; providerId?: string | undefined; type?: string | undefined; orderId?: string | undefined; amount?: string | undefined },
 ): Promise<VerifyPaymentResult> {
   let [payment] = authority
     ? await db.select().from(payments).where(eq(payments.authority, authority))
@@ -422,14 +551,20 @@ export async function verifyPayment(
   if (!payment && extra?.providerId) {
     [payment] = await db.select().from(payments).where(eq(payments.authority, extra.providerId));
   }
-  if (!payment && extra?.orderId) {
-    [payment] = await db
-      .select()
-      .from(payments)
-      .where(and(eq(payments.orderId, extra.orderId), eq(payments.status, "pending")));
+  if (!payment) throw new DomainError("NOT_FOUND", "no payment with this authority", { authority, extra });
+  if (payment.provider === "card_to_card") {
+    throw new DomainError("FORBIDDEN", "manual receipts cannot be verified by a gateway callback");
   }
 
-  if (!payment) throw new DomainError("NOT_FOUND", "no payment with this authority", { authority, extra });
+  if (payment.provider === "digipay") {
+    if (!extra?.providerId || payment.authority !== extra.providerId || !extra.trackingCode
+      || !extra.type || !["0", "11", "5", "13", "24"].includes(extra.type)
+      || !extra.amount || !/^\d+$/.test(extra.amount) || Number(extra.amount) !== payment.amountRial
+      || !Number.isSafeInteger(Number(extra.amount))
+      || (extra.orderId !== undefined && extra.orderId !== payment.orderId)) {
+      throw new DomainError("VALIDATION", "DigiPay callback does not match its payment attempt");
+    }
+  }
 
   // Cheap idempotent replay: already resolved, nothing to call the gateway
   // about again.
@@ -441,9 +576,9 @@ export async function verifyPayment(
   }
 
   const provider = getPaymentProvider(payment.provider, siteUrl);
-  const verifyResult = await provider.verifyPayment(authority || payment.authority, rial(payment.amountRial), extra);
+  const verifyResult = await provider.verifyPayment(payment.authority, rial(payment.amountRial), extra);
 
-  return db.transaction(async (tx) => {
+  const result: VerifyPaymentResult = await db.transaction(async (tx) => {
     const [freshPayment] = await tx
       .select()
       .from(payments)
@@ -467,27 +602,8 @@ export async function verifyPayment(
     if (!order) throw new Error("order missing for a pending payment");
 
     if (verifyResult.success) {
-      await tx
-        .update(payments)
-        .set({ status: "paid", refId: verifyResult.refId, verifiedAt: new Date() })
-        .where(eq(payments.id, freshPayment.id));
-      await consumeReservationsForOrder(tx, order.id, `payment:${authority}`);
-      await tx
-        .update(orders)
-        .set({ status: nextOrderStatus(order.status as OrderStatus, "pay_success"), paidAt: new Date() })
-        .where(eq(orders.id, order.id));
-      const reward = await applyPurchaseRewards(tx, order.id);
-      const result = { orderId: order.id, orderNumber: order.orderNumber, success: true, reward };
+      const result = await settlePendingPayment(tx, freshPayment.id, { refId: verifyResult.refId });
       if (withinTransaction) await withinTransaction(tx, result);
-
-      await notifyOrderPaid({
-        mobile: order.shipRecipientMobile,
-        recipientName: order.shipRecipientName,
-        orderNumber: order.orderNumber,
-        amountToman: Math.round(freshPayment.amountRial / 10),
-        refId: verifyResult.refId || undefined,
-      });
-
       return result;
     }
 
@@ -503,51 +619,59 @@ export async function verifyPayment(
     if (withinTransaction) await withinTransaction(tx, result);
     return result;
   });
+  if (result.success && result.reward) {
+    const [order] = await db.select().from(orders).where(eq(orders.id, result.orderId));
+    if (order) await notifyOrderPaid({
+      mobile: order.shipRecipientMobile,
+      recipientName: order.shipRecipientName,
+      orderNumber: order.orderNumber,
+      amountToman: Math.round(payment.amountRial / 10),
+      refId: verifyResult.refId || undefined,
+    });
+  }
+  return result;
 }
 
 /** Retry a failed payment on the same order — a fresh gateway attempt, same hold. */
-export async function retryPayment(orderId: string, siteUrl: string): Promise<{ redirectUrl: string }> {
-  const order = await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+export async function retryPayment(orderId: string, customerId: string, siteUrl: string): Promise<{ redirectUrl: string }> {
+  const { order, provider, mobile } = await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId), isNull(orders.deletedAt))).for("update");
     if (!row) throw new DomainError("NOT_FOUND", "order not found", { orderId });
     if (!canHandle(row.status as OrderStatus, "retry_payment")) {
       throw new DomainError("CONFLICT", "this order cannot be retried", { status: row.status });
     }
+    const holds = await tx.select().from(stockReservations)
+      .where(and(eq(stockReservations.orderId, orderId), eq(stockReservations.status, "active")))
+      .orderBy(stockReservations.id).for("update");
+    if (holds.length === 0 || holds.some((hold) => hold.expiresAt <= new Date())
+      || holds.reduce((sum, hold) => sum + hold.quantityG, 0) !== row.totalWeightG) {
+      throw new DomainError("RESERVATION_EXPIRED", "stock hold expired before payment retry");
+    }
+    const [lastPayment] = await tx.select().from(payments).where(eq(payments.orderId, orderId))
+      .orderBy(sql`${payments.requestedAt} desc`).limit(1);
+    const providerName = lastPayment?.provider === "digipay" || row.paymentMethod === "digipay" ? "digipay" : "online";
+    // Configuration checks do no network I/O and must pass before changing status.
+    const provider = getPaymentProvider(providerName, siteUrl);
+    const [customer] = await tx.select({ mobile: customers.mobile }).from(customers).where(eq(customers.id, customerId));
+    if (!customer) throw new DomainError("NOT_FOUND");
     await tx
       .update(orders)
       .set({ status: nextOrderStatus(row.status as OrderStatus, "retry_payment") })
       .where(eq(orders.id, orderId));
-    return row;
+    return { order: row, provider, mobile: customer.mobile };
   });
+  return { redirectUrl: await startGatewayAttempt({ id: order.id, orderNumber: order.orderNumber,
+    totalRial: order.totalRial, mobile }, provider, siteUrl) };
 
-  const [lastPayment] = await db
-    .select()
-    .from(payments)
-    .where(eq(payments.orderId, orderId))
-    .orderBy(sql`${payments.requestedAt} desc`)
-    .limit(1);
-
-  const providerName = lastPayment?.provider === "digipay" || order.paymentMethod === "digipay" ? "digipay" : "online";
-  const provider = getPaymentProvider(providerName, siteUrl);
-  const paymentRequest = await provider.requestPayment({
-    amountRial: rial(order.totalRial),
-    description: `سفارش از دست ${order.orderNumber} (تلاش دوباره)`,
-    callbackUrl: `${siteUrl}/pay/callback?gateway=${provider.name}&orderId=${order.id}`,
-    orderNumber: order.orderNumber,
-    orderId: order.id,
-  });
-  await db.insert(payments).values({
-    orderId,
-    provider: provider.name,
-    authority: paymentRequest.authority,
-    status: "pending",
-    amountRial: order.totalRial,
-  });
-  return { redirectUrl: paymentRequest.redirectUrl };
 }
 
 /** Explicit cancellation, e.g. from an order-detail "cancel" action. */
-export async function cancelOrder(orderId: string, customerId: string): Promise<void> {
+export async function cancelOrder(
+  orderId: string,
+  customerId: string,
+  withinTransaction?: (tx: Transaction) => Promise<void>,
+): Promise<void> {
   const cancelledOrder = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
@@ -564,6 +688,7 @@ export async function cancelOrder(orderId: string, customerId: string): Promise<
       .where(eq(orders.id, orderId));
     await releaseReservationsForOrder(tx, orderId);
     await refundPointsForOrder(tx, orderId);
+    if (withinTransaction) await withinTransaction(tx);
     return order;
   });
 
