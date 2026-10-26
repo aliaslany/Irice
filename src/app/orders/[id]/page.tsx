@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "جزئیات سفارش", robots: { 
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ pointsEarned?: string; newBadges?: string; offline?: string }>;
+  searchParams: Promise<{ pointsEarned?: string; newBadges?: string; payment?: string }>;
 }
 
 const STATUS_LABEL_FA: Record<string, string> = {
@@ -48,7 +48,8 @@ const RETURN_STATUS_LABEL_FA: Record<string, string> = {
 
 export default async function OrderPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  const { pointsEarned, newBadges, offline } = await searchParams;
+  const { pointsEarned, newBadges, payment } = await searchParams;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
   const customer = await getCurrentCustomer();
   if (!customer) redirect("/checkout");
@@ -77,6 +78,16 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {(payment === "start_failed" || payment === "verification_failed")
+        && (order.status === "pending_payment" || order.status === "payment_failed") && (
+        <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">
+          <p className="font-bold">{payment === "start_failed" ? "اتصال به درگاه پرداخت برقرار نشد" : "تأیید پرداخت کامل نشد"}</p>
+          <p className="mt-2 text-sm leading-relaxed">
+            سفارش شما ذخیره شده است. می‌توانید تا پایان زمان رزرو، از دکمهٔ تلاش مجدد استفاده کنید.
+            اگر مبلغی از حسابتان کم شده، پیش از پرداخت دوباره با پشتیبانی تماس بگیرید.
+          </p>
+        </div>
+      )}
       {latestPayment?.provider === "card_to_card" && order.status === "pending_payment" && (
         <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">
           <div className="flex items-center gap-2 font-bold text-amber-950 text-base mb-1">
@@ -87,6 +98,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             سفارش شما با موفقیت ثبت شده و اطلاعات پرداخت کارت‌به‌کارت جهت بررسی ارسال گردید. پس از تأیید حسابداری، پیامک تأیید پرداخت ارسال و سفارش جهت بسته‌بندی و تحویل پردازش می‌شود.
           </p>
           <div className="rounded-lg bg-surface/90 p-3 text-xs border border-amber-200/80 space-y-1">
+            {latestPayment.bankAccountSnapshot && (
+              <div className="mb-3 border-b border-amber-200 pb-3">
+                <p className="font-semibold">حساب مقصد ثبت‌شده برای این واریز</p>
+                <p>{latestPayment.bankAccountSnapshot.bankName} — {latestPayment.bankAccountSnapshot.accountHolder}</p>
+                <p className="font-mono ltr-run">{latestPayment.bankAccountSnapshot.cardNumber}</p>
+                {latestPayment.bankAccountSnapshot.iban && <p className="font-mono ltr-run">{latestPayment.bankAccountSnapshot.iban}</p>}
+              </div>
+            )}
             {latestPayment.receiptTrackingCode && (
               <div>
                 <span className="text-muted">شماره پیگیری فیش: </span>
@@ -109,7 +128,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         </div>
       )}
 
-      {(pointsEarned || unlockedBadges.length > 0) && (
+      {order.paidAt && (pointsEarned || unlockedBadges.length > 0) && (
         <div className="mb-6 rounded-lg border-2 border-accent bg-accent/10 p-5 text-center">
           <p className="text-lg font-bold">🎉 سفارش شما با موفقیت پرداخت شد!</p>
           {pointsEarned && Number(pointsEarned) > 0 && (
@@ -248,7 +267,11 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
       )}
 
       {latestPayment?.status === "failed" && latestPayment.failureReason && (
-        <p className="mt-3 text-sm text-danger">دلیل: {latestPayment.failureReason}</p>
+        <p className="mt-3 text-sm text-danger">
+          {latestPayment.failureReason.startsWith("gateway_request_failed:")
+            ? "شروع پرداخت در درگاه انجام نشد. لطفاً کمی بعد دوباره تلاش کنید."
+            : "این تلاش پرداخت تأیید نشده است. برای پیگیری با پشتیبانی تماس بگیرید."}
+        </p>
       )}
 
       {order.paidAt && <p className="mt-4 text-xs text-muted">پرداخت‌شده در {formatJalali(order.paidAt)}</p>}

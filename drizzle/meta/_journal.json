@@ -120,6 +120,20 @@
       "when": 1792961200000,
       "tag": "0016_default_editorial_content",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792995931402,
+      "tag": "0017_bank_transfer_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793015418051,
+      "tag": "0018_catalog_url_history",
+      "breakpoints": true
     }
   ]
 }

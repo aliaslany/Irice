@@ -57,6 +57,13 @@ export const varieties = pgTable(
   (table) => [index("varieties_published_idx").on(table.isPublished, table.sortOrder)],
 );
 
+/** Previous product slugs keep working after an administrator renames a URL. */
+export const varietySlugRedirects = pgTable("variety_slug_redirects", {
+  slug: varchar("slug", { length: 64 }).primaryKey(),
+  varietyId: uuid("variety_id").notNull().references(() => varieties.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("variety_slug_redirects_variety_idx").on(table.varietyId)]);
+
 /**
  * LOT — the inventory and provenance entity. The load-bearing wall.
  *

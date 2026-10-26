@@ -1,0 +1,12 @@
+[Unit]
+Description=Check abandoned Irice order reservations every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+RandomizedDelaySec=10s
+AccuracySec=1s
+Unit=irice-expiry.service
+
+[Install]
+WantedBy=timers.target

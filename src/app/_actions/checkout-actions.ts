@@ -17,6 +17,23 @@ import {
 } from "../../modules/shipping/queries";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import type { ActionResult } from "./identity-actions";
+import { previewCheckoutItems, type CheckoutItemsPreview } from "../../modules/checkout/preview";
+
+export type { CheckoutItemsPreview } from "../../modules/checkout/preview";
+
+export async function previewCheckoutItemsAction(cartId: string, pickupLocationId?: string): Promise<
+  { ok: true; quote: CheckoutItemsPreview } | { ok: false; error: string }
+> {
+  const customer = await getCurrentCustomer();
+  if (!customer) return { ok: false, error: "برای محاسبه مبلغ سفارش ابتدا وارد شوید." };
+  const ownCart = await getCartSummary();
+  if (ownCart.cartId !== cartId) return { ok: false, error: "سبد خرید معتبر نیست. صفحه را تازه کنید." };
+  try {
+    return { ok: true, quote: await previewCheckoutItems(cartId, customer.id, pickupLocationId) };
+  } catch (error) {
+    return { ok: false, error: error instanceof DomainError ? error.messageFa : "محاسبه قیمت و موجودی انجام نشد. دوباره تلاش کنید." };
+  }
+}
 
 /**
  * Places the order and redirects straight to the payment gateway. A thrown
@@ -41,6 +58,15 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const receiptImageUrl = String(formData.get("receiptImageUrl") ?? "").trim() || undefined;
   const receiptNote = String(formData.get("receiptNote") ?? "").trim() || undefined;
   const cardLastFour = String(formData.get("cardLastFour") ?? "").trim() || undefined;
+  const bankAccountId = String(formData.get("bankAccountId") ?? "").trim() || undefined;
+  const bankAccountUpdatedAt = String(formData.get("bankAccountUpdatedAt") ?? "").trim() || undefined;
+  const subtotalValue = formData.get("expectedSubtotalRial");
+  const totalValue = formData.get("expectedTotalRial");
+  const expectedSubtotalRial = typeof subtotalValue === "string" && /^\d+$/.test(subtotalValue) ? Number(subtotalValue) : NaN;
+  const expectedTotalRial = typeof totalValue === "string" && /^\d+$/.test(totalValue) ? Number(totalValue) : NaN;
+  if (!Number.isSafeInteger(expectedSubtotalRial) || !Number.isSafeInteger(expectedTotalRial)) {
+    return { ok: false, error: "مبلغ سفارش آماده نیست. صفحه را تازه کنید و دوباره تلاش کنید." };
+  }
 
   if (!cartId || !addressId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
   const ownCart = await getCartSummary();
@@ -63,6 +89,10 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
       receiptImageUrl,
       receiptNote,
       cardLastFour,
+      bankAccountId,
+      bankAccountUpdatedAt,
+      expectedSubtotalRial,
+      expectedTotalRial,
       siteUrl: env.SITE_URL,
     });
     redirectUrl = result.redirectUrl;
@@ -81,13 +111,18 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   redirect(redirectUrl);
 }
 
-export async function retryPaymentAction(formData: FormData): Promise<void> {
+export async function retryPaymentAction(formData: FormData): Promise<ActionResult | void> {
   const customer = await getCurrentCustomer();
-  if (!customer) throw new DomainError("UNAUTHENTICATED");
+  if (!customer) return { ok: false, error: "برای پرداخت سفارش ابتدا وارد شوید." };
   const orderId = String(formData.get("orderId") ?? "");
   if (!orderId) return;
   const env = loadEnv();
-  const { redirectUrl } = await retryPayment(orderId, customer.id, env.SITE_URL);
+  let redirectUrl: string;
+  try {
+    ({ redirectUrl } = await retryPayment(orderId, customer.id, env.SITE_URL));
+  } catch (error) {
+    return { ok: false, error: error instanceof DomainError ? error.messageFa : "ارتباط با درگاه برقرار نشد. دوباره تلاش کنید." };
+  }
   redirect(redirectUrl);
 }
 

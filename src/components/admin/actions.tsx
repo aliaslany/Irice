@@ -8,9 +8,9 @@ import {
 import { useDataProvider, useGetList, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
 import { apiRequest } from "./providers";
 
-function ConfirmAction({ label, resource, action, message, success, note, requireGoods, color = "primary" }: {
+function ConfirmAction({ label, resource, action, message, success, note, requireGoods, reconcileDigipay, color = "primary" }: {
   label: string; resource: string; action: string; message: string; success: string;
-  note?: "optional" | "required"; requireGoods?: boolean; color?: "primary" | "error";
+  note?: "optional" | "required"; requireGoods?: boolean; reconcileDigipay?: boolean; color?: "primary" | "error";
 }) {
   const record = useRecordContext();
   const refresh = useRefresh();
@@ -20,6 +20,8 @@ function ConfirmAction({ label, resource, action, message, success, note, requir
   const [resolutionNote, setResolutionNote] = useState("");
   const [goodsConfirmed, setGoodsConfirmed] = useState(false);
   const [error, setError] = useState("");
+  const [digipayTrackingCode, setDigipayTrackingCode] = useState("");
+  const [digipayType, setDigipayType] = useState("");
   if (!record) return null;
 
   const submit = async () => {
@@ -28,11 +30,14 @@ function ConfirmAction({ label, resource, action, message, success, note, requir
     try {
       await apiRequest(`/api/admin/${resource}/${encodeURIComponent(record.id)}/${action}`, {
         method: "POST",
-        body: JSON.stringify(note ? { resolutionNote: resolutionNote.trim() } : {}),
+        body: JSON.stringify(reconcileDigipay ? { trackingCode: digipayTrackingCode.trim(), type: digipayType }
+          : note ? { resolutionNote: resolutionNote.trim() } : {}),
       });
       setOpen(false);
       setResolutionNote("");
       setGoodsConfirmed(false);
+      setDigipayTrackingCode("");
+      setDigipayType("");
       notify(success, { type: "success" });
       refresh();
     } catch (caught) {
@@ -48,6 +53,24 @@ function ConfirmAction({ label, resource, action, message, success, note, requir
       <DialogTitle>{label}</DialogTitle>
       <DialogContent>
         <DialogContentText>{message}</DialogContentText>
+        {reconcileDigipay && <>
+          <TextField label="شماره پیگیری واقعی دیجی‌پی" autoFocus fullWidth margin="normal" value={digipayTrackingCode}
+            onChange={(event) => setDigipayTrackingCode(event.target.value)} disabled={busy}
+            helperText="شماره پیگیری همین خرید را از گزارش دیجی‌پی وارد کنید."
+            slotProps={{ htmlInput: { maxLength: 64, dir: "ltr" } }} />
+          <FormControl fullWidth margin="normal" disabled={busy}>
+            <InputLabel id="digipay-reconcile-type-label">نوع پرداخت طبق گزارش دیجی‌پی</InputLabel>
+            <Select labelId="digipay-reconcile-type-label" value={digipayType} label="نوع پرداخت طبق گزارش دیجی‌پی"
+              onChange={(event) => setDigipayType(event.target.value)}>
+              <MenuItem value="0">پرداخت اینترنتی — IPG (۰)</MenuItem>
+              <MenuItem value="11">کیف پول — WALLET (۱۱)</MenuItem>
+              <MenuItem value="5">اعتباری — CREDIT (۵)</MenuItem>
+              <MenuItem value="13">خرید اعتباری — BNPL (۱۳)</MenuItem>
+              <MenuItem value="24">کارت اعتباری — CREDIT-CARD (۲۴)</MenuItem>
+            </Select>
+          </FormControl>
+          <Alert severity="info" sx={{ mt: 2 }}>تأیید فقط پس از پاسخ معتبر دیجی‌پی و تطبیق مبلغ و شناسه سفارش انجام می‌شود. اگر نوع پرداخت را نمی‌دانید، ابتدا گزارش تراکنش را بررسی کنید.</Alert>
+        </>}
         {note && <TextField label={note === "required" ? "توضیح تصمیم (الزامی)" : "توضیح تصمیم"}
           autoFocus fullWidth multiline minRows={3} margin="normal" value={resolutionNote}
           onChange={(event) => setResolutionNote(event.target.value)} disabled={busy}
@@ -60,7 +83,8 @@ function ConfirmAction({ label, resource, action, message, success, note, requir
       <DialogActions>
         <Button onClick={() => setOpen(false)} disabled={busy}>انصراف</Button>
         <Button variant="contained" color={color} onClick={submit}
-          disabled={busy || (note === "required" && !resolutionNote.trim()) || (requireGoods && !goodsConfirmed)}>
+          disabled={busy || (note === "required" && !resolutionNote.trim()) || (requireGoods && !goodsConfirmed)
+            || (reconcileDigipay && (!digipayTrackingCode.trim() || !digipayType))}>
           {busy ? "در حال انجام…" : "تأیید و ثبت"}
         </Button>
       </DialogActions>
@@ -273,7 +297,7 @@ export function PaymentOperations() {
   const record = useRecordContext();
   const { permissions } = usePermissions<string>();
   if (!record || !["admin", "finance"].includes(permissions ?? "")) return null;
-  if (record.status !== "pending") return null;
+  if (record.status !== "pending" || record.deletedAt) return null;
 
   if (record.provider === "card_to_card") {
     return (
@@ -305,6 +329,7 @@ export function PaymentOperations() {
         label={isDigipay ? "استعلام مجدد از دیجی‌پی" : "بررسی مجدد از زرین‌پال"}
         resource="payments"
         action="verify"
+        reconcileDigipay={isDigipay}
         message={
           isDigipay
             ? "درخواست استعلام وضعیت این تراکنش به سرور دیجی‌پی ارسال می‌شود و وضعیت پرداخت و سفارش به‌روزرسانی خواهد شد."

@@ -10,7 +10,7 @@ const environment = vi.hoisted(() => ({
 
 vi.mock("../../globals/config", () => ({ loadEnv: () => environment }));
 
-import { defaultPaymentProvider, resetPaymentProviderCache } from "./index";
+import { defaultPaymentProvider, digipayPaymentProvider, digipaySupportsInstallments, isDigipayConfigured, resetPaymentProviderCache } from "./index";
 
 beforeEach(() => {
   resetPaymentProviderCache();
@@ -42,5 +42,23 @@ describe("payment provider configuration", () => {
   it("selects the configured merchant provider in production", () => {
     environment.ZARINPAL_MERCHANT_ID = "00000000-0000-0000-0000-000000000001";
     expect(defaultPaymentProvider("https://azdast.ir").name).toBe("zarinpal");
+  });
+
+  it("requires four nonempty real merchant values before offering DigiPay", () => {
+    expect(isDigipayConfigured({})).toBe(false);
+    const config = { DIGIPAY_CLIENT_ID: "merchant", DIGIPAY_CLIENT_SECRET: "secret", DIGIPAY_USERNAME: "user", DIGIPAY_PASSWORD: "pass" };
+    expect(isDigipayConfigured(config)).toBe(true);
+    for (const field of Object.keys(config)) expect(isDigipayConfigured({ ...config, [field]: "  " })).toBe(false);
+    expect(digipaySupportsInstallments(config)).toBe(false);
+    expect(digipaySupportsInstallments({ ...config, DIGIPAY_SELLER_ID: "seller", DIGIPAY_SUPPLIER_ID: "supplier", DIGIPAY_CATEGORY_ID: "rice" })).toBe(true);
+  });
+
+  it("rejects unconfigured DigiPay before issuing an outbound request", () => {
+    const outbound = vi.fn();
+    vi.stubGlobal("fetch", outbound);
+    try {
+      expect(() => digipayPaymentProvider("https://azdast.ir")).toThrow("CONFIGURATION_MISSING");
+      expect(outbound).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

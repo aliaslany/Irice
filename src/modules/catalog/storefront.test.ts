@@ -4,7 +4,7 @@ import type { Lot, Sku, Variety } from "../../db/schema/index";
 import type { LotPassport, VarietyCard, VarietyDetail } from "./queries";
 
 const reads = vi.hoisted(() => ({
-  getLotPassport: vi.fn(), getVarietyBySlug: vi.fn(), listVarietyCards: vi.fn(),
+  getLotPassport: vi.fn(), getVarietyBySlug: vi.fn(), getVarietyRedirectSlug: vi.fn(), listVarietyCards: vi.fn(),
 }));
 vi.mock("./queries", () => ({ ...reads, getPublishedHomeGallery: async () => [], getActiveProductBadges: async () => [] }));
 vi.mock("../reviews/reviews", () => ({
@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   reads.getLotPassport.mockResolvedValue({ lot, variety, skus: [sku], certificates: [], priceHistory: [], media: [] } satisfies LotPassport);
   reads.getVarietyBySlug.mockResolvedValue({ variety, lots: [{ lot, skus: [sku] }] } satisfies VarietyDetail);
+  reads.getVarietyRedirectSlug.mockResolvedValue(null);
   reads.listVarietyCards.mockResolvedValue([{
     variety, fromPricePerKgRial: lot.pricePerKgRial, minPackPriceRial: sku.priceRial,
     availablePackSizesG: [sku.packSizeG], latestHarvestYear: 1405, inStock: true,
@@ -81,5 +82,6 @@ describe("storefront evidence and available packaging", () => {
     expect(html).toContain(lot.code);
     expect(html).not.toContain("مشاهده بسته‌های قابل خرید محصول");
     expect(html).not.toContain("purchase-button");
+    if (!fixture.variety.isPublished || fixture.variety.deletedAt) expect(html).not.toContain(`/rice/${fixture.variety.slug}`);
   });
 });

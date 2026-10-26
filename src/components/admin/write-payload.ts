@@ -1,5 +1,6 @@
 /** Separate editable form data from the enriched records returned by getOne. */
 const writableFields: Record<string, readonly string[]> = {
+  bank_accounts: ["bankName", "accountHolder", "cardNumber", "iban", "instructions", "isActive", "sortOrder"],
   varieties: ["slug", "nameFa", "nameEn", "grainType", "isImported", "summaryFa", "descriptionFa", "attributes", "heroImageUrl", "sortOrder", "isPublished"],
   lots: ["varietyId", "code", "originProvince", "originCity", "millName", "harvestYear", "cropCycle", "grade", "pricePerKgRial", "costPerKgRial", "quantityOnHandG", "moisturePct", "brokenGrainPct", "status", "notes", "mediaItems"],
   skus: ["lotId", "packSizeG", "priceRial", "packagingFeeRial", "barcode", "isActive"],

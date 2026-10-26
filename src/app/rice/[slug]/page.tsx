@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { getVarietyBySlug, getActiveProductBadges } from "../../../modules/catalog/queries";
+import { notFound, permanentRedirect } from "next/navigation";
+import { getVarietyBySlug, getVarietyRedirectSlug, getActiveProductBadges } from "../../../modules/catalog/queries";
+import { isDemoCatalogCode } from "../../../modules/seo/indexing";
 import { toPersianDigits } from "../../../globals/digits";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
 import { AddToCartButton } from "../../../components/AddToCartButton";
@@ -26,10 +27,17 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+async function resolveProduct(slug: string) {
+  const detail = await getVarietyBySlug(slug);
+  if (detail) return detail;
+  const redirectSlug = await getVarietyRedirectSlug(slug);
+  if (redirectSlug) permanentRedirect(`/rice/${encodeURIComponent(redirectSlug)}`);
+  notFound();
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const detail = await getVarietyBySlug(slug);
-  if (!detail) return { title: "یافت نشد" };
+  const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
   const origin = lots[0]?.lot;
@@ -48,6 +56,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     keywords: varietyKeywords(variety, [...new Set(lots.map(({ lot }) => lot.originProvince))]),
     alternates: { canonical: `/rice/${variety.slug}` },
+    robots: { index: !isDemoCatalogCode(variety.slug), follow: true },
     openGraph: {
       ...OPEN_GRAPH_BASE,
       title,
@@ -60,8 +69,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function VarietyPage({ params }: PageProps) {
   const { slug } = await params;
-  const detail = await getVarietyBySlug(slug);
-  if (!detail) notFound();
+  const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
   const lead = lots[0];

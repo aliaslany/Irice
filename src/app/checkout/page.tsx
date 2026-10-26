@@ -14,12 +14,15 @@ import {
   matchZoneForProvince,
   calculateDynamicShippingQuote,
 } from "../../modules/shipping/queries";
-import { Price, Weight } from "../../components/primitives";
+import { Weight } from "../../components/primitives";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { addAddressAction } from "../_actions/identity-actions";
 import { getActivePickupLocations } from "../../modules/catalog/queries";
+import { getActiveBankAccount } from "../../modules/payments/bank-accounts";
+import { isDigipayConfigured, digipaySupportsInstallments } from "../../modules/payments";
 import { CheckoutForm } from "./CheckoutForm";
 import { OtpLogin } from "./OtpLogin";
+import { PaymentVerificationNotice } from "../../components/PaymentVerificationNotice";
 
 export const metadata: Metadata = { title: "تسویه‌حساب", robots: { index: false } };
 
@@ -36,9 +39,10 @@ async function addAddressFormAction(formData: FormData): Promise<void> {
   await addAddressAction(formData);
 }
 
-export default async function CheckoutPage() {
+export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ payment?: string }> }) {
+  const { payment } = await searchParams;
   const { cartId, lines, totals } = await getCartSummary();
-  if (!cartId || lines.length === 0) redirect("/cart");
+  if (!cartId || lines.length === 0) redirect(payment === "verification_failed" ? "/cart?payment=verification_failed" : "/cart");
   if (totals.hasUnavailableLine) redirect("/cart");
 
   const customer = await getCurrentCustomer();
@@ -46,6 +50,7 @@ export default async function CheckoutPage() {
   if (!customer) {
     return (
       <div className="mx-auto max-w-md">
+        {payment === "verification_failed" && <PaymentVerificationNotice />}
         <h1 className="mb-6 text-2xl font-bold">تسویه‌حساب</h1>
         <OtpLogin isDev={loadEnv().ALLOW_DEV_OTP_PEEK} />
       </div>
@@ -53,11 +58,12 @@ export default async function CheckoutPage() {
   }
 
   const env = loadEnv();
-  const [customerAddresses, pickupLocations, activeShippingMethods, activeShippingZones] = await Promise.all([
+  const [customerAddresses, pickupLocations, activeShippingMethods, activeShippingZones, bankAccount] = await Promise.all([
     db.select().from(addresses).where(eq(addresses.customerId, customer.id)),
     getActivePickupLocations(),
     getActiveShippingMethods(),
     getActiveShippingZones(),
+    getActiveBankAccount(),
   ]);
   const defaultAddress = customerAddresses.find((a) => a.isDefault) ?? customerAddresses[0];
 
@@ -85,6 +91,7 @@ export default async function CheckoutPage() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
+        {payment === "verification_failed" && <PaymentVerificationNotice />}
         <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">تسویه‌حساب و ثبت نهایی</h1>
 
         <section className="rounded-2xl border border-line/70 bg-surface p-6 shadow-[var(--shadow-card)]">
@@ -95,10 +102,10 @@ export default async function CheckoutPage() {
                 <span className="font-medium text-ink">
                   {line.varietyNameFa} — <span className="text-muted"><Weight valueG={line.packSizeG} /> × {line.quantity} کیسه</span>
                 </span>
-                <Price amountRial={line.lineTotalRial} className="font-extrabold text-brand-strong" />
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-xs leading-relaxed text-muted">قیمت و موجودی محموله‌ها بر اساس روش ارسال یا مرکز تحویل انتخاب‌شده، در بخش «مجموع و پرداخت نهایی» نمایش داده می‌شود.</p>
         </section>
 
         <section className="rounded-2xl border border-line/70 bg-surface p-6 shadow-[var(--shadow-card)]">
@@ -154,6 +161,9 @@ export default async function CheckoutPage() {
           initialShipping={initialShipping ? { feeRial: initialShipping.feeRial, isFree: initialShipping.isFree, isFreight: initialShipping.isFreight } : null}
           pickupLocations={pickupLocations}
           availableShippingMethods={activeShippingMethods}
+          bankAccount={bankAccount}
+          digipayAvailable={isDigipayConfigured()}
+          digipayInstallmentsAvailable={digipaySupportsInstallments()}
         />
       </div>
     </div>

@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../../db/client";
-import { lots, skus, varieties } from "../../db/schema/index";
+import { lots, skus, varieties, lotCertificates } from "../../db/schema/index";
 import { grams } from "../../globals/weight";
 import { resolveCartLines } from "../cart/queries";
-import { getLotPassport, getVarietyBySlug, listVarietyCards } from "./queries";
+import { getLotPassport, getVarietyBySlug, getVarietyRedirectSlug, listVarietyCards, listPublicRoutes } from "./queries";
 
 async function resetDb() {
   await db.execute("truncate table lots, varieties restart identity cascade");
@@ -29,6 +29,47 @@ async function cartLine(varietyId: string, weightG = 1000) {
 }
 
 describe("catalog and cart use current sellability while keeping historical passports", () => {
+  it("keeps old product URLs tied to the same product across multiple renames and rename-back", async () => {
+    const { variety } = await fixture();
+    await db.update(varieties).set({ slug: "renamed-once" }).where(eq(varieties.id, variety.id));
+    await db.update(varieties).set({ slug: "renamed-twice" }).where(eq(varieties.id, variety.id));
+    expect(await getVarietyRedirectSlug(variety.slug)).toBe("renamed-twice");
+    expect(await getVarietyRedirectSlug("renamed-once")).toBe("renamed-twice");
+    await db.update(varieties).set({ slug: variety.slug }).where(eq(varieties.id, variety.id));
+    expect(await getVarietyRedirectSlug(variety.slug)).toBeNull();
+    expect(await getVarietyRedirectSlug("renamed-twice")).toBe(variety.slug);
+  });
+
+  it("does not redirect old URLs to a product that has been hidden or deleted", async () => {
+    const { variety } = await fixture();
+    await db.update(varieties).set({ slug: "renamed", isPublished: false }).where(eq(varieties.id, variety.id));
+    expect(await getVarietyRedirectSlug(variety.slug)).toBeNull();
+    await db.update(varieties).set({ isPublished: true, deletedAt: new Date() }).where(eq(varieties.id, variety.id));
+    expect(await getVarietyRedirectSlug(variety.slug)).toBeNull();
+  });
+
+  it("prevents another product from taking a saved URL", async () => {
+    const { variety } = await fixture();
+    await db.update(varieties).set({ slug: "new-canonical" }).where(eq(varieties.id, variety.id));
+    await expect(db.insert(varieties).values({ slug: variety.slug, nameFa: "محصول دیگر", grainType: "long" })).rejects.toThrow();
+    expect(await getVarietyRedirectSlug(variety.slug)).toBe("new-canonical");
+  });
+
+  it("excludes demo products and passports from the sitemap without breaking historical reads", async () => {
+    const { variety, lot } = await fixture();
+    await db.update(varieties).set({ slug: "demo-test-rice" }).where(eq(varieties.id, variety.id));
+    await db.update(lots).set({ code: "DEMO-PUBLIC-1405" }).where(eq(lots.id, lot.id));
+    expect(await listPublicRoutes()).toEqual({ varieties: [], lotCodes: [] });
+    expect((await getLotPassport("DEMO-PUBLIC-1405"))?.lot.id).toBe(lot.id);
+  });
+
+  it("keeps missing certificate records for admin repair while removing broken public download links", async () => {
+    const { lot } = await fixture();
+    await db.insert(lotCertificates).values({ lotId: lot.id, kind: "lab_analysis", issuer: "مثال قدیمی", issuedAt: new Date(), fileUrl: "/certificates/THM-1405-03-lab.pdf", isPublic: true });
+    expect((await getLotPassport(lot.code))?.certificates).toHaveLength(0);
+    expect(await db.select().from(lotCertificates).where(eq(lotCertificates.lotId, lot.id))).toHaveLength(1);
+  });
+
   it.each(["unpublished", "deleted"] as const)("removes a %s variety from catalog and cart without deleting its passport", async (state) => {
     const { variety, lot } = await fixture();
     await db.update(varieties).set(state === "deleted" ? { deletedAt: new Date() } : { isPublished: false }).where(eq(varieties.id, variety.id));

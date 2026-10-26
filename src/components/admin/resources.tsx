@@ -2,14 +2,16 @@
 
 import { Alert, Box, Typography, Button } from "@mui/material";
 import {
-  ArrayField, ArrayInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
+  ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
   FormDataConsumer, FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
   SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout,
   TextField, TextInput, Toolbar, TopToolbar, email, maxLength, minLength, number, required,
-  useCreate, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
+  useCreate, useGetList, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
 import { ImageUploadInput } from "./ImageUploadInput";
+import { MediaUploadInput, useMediaUploadPending } from "./MediaUploadInput";
 import { MoneyInput } from "./MoneyInput";
+import { normalizeBankNumber } from "../../modules/payments/bank-account-details";
 import { OrderOperations, PaymentOperations, ReturnOperations, RestoreButton, DeletedRecordBanner, LotOperations } from "./actions";
 import {
   JsonField, PersianDateField, ResponsiveRows, StatusField, TomanField, WeightField,
@@ -18,14 +20,16 @@ import {
 } from "./fields";
 
 function SaveOnlyToolbar() {
-  return <Toolbar><SaveButton /></Toolbar>;
+  const mediaPending = useMediaUploadPending();
+  return <Toolbar><SaveButton disabled={mediaPending} /></Toolbar>;
 }
 
 function ConsoleToolbar() {
   const record = useRecordContext();
+  const mediaPending = useMediaUploadPending();
   return (
     <Toolbar sx={{ display: "flex", justifyContent: "space-between" }}>
-      <SaveButton />
+      <SaveButton disabled={mediaPending} />
       {record?.deletedAt ? (
         <RestoreButton />
       ) : (
@@ -312,6 +316,7 @@ function LotForm() {
               validate={[required()]}
               sx={{ minWidth: 260 }}
             />
+            <MediaUploadInput source="url" />
             <TextInput
               source="thumbnailUrl"
               label="آدرس پیش‌نمایش / کاور"
@@ -469,12 +474,19 @@ export function OrderShow() {
 }
 
 function OrderForm({ creating = false }: { creating?: boolean }) {
+  const { data: methods = [], isPending: loadingMethods } = useGetList("shipping_methods", {
+    pagination: { page: 1, perPage: 100 }, sort: { field: "sortOrder", order: "ASC" }, filter: { isActive: true },
+  }, { enabled: creating });
   return (
     <>
       <DeletedRecordBanner />
       {!creating && <Alert severity="info" sx={{ mb: 2 }}>تغییر وضعیت و مبالغ از طریق عملیات اختصاصی در صفحه جزئیات انجام می‌شود.</Alert>}
+      {creating && <Alert severity="info" sx={{ mb: 2 }}>
+        بسته‌بندی و تعداد را انتخاب کنید؛ قیمت، وزن و هزینه ارسال هنگام ثبت از اطلاعات فعلی فروشگاه محاسبه می‌شود.
+        موجودی برای ۲۴ ساعت رزرو می‌شود. پس از دریافت واریز، فیش را در بخش تراکنش‌ها ثبت و تأیید کنید تا سفارش قابل ارسال شود.
+      </Alert>}
       <ReferenceInput source="customerId" reference="customers">
-        <SelectInput disabled={!creating} optionText="mobile" label="مشتری مربوطه" validate={required()} fullWidth />
+        <AutocompleteInput disabled={!creating} optionText="mobile" label="مشتری مربوطه" validate={required()} filterToQuery={(q) => ({ q })} fullWidth />
       </ReferenceInput>
       <TextInput source="orderNumber" disabled={!creating} label="شماره سفارش" helperText="در صورت خالی ماندن خودکار ایجاد می‌شود" validate={maxLength(16)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <TextInput source="shipRecipientName" label="نام تحویل‌گیرنده" validate={[required(), maxLength(128)]} fullWidth />
@@ -483,14 +495,30 @@ function OrderForm({ creating = false }: { creating?: boolean }) {
       <TextInput source="shipCity" label="شهر" validate={[required(), maxLength(64)]} fullWidth />
       <TextInput source="shipLine1" label="نشانی دقیق" multiline minRows={2} validate={required()} fullWidth />
       <TextInput source="shipPostalCode" label="کد پستی" validate={maxLength(10)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
-      <TextInput source="shippingMethod" label="کد روش ارسال (post, tipax, courier, freight, in_person)" validate={maxLength(32)} fullWidth />
-      <TextInput source="shippingTrackingCode" label="کد رهگیری مرسوله پستی / بارنامه" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
-      <SelectInput source="status" disabled={!creating} label="وضعیت سفارش" choices={creating ? orderStatuses.filter((choice) => choice.id === "pending_payment") : orderStatuses} defaultValue="pending_payment" validate={required()} fullWidth />
-      <MoneyInput source="subtotalRial" disabled={!creating} label="جمع اقلام (تومان)" validate={[required(), number()]} fullWidth />
-      <MoneyInput source="shippingFeeRial" disabled={!creating} label="هزینه ارسال (تومان)" defaultValue={0} validate={number()} fullWidth />
-      <MoneyInput source="discountRial" disabled={!creating} label="مبلغ تخفیف (تومان)" defaultValue={0} validate={number()} fullWidth />
-      <MoneyInput source="totalRial" disabled={!creating} label="مبلغ کل فاکتور (تومان)" validate={[required(), number()]} fullWidth />
-      <NumberInput source="totalWeightG" disabled={!creating} label="وزن کل سفارش (گرم)" validate={[required(), number()]} min={0} fullWidth />
+      {creating ? <>
+        <SelectInput source="shippingMethod" label="روش ارسال" validate={required()} disabled={loadingMethods}
+          choices={methods.filter((method) => method.code !== "in_person").map((method) => ({ id: method.code, name: method.titleFa }))}
+          helperText="ثبت دستی برای ارسال به نشانی گیرنده است؛ تحویل از مراکز در تسویه‌حساب سایت انجام می‌شود." fullWidth />
+        <ArrayInput source="items" label="اقلام سفارش" validate={[required(), minLength(1)]}>
+          <SimpleFormIterator inline>
+            <ReferenceInput source="skuId" reference="skus" filter={{ isActive: true }}>
+              <AutocompleteInput label="بسته‌بندی موجود" validate={required()} filterToQuery={(q) => ({ q })}
+                optionText={(record: RaRecord) => `${record.varietyNameFa ?? "برنج"} · ${record.lotCode ?? ""} · ${formatKg(record.packSizeG)} · ${formatToman(record.priceRial)}`}
+                sx={{ minWidth: 300 }} />
+            </ReferenceInput>
+            <NumberInput source="packs" label="تعداد بسته" min={1} max={1000} defaultValue={1} validate={[required(), number()]} />
+          </SimpleFormIterator>
+        </ArrayInput>
+      </> : <>
+        <TextInput source="shippingMethod" label="کد روش ارسال" validate={maxLength(32)} fullWidth />
+        <TextInput source="shippingTrackingCode" label="کد رهگیری مرسوله پستی / بارنامه" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+        <SelectInput source="status" disabled label="وضعیت سفارش" choices={orderStatuses} fullWidth />
+        <MoneyInput source="subtotalRial" disabled label="جمع اقلام (تومان)" fullWidth />
+        <MoneyInput source="shippingFeeRial" disabled label="هزینه ارسال (تومان)" fullWidth />
+        <MoneyInput source="discountRial" disabled label="مبلغ تخفیف (تومان)" fullWidth />
+        <MoneyInput source="totalRial" disabled label="مبلغ کل فاکتور (تومان)" fullWidth />
+        <NumberInput source="totalWeightG" disabled label="وزن کل سفارش (گرم)" fullWidth />
+      </>}
     </>
   );
 }
@@ -498,7 +526,7 @@ function OrderForm({ creating = false }: { creating?: boolean }) {
 export function OrderCreate() {
   return (
     <Create title="ثبت سفارش دستی جدید">
-      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ status: "pending_payment", shippingFeeRial: 0, discountRial: 0 }}>
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ items: [{ packs: 1 }] }}>
         <OrderForm creating />
       </SimpleForm>
     </Create>
@@ -571,6 +599,18 @@ export function PaymentShow() {
           <TextField source="cardLastFour" label="۴ رقم آخر کارت واریزکننده" sx={mobileStyle} />
           <TextField source="receiptTrackingCode" label="کد پیگیری فیش بانکی" sx={mobileStyle} />
           <TextField source="receiptNote" label="یادداشت فیش واریزی" sx={{ whiteSpace: "pre-wrap" }} />
+          <FunctionField source="bankAccountSnapshot" label="حساب مقصد در زمان ثبت فیش"
+            render={(record) => {
+              const snapshot = record.bankAccountSnapshot;
+              if (!snapshot || typeof snapshot !== "object") return "برای این تراکنش ثبت نشده است.";
+              const detail = (key: string) => typeof snapshot[key] === "string" ? snapshot[key] : "—";
+              return <Box component="dl" sx={{ display: "grid", gap: 1, my: 1 }}>
+                <div><Typography component="dt" variant="caption" color="text.secondary">بانک</Typography><Typography component="dd">{detail("bankName")}</Typography></div>
+                <div><Typography component="dt" variant="caption" color="text.secondary">صاحب حساب</Typography><Typography component="dd">{detail("accountHolder")}</Typography></div>
+                <div><Typography component="dt" variant="caption" color="text.secondary">شماره کارت مقصد</Typography><Typography component="dd" dir="ltr">{detail("cardNumber")}</Typography></div>
+                <div><Typography component="dt" variant="caption" color="text.secondary">شماره شبای مقصد</Typography><Typography component="dd" dir="ltr" sx={{ overflowWrap: "anywhere" }}>{detail("iban")}</Typography></div>
+              </Box>;
+            }} />
           <FunctionField
             label="تصویر فیش واریزی"
             render={(record) =>
@@ -605,25 +645,26 @@ function PaymentForm({ creating = false }: { creating?: boolean }) {
       <DeletedRecordBanner />
       {!creating && <Alert severity="info" sx={{ mb: 2 }}>تغییر وضعیت و مبالغ از طریق عملیات اختصاصی در صفحه جزئیات انجام می‌شود.</Alert>}
       <ReferenceInput source="orderId" reference="orders">
-        <SelectInput disabled={!creating} optionText="orderNumber" label="سفارش مربوطه" validate={required()} fullWidth />
+        <AutocompleteInput disabled={!creating} optionText={(record: RaRecord) => `${record.orderNumber} · ${formatToman(record.totalRial)}`}
+          filterToQuery={(q) => ({ q })} label="سفارش مربوطه" validate={required()} fullWidth />
       </ReferenceInput>
       <SelectInput
         source="provider" disabled={!creating}
         label="درگاه پرداخت"
-        choices={[
+        choices={creating ? [{ id: "card_to_card", name: "کارت‌به‌کارت (فیش واریزی)" }] : [
           { id: "digipay", name: "دیجی‌پی (اقساطی و اعتباری)" },
           { id: "zarinpal", name: "زرین‌پال" },
           { id: "card_to_card", name: "کارت‌به‌کارت (فیش واریزی)" },
           { id: "fake", name: "آزمایشی / شبیه‌ساز" },
         ]}
-        defaultValue="digipay"
+        defaultValue="card_to_card"
         validate={required()}
         fullWidth
       />
       <TextInput source="authority" disabled={!creating} label="شناسه پرداخت / Authority" helperText="در صورت خالی ماندن خودکار ساخته می‌شود" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <SelectInput source="status" disabled={!creating} label="وضعیت تراکنش" choices={creating ? paymentStatuses.filter((choice) => choice.id === "pending") : paymentStatuses} defaultValue="pending" validate={required()} fullWidth />
       <MoneyInput source="amountRial" disabled={!creating} label="مبلغ تراکنش (تومان)" validate={[required(), number()]} fullWidth />
-      <TextInput source="refId" disabled={!creating} label="شماره مرجع / پیگیری بانکی" validate={maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <TextInput source="refId" disabled={!creating} label="شماره مرجع / پیگیری بانکی" validate={creating ? [required(), maxLength(64)] : maxLength(64)} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <TextInput source="failureReason" label="توضیحات یا دلیل خطا" multiline minRows={2} fullWidth />
     </>
   );
@@ -631,8 +672,9 @@ function PaymentForm({ creating = false }: { creating?: boolean }) {
 
 export function PaymentCreate() {
   return (
-    <Create title="ثبت تراکنش پرداخت جدید">
-      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ provider: "zarinpal", status: "pending" }}>
+    <Create title="ثبت فیش واریز دستی">
+      <SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ provider: "card_to_card", status: "pending" }}>
+        <Alert severity="info" sx={{ mb: 2 }}>مبلغ فیش باید با مبلغ نهایی سفارش برابر باشد. پرداخت‌های درگاه به‌صورت خودکار ثبت می‌شوند؛ این فرم برای ثبت و بررسی واریز بانکی است.</Alert>
         <PaymentForm creating />
       </SimpleForm>
     </Create>
@@ -885,7 +927,7 @@ function UserForm({ creating = false }: { creating?: boolean }) {
   return (
     <>
       <DeletedRecordBanner />
-      <Alert severity="info" sx={{ mb: 2 }}>برای هر همکار حساب جداگانه بسازید. مدیر محتوا به تراکنش‌ها دسترسی ندارد؛ مسئول مالی امکان تأیید دستی پرداخت ندارد.</Alert>
+      <Alert severity="info" sx={{ mb: 2 }}>برای هر همکار حساب جداگانه بسازید. مدیر محتوا به تراکنش‌ها دسترسی ندارد؛ تغییر حساب بانکی مقصد فقط برای مدیر مجاز است.</Alert>
       <TextInput source="name" label="نام مدیر" validate={[required(), maxLength(128)]} fullWidth />
       <TextInput source="email" label="ایمیل ورود" type="email" validate={[required(), email()]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <SelectInput source="role" label="نقش" choices={roleChoices} validate={required()} fullWidth />
@@ -979,6 +1021,7 @@ function HomeGalleryForm() {
         fullWidth
       />
       <TextInput source="mediaUrl" label="آدرس فایل رسانه (URL)" helperText="https://... یا /uploads/..." validate={[required()]} fullWidth sx={{ "& input": { direction: "ltr" } }} />
+      <MediaUploadInput source="mediaUrl" />
       <TextInput source="thumbnailUrl" label="آدرس تصویر پیش‌نمایش (اختیاری)" fullWidth sx={{ "& input": { direction: "ltr" } }} />
       <TextInput source="descriptionFa" label="توضیحات کوتاه / داستان شالیکوبی" multiline minRows={2} fullWidth />
       <NumberInput source="sortOrder" label="ترتیب نمایش (عدد کمتر = اولویت بالاتر)" defaultValue={0} fullWidth />
@@ -1209,6 +1252,10 @@ export function CouponList() {
         <FunctionField source="maxDiscountToman" label="سقف تخفیف" render={(r) => r.maxDiscountToman ? `${new Intl.NumberFormat("fa-IR").format(r.maxDiscountToman)} تومان` : "نامحدود"} />
         <FunctionField source="minOrderToman" label="حداقل خرید" render={(r) => r.minOrderToman ? `${new Intl.NumberFormat("fa-IR").format(r.minOrderToman)} تومان` : "بدون شرط"} />
         <FunctionField label="تعداد مصرف" render={(r) => `${r.usageCount ?? 0} از ${r.usageLimit ?? "نامحدود"}`} />
+        <NumberField source="paidOrderCount" label="سفارش‌های پرداخت‌شده" sortable={false} />
+        <TomanField source="paidMerchandiseRial" label="فروش کالا پس از تخفیف" sortable={false} />
+        <NumberField source="eligibleOrderCount" label="سفارش‌های خارج از مهلت ضمانت" sortable={false} />
+        <TomanField source="eligibleMerchandiseRial" label="مبنای تسویه پس از ضمانت" sortable={false} />
         <PersianDateField source="expiresAt" label="تاریخ انقضا" />
         <BooleanField source="isActive" label="فعال" />
         <DeletedStatusField />
@@ -1230,6 +1277,11 @@ export function CouponShow() {
         <FunctionField source="minOrderToman" label="حداقل مبلغ خرید (تومان)" render={(r) => r.minOrderToman ? `${new Intl.NumberFormat("fa-IR").format(r.minOrderToman)} تومان` : "بدون شرط"} />
         <NumberField source="usageLimit" label="سقف تعداد استفاده کل" />
         <NumberField source="usageCount" label="تعداد استفاده‌شده تا کنون" />
+        <Alert severity="info">مبنای گزارش، مبلغ کالا پس از تخفیف و بدون هزینه ارسال است. سفارش واجد شرایط تسویه باید تحویل شده و بیش از ۱۰ روز از تحویل آن گذشته باشد؛ سفارش مرجوعی محاسبه نمی‌شود. نرخ پورسانت در این گزارش تعیین نشده است.</Alert>
+        <NumberField source="paidOrderCount" label="تعداد سفارش‌های پرداخت‌شده" sortable={false} />
+        <TomanField source="paidMerchandiseRial" label="فروش کالا پس از تخفیف (بدون ارسال)" sortable={false} />
+        <NumberField source="eligibleOrderCount" label="سفارش‌های تحویل‌شده پس از مهلت ضمانت" sortable={false} />
+        <TomanField source="eligibleMerchandiseRial" label="مبنای تسویه پس از ضمانت (بدون ارسال)" sortable={false} />
         <PersianDateField source="expiresAt" label="زمان انقضا" />
         <BooleanField source="isActive" label="فعال" />
         <PersianDateField source="createdAt" label="زمان ایجاد" />
@@ -1712,6 +1764,65 @@ export function ShippingZoneEdit() {
       </SimpleForm>
     </Edit>
   );
+}
+
+export function BankAccountList() {
+  return <List title="حساب‌های بانکی فروشگاه" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+    filters={[search("جست‌وجوی بانک یا صاحب حساب"), <NullableBooleanInput key="active" source="isActive" label="فعال برای واریز" />, isDeletedFilter]}>
+    <ResponsiveRows primary={(record) => `${record.bankName} — ${record.accountHolder}`} secondary={(record) => record.isActive ? "فعال برای واریز مشتری" : "غیرفعال"}>
+      <TextField source="bankName" label="بانک" />
+      <TextField source="accountHolder" label="صاحب حساب" />
+      <TextField source="cardNumber" label="شماره کارت" sx={mobileStyle} sortable={false} />
+      <BooleanField source="isActive" label="فعال برای واریز" />
+      <NumberField source="sortOrder" label="اولویت" />
+      <DeletedStatusField />
+      <RowActionButtons />
+    </ResponsiveRows>
+  </List>;
+}
+
+export function BankAccountShow() {
+  return <Show title="مشخصات حساب بانکی فروشگاه" actions={<ConsoleShowActions />}><SimpleShowLayout>
+    <DeletedRecordBanner />
+    <TextField source="bankName" label="بانک" />
+    <TextField source="accountHolder" label="صاحب حساب" />
+    <TextField source="cardNumber" label="شماره کارت" sx={mobileStyle} />
+    <TextField source="iban" label="شماره شبا" sx={mobileStyle} />
+    <TextField source="instructions" label="راهنمای واریز برای مشتری" sx={{ whiteSpace: "pre-wrap" }} />
+    <BooleanField source="isActive" label="فعال برای واریز" />
+    <NumberField source="sortOrder" label="اولویت نمایش" />
+    <PersianDateField source="updatedAt" label="آخرین تغییر" />
+  </SimpleShowLayout></Show>;
+}
+
+function BankAccountForm() {
+  return <>
+    <DeletedRecordBanner />
+    <Alert severity="info" sx={{ mb: 2 }}>پیش از فعال‌سازی، نام صاحب حساب و شماره‌ها را با اطلاعات بانک تطبیق دهید. حساب فعال با عدد اولویت کمتر در صفحه پرداخت نمایش داده می‌شود.</Alert>
+    <TextInput source="bankName" label="نام بانک" validate={[required(), maxLength(160)]} fullWidth />
+    <TextInput source="accountHolder" label="نام صاحب حساب" validate={[required(), maxLength(160)]} fullWidth />
+    <TextInput source="cardNumber" label="شماره کارت" helperText="۱۶ رقم؛ ارقام فارسی و شماره گروه‌بندی‌شده پذیرفته می‌شوند."
+      parse={(value) => value ? normalizeBankNumber(String(value)) : ""}
+      validate={[required(), minLength(16), maxLength(16)]} fullWidth slotProps={{ htmlInput: { inputMode: "numeric", dir: "ltr" } }} />
+    <TextInput source="iban" label="شماره شبا (اختیاری)" helperText="IR و ۲۴ رقم؛ در صورت ثبت، با شماره شبا در بانک مطابقت داشته باشد."
+      parse={(value) => value ? normalizeBankNumber(String(value)) : null}
+      fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+    <TextInput source="instructions" label="راهنمای واریز برای مشتری (اختیاری)" multiline minRows={3} fullWidth />
+    <BooleanInput source="isActive" label="فعال برای واریز مشتری" defaultValue={false} />
+    <NumberInput source="sortOrder" label="اولویت نمایش (عدد کمتر، اولویت بیشتر)" defaultValue={0} validate={number()} fullWidth />
+  </>;
+}
+
+export function BankAccountCreate() {
+  return <Create title="افزودن حساب بانکی فروشگاه"><SimpleForm toolbar={<SaveOnlyToolbar />} defaultValues={{ isActive: false, sortOrder: 0 }}>
+    <BankAccountForm />
+  </SimpleForm></Create>;
+}
+
+export function BankAccountEdit() {
+  return <Edit title="ویرایش حساب بانکی فروشگاه" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+    <SimpleForm toolbar={<ConsoleToolbar />}><BankAccountForm /></SimpleForm>
+  </Edit>;
 }
 
 

@@ -18,6 +18,7 @@ import {
   lots,
   skus,
   varieties,
+  varietySlugRedirects,
   homeGallery,
   productBadges,
   packagingOptions,
@@ -32,6 +33,7 @@ import {
   type PickupLocation,
   type LotMedia,
 } from "../../db/schema/index";
+import { isCertificateFileAvailable } from "../certificates/availability";
 
 /** Free stock: on hand minus what other carts are holding. */
 const availableG = sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`;
@@ -140,6 +142,14 @@ export async function getVarietyBySlug(slug: string): Promise<VarietyDetail | nu
   };
 }
 
+/** A single hop to the product's current URL; hidden products stay hidden. */
+export async function getVarietyRedirectSlug(slug: string): Promise<string | null> {
+  const [target] = await db.select({ slug: varieties.slug }).from(varietySlugRedirects)
+    .innerJoin(varieties, eq(varietySlugRedirects.varietyId, varieties.id))
+    .where(and(eq(varietySlugRedirects.slug, slug), isPublishedVariety)).limit(1);
+  return target && target.slug !== slug ? target.slug : null;
+}
+
 export interface LotPassport {
   lot: Lot;
   variety: Variety;
@@ -187,7 +197,12 @@ export async function getLotPassport(code: string): Promise<LotPassport | null> 
       .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt)),
   ]);
 
-  return { lot: found.lot, variety: found.variety, skus: lotSkus, certificates, priceHistory, media };
+  // Keep unavailable document metadata in the admin/database. Do not publish
+  // a download link until its local file actually exists; the seed never
+  // included the PDFs named in its illustrative certificate records.
+  const certificateAvailability = await Promise.all(certificates.map((certificate) => isCertificateFileAvailable(certificate.fileUrl)));
+  return { lot: found.lot, variety: found.variety, skus: lotSkus,
+    certificates: certificates.filter((_certificate, index) => certificateAvailability[index]), priceHistory, media };
 }
 
 /** Get published gallery items for the homepage (stories, milling, harvest). */
@@ -235,13 +250,13 @@ export async function listPublicRoutes(): Promise<{
     db
       .select({ slug: varieties.slug, updatedAt: varieties.updatedAt })
       .from(varieties)
-      .where(isPublishedVariety),
+      .where(and(isPublishedVariety, sql`${varieties.slug} !~* '^demo-'`)),
     // Every lot that has reached customers keeps a public passport forever;
     // only never-received lots are withheld.
     db
       .select({ code: lots.code, updatedAt: lots.updatedAt })
       .from(lots)
-      .where(sql`${lots.status} <> 'incoming'`),
+      .where(and(sql`${lots.status} <> 'incoming'`, sql`${lots.code} !~* '^demo-'`)),
   ]);
   return { varieties: varietyRows, lotCodes: lotRows };
 }

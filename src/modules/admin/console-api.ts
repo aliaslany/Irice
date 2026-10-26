@@ -6,11 +6,11 @@ import { createAdminAccount, updateAdminAccount } from "./accounts";
 import type { AdminAction } from "./access";
 import {
   consoleResource, consoleId, consoleBody, listOptions, validated, emptyActionSchema, returnActionSchema,
-  fulfillOrderActionSchema, resendSmsActionSchema,
+  fulfillOrderActionSchema, resendSmsActionSchema, paymentVerificationActionSchema,
   ValidationErrorWithIssues, formatZodErrorsForReactAdmin,
 } from "./console-validation";
 import {
-  listConsoleRecords, getConsoleRecord, createConsoleVariety, createConsoleLot, createConsoleSku,
+  listConsoleRecords, getConsoleRecord, createConsoleBankAccount, createConsoleVariety, createConsoleLot, createConsoleSku,
   createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
   createConsoleHomeGallery, createConsolePackagingOption, createConsoleProductBadge, createConsoleCoupon, createConsolePickupLocation,
   createConsoleGuide, createConsoleShippingMethod, createConsoleShippingZone,
@@ -78,6 +78,9 @@ export async function handleConsoleCreate(request: Request, rawResource: string)
     const input = sanitizePayload(rawInput);
     let data: unknown;
     switch (resource) {
+      case "bank_accounts":
+        data = await createConsoleBankAccount(input, actor);
+        break;
       case "varieties":
         data = await createConsoleVariety(input, actor);
         break;
@@ -203,8 +206,10 @@ export async function handleConsoleAction(request: Request, rawResource: string,
       validated(emptyActionSchema, input);
       data = await syncConsoleLotPackaging(id, actor);
     } else if (resource === "payments") {
-      validated(emptyActionSchema, input);
-      data = await verifyConsolePayment(id, actor);
+      const verification = validated(paymentVerificationActionSchema, input);
+      data = Object.keys(verification).length > 0
+        ? await verifyConsolePayment(id, actor, verification)
+        : await verifyConsolePayment(id, actor);
     } else {
       const { resolutionNote } = validated(returnActionSchema, input);
       if (rawAction === "reject" && !resolutionNote) throw new DomainError("VALIDATION");

@@ -84,6 +84,7 @@ try {
   const originalName = `برنج آزمایشی پنل ${run}`;
   const editedName = `برنج آزمایشی ویرایش‌شده ${run}`;
   const slug = `admin-smoke-${run}`;
+  const editedSlug = `admin-smoke-edited-${run}`;
   await desktop.page.getByLabel(/^نام فارسی/).fill(originalName);
   await desktop.page.getByLabel(/^نشانی محصول/).fill(slug);
   await desktop.page.getByLabel('خلاصه معرفی', { exact: true }).fill('فقط برای آزمایش محلی پنل مدیریت');
@@ -106,21 +107,94 @@ try {
   const variety = (await created.json()).data;
   await navigate(desktop.page, `varieties/${variety.id}`);
   await desktop.page.getByLabel(/^نام فارسی/).fill(editedName);
+  await desktop.page.getByLabel(/^نشانی محصول/).fill(editedSlug);
   const editResponse = desktop.page.waitForResponse((response) => response.url().endsWith(`/api/admin/varieties/${variety.id}`) && response.request().method() === 'PATCH');
   await desktop.page.getByRole('button', { name: 'ذخیره', exact: true }).click();
   assert.equal((await editResponse).status(), 200, 'Product edit should succeed');
   assert.equal((await api(desktop.context, `varieties/${variety.id}`)).data.nameFa, editedName);
 
+  const oldProduct = await desktop.context.request.get(`${base}/rice/${slug}`, { maxRedirects: 0 });
+  assert.equal(oldProduct.status(), 308, 'A renamed product URL should permanently redirect');
+  assert.equal(new URL(oldProduct.headers().location, base).pathname, `/rice/${editedSlug}`);
+
   const publicPage = await desktop.context.newPage();
   publicPage.on('pageerror', (error) => failures.push(error.message));
-  await publicPage.goto(`${base}/rice/${slug}`);
+  await publicPage.goto(`${base}/rice/${editedSlug}`);
   await publicPage.getByRole('heading', { name: editedName, exact: true }).waitFor();
+  assert.equal(new URL(await publicPage.locator('link[rel="canonical"]').getAttribute('href'), base).pathname, `/rice/${editedSlug}`, 'Renamed product should declare its own canonical URL');
   const publicImage = publicPage.getByRole('img', { name: editedName }).first();
   await publicImage.waitFor();
   assert.equal(await publicImage.getAttribute('src'), imageUrl);
   assert(await publicImage.evaluate((image) => image.complete && image.naturalWidth > 0), 'Uploaded image should render publicly');
   await publicPage.close();
-  console.log('PASS: UI product create/edit, PNG upload and public image');
+  console.log('PASS: UI product create/edit, old URL 308, new canonical, PNG upload and public image');
+
+  // A selected media file must finish uploading before an existing, valid URL can be saved.
+  await navigate(desktop.page, 'home_gallery/create');
+  await desktop.page.getByLabel(/^عنوان آیتم گالری/).fill(`آپلود گالری آزمایش محلی ${run}`);
+  await desktop.page.getByLabel(/^آدرس فایل رسانه \(URL\)/).fill(imageUrl);
+  const saveGallery = desktop.page.getByRole('button', { name: 'ذخیره', exact: true });
+  await saveGallery.waitFor();
+  assert.equal(await saveGallery.isEnabled(), true, 'Gallery form should be valid before selecting a replacement file');
+  let releaseUpload;
+  let reportUploadArrival;
+  const uploadRelease = new Promise((resolve) => { releaseUpload = resolve; });
+  const uploadArrival = new Promise((resolve) => { reportUploadArrival = resolve; });
+  const mediaPattern = '**/api/admin/media?resource=home_gallery';
+  await desktop.page.route(mediaPattern, async (route) => {
+    const response = await route.fetch();
+    reportUploadArrival(response.status());
+    await uploadRelease;
+    await route.fulfill({ response });
+  });
+  let galleryMediaUrl;
+  try {
+    await desktop.page.locator('input[type="file"]').setInputFiles({
+      name: 'gallery-smoke.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6V0kAAAAASUVORK5CYII=', 'base64'),
+    });
+    assert.equal(await uploadArrival, 201, 'Gallery media should be stored by the authenticated upload endpoint');
+    assert.equal(await saveGallery.isDisabled(), true, 'Save must be disabled while a replacement upload is still pending');
+    releaseUpload();
+    await desktop.page.waitForFunction(() => document.querySelector('input[name="mediaUrl"]')?.value.startsWith('/media/files/'));
+    galleryMediaUrl = await desktop.page.getByLabel(/^آدرس فایل رسانه \(URL\)/).inputValue();
+    await desktop.page.getByRole('button', { name: 'آپلود تصویر از دستگاه', exact: true }).waitFor();
+    const gallerySave = desktop.page.waitForResponse((response) => response.url().endsWith('/api/admin/home_gallery') && response.request().method() === 'POST');
+    await saveGallery.click();
+    const galleryCreated = await gallerySave;
+    assert.equal(galleryCreated.status(), 201, 'Gallery item should save after its upload finishes');
+    assert.equal((await galleryCreated.json()).data.mediaUrl, galleryMediaUrl);
+    assert.equal((await desktop.context.request.get(`${base}${galleryMediaUrl}`)).status(), 200, 'Uploaded gallery media should be publicly readable');
+  } finally {
+    releaseUpload();
+    await desktop.page.unroute(mediaPattern);
+  }
+  console.log('PASS: authenticated gallery upload and disabled save until replacement URL is ready');
+
+  // Only synthetic, checksum-valid fixtures are used in this disposable local database.
+  await navigate(desktop.page, 'bank_accounts/create');
+  await desktop.page.getByLabel(/^نام بانک/).fill(`بانک آزمایشی ${run}`);
+  await desktop.page.getByLabel(/^نام صاحب حساب/).fill('حساب مصنوعی آزمایش محلی');
+  await desktop.page.getByLabel(/^شماره کارت/).fill('۶۰۰۰ ۰۰۰۰ ۰۰۰۰ ۰۰۰۷');
+  await desktop.page.getByLabel('شماره شبا (اختیاری)', { exact: true }).fill('IR220000000000000000000001');
+  await desktop.page.getByLabel('راهنمای واریز برای مشتری (اختیاری)', { exact: true }).fill('صرفاً داده ساختگی در پیش‌نمایش محلی');
+  await desktop.page.getByLabel('فعال برای واریز مشتری', { exact: true }).check();
+  await desktop.page.getByLabel('اولویت نمایش (عدد کمتر، اولویت بیشتر)', { exact: true }).fill('-1000');
+  const bankSave = desktop.page.waitForResponse((response) => response.url().endsWith('/api/admin/bank_accounts') && response.request().method() === 'POST');
+  await desktop.page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  const bankCreated = await bankSave;
+  assert.equal(bankCreated.status(), 201, 'Bank account creation should succeed');
+  const bankAccount = (await bankCreated.json()).data;
+  assert.equal(bankAccount.cardNumber, '6000000000000007', 'Persian grouped card number should normalize before storage');
+  assert.equal(bankAccount.isActive, true);
+  await navigate(desktop.page, `bank_accounts/${bankAccount.id}`);
+  const updatedBankName = `بانک ویرایش‌شده ${run}`;
+  await desktop.page.getByLabel(/^نام بانک/).fill(updatedBankName);
+  const bankEdit = desktop.page.waitForResponse((response) => response.url().endsWith(`/api/admin/bank_accounts/${bankAccount.id}`) && response.request().method() === 'PATCH');
+  await desktop.page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  assert.equal((await bankEdit).status(), 200, 'Bank account editing should succeed without immutable metadata');
+  assert.equal((await api(desktop.context, `bank_accounts/${bankAccount.id}`)).data.bankName, updatedBankName);
+  console.log('PASS: admin bank account create/edit and Persian card normalization');
 
   // Reproduce the reported package/edit mismatch through actual admin forms.
   const lot = (await api(desktop.context, 'lots', 'POST', {
@@ -192,6 +266,12 @@ try {
     const actor = await pageFor();
     await login(actor.page, accounts[role]);
     assert.equal((await api(actor.context, 'session')).data.role, role);
+    if (role !== 'admin') {
+      assert.equal(await actor.page.getByText('حساب‌های بانکی فروشگاه', { exact: true }).count(), 0);
+      await api(actor.context, 'bank_accounts', 'GET', undefined, 403);
+      await api(actor.context, 'bank_accounts', 'POST', { bankName: 'دسترسی غیرمجاز' }, 403);
+      await api(actor.context, `bank_accounts/${bankAccount.id}`, 'PATCH', { isActive: false }, 403);
+    }
     if (role === 'content') {
       assert.equal(await actor.page.getByText('تراکنش‌ها', { exact: true }).count(), 0);
       await api(actor.context, 'payments', 'GET', undefined, 403);
@@ -228,7 +308,7 @@ try {
   await navigate(mobile.page, 'returns');
   await mobile.page.getByText(/هنوز موردی|موردی پیدا نشد/).first().waitFor();
   assert.deepEqual(failures, [], 'Browser JavaScript errors');
-  console.log('PASS: bootstrap/named login, product create/edit/PNG/public image, empty/data orders/payments, null fields, roles/API denials, session revocation, hash routing, RTL and mobile.');
+  console.log('PASS: bootstrap/named login, product create/edit/public image, pending gallery upload, bank create/edit, packaging/shipping, financial details, roles/API denials, session revocation, hash routing, RTL and mobile.');
   console.log(`Screenshots: ${resolve(screenshots, 'irice-admin-preview.png')}, ${resolve(screenshots, 'irice-admin-mobile.png')}`);
 } finally {
   await Promise.all(contexts.map((context) => context.close().catch(() => {})));

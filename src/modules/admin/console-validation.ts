@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { toLatinDigits } from "../../globals/digits";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
+export { createBankAccountSchema, updateBankAccountSchema } from "../payments/bank-account-details";
 
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
   "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
-  "shipping_methods", "shipping_zones",
+  "shipping_methods", "shipping_zones", "bank_accounts",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -49,6 +51,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   guides: { sorts: ["id", "slug", "title", "category", "sortOrder", "isPublished", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isPublished", "category", "isDeleted"], defaultSort: "sortOrder" },
   shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
   shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  bank_accounts: { sorts: ["id", "bankName", "accountHolder", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -210,7 +213,19 @@ export const orderShape = {
   shippingTrackingCode: z.string().trim().max(64).nullable().optional(),
   shippedAt: z.coerce.date().nullable().optional(),
 };
-export const createOrderSchema = z.object(orderShape).strict();
+export const createOrderSchema = z.object(orderShape).pick({
+  orderNumber: true, customerId: true, shipRecipientName: true, shipRecipientMobile: true,
+  shipProvince: true, shipCity: true, shipLine1: true, shipPostalCode: true,
+}).extend({
+  status: z.literal("pending_payment").optional(),
+  shipPostalCode: z.string().trim().regex(/^\d{10}$/, "کد پستی باید ۱۰ رقم باشد.").nullable().optional().or(z.literal("")),
+  shippingMethod: z.string().trim().min(1).max(32),
+  items: z.array(z.object({
+    skuId: z.string().uuid(), packs: z.coerce.number().int().min(1).max(1000),
+  }).strict()).min(1, "حداقل یک بسته‌بندی به سفارش اضافه کنید.").max(50)
+    .refine((items) => new Set(items.map((item) => item.skuId)).size === items.length, "هر بسته‌بندی را تنها یک بار با تعداد دلخواه انتخاب کنید."),
+}).strict();
+export type CreateConsoleOrderInput = z.infer<typeof createOrderSchema>;
 export const updateOrderSchema = z.object(orderShape).omit({
   orderNumber: true, customerId: true, status: true, subtotalRial: true, shippingFeeRial: true,
   discountRial: true, totalRial: true, totalWeightG: true, shippedAt: true,
@@ -236,7 +251,10 @@ export const paymentShape = {
   refId: z.string().trim().max(64).nullable().optional(),
   failureReason: z.string().max(2000).nullable().optional(),
 };
-export const createPaymentSchema = z.object(paymentShape).strict();
+export const createPaymentSchema = z.object({ ...paymentShape,
+  provider: z.literal("card_to_card"), status: z.literal("pending").optional(),
+  refId: z.string().trim().min(1, "شماره پیگیری واریز را وارد کنید.").max(64),
+}).strict();
 export const updatePaymentSchema = z.object({ failureReason: paymentShape.failureReason }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const customerShape = {
@@ -273,6 +291,17 @@ export const updateReturnSchema = z.object({ reason: returnShape.reason, resolut
 
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
+
+/** Gateway correlation is supplied explicitly; reference and amount remain server-owned. */
+export const digipayReconciliationSchema = z.object({
+  trackingCode: z.string({ required_error: "شماره پیگیری واقعی دیجی‌پی را وارد کنید." }).trim()
+    .min(1, "شماره پیگیری واقعی دیجی‌پی را وارد کنید.").max(64)
+    .regex(/^\S+$/, "شماره پیگیری نباید فاصله داشته باشد.").transform(toLatinDigits),
+  type: z.enum(["0", "11", "5", "13", "24"], {
+    errorMap: () => ({ message: "نوع واقعی پرداخت را از گزارش دیجی‌پی انتخاب کنید." }),
+  }),
+}).strict();
+export const paymentVerificationActionSchema = digipayReconciliationSchema.partial();
 
 export const homeGalleryShape = {
   titleFa: z.string().trim().min(2, "عنوان باید حداقل ۲ کاراکتر باشد").max(160),

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Price, Weight } from "../../components/primitives";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { removeCartItemAction, updateCartItemAction } from "../_actions/cart-actions";
+import { PaymentVerificationNotice } from "../../components/PaymentVerificationNotice";
 
 export const metadata: Metadata = { title: "سبد خرید", robots: { index: false } };
 
-export default async function CartPage() {
+export default async function CartPage({ searchParams }: { searchParams: Promise<{ payment?: string }> }) {
+  const { payment } = await searchParams;
   const [{ lines, totals }, customer] = await Promise.all([
     getCartSummary(),
     getCurrentCustomer(),
@@ -13,6 +15,7 @@ export default async function CartPage() {
 
   return (
     <div className="py-2">
+      {payment === "verification_failed" && <PaymentVerificationNotice />}
       <div className="mb-6 flex items-baseline justify-between border-b border-line/70 pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">سبد خرید شما</h1>

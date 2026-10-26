@@ -26,6 +26,7 @@ import ScaleIcon from "@mui/icons-material/Scale";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import PublicIcon from "@mui/icons-material/Public";
+import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -34,6 +35,7 @@ import { adminAuthProvider, adminDataProvider, type AdminRole } from "./provider
 import { adminI18nProvider } from "./i18n";
 import { AdminDashboard } from "./Dashboard";
 import { AdminLoginPage } from "./LoginPage";
+import { MediaUploadProvider } from "./MediaUploadInput";
 import {
   AuditList, AuditShow, CustomerCreate, CustomerEdit, CustomerList, CustomerShow,
   LotCreate, LotEdit, LotList, LotShow, OrderCreate, OrderEdit, OrderList, OrderShow,
@@ -48,6 +50,7 @@ import {
   GuideCreate, GuideEdit, GuideList, GuideShow,
   ShippingMethodCreate, ShippingMethodEdit, ShippingMethodList, ShippingMethodShow,
   ShippingZoneCreate, ShippingZoneEdit, ShippingZoneList, ShippingZoneShow,
+  BankAccountCreate, BankAccountEdit, BankAccountList, BankAccountShow,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -154,6 +157,8 @@ function resources(role: AdminRole) {
         list={ReviewList} show={ReviewShow} edit={ReviewEdit} create={ReviewCreate} recordRepresentation="varietyNameFa" />,
     ] : []),
     ...(role === "admin" ? [
+      <Resource key="bank_accounts" name="bank_accounts" options={{ label: "حساب‌های بانکی فروشگاه" }} icon={AccountBalanceIcon}
+        list={BankAccountList} show={BankAccountShow} edit={BankAccountEdit} create={BankAccountCreate} recordRepresentation="accountHolder" />,
       <Resource key="users" name="users" options={{ label: "حساب‌های مدیران" }} icon={ManageAccountsIcon}
         list={UserList} show={UserShow} edit={UserEdit} create={UserCreate} recordRepresentation="name" />,
       <Resource key="auditLogs" name="auditLogs" options={{ label: "سابقه تغییرات" }} icon={HistoryIcon}
@@ -166,11 +171,13 @@ export default function AdminConsole() {
   const cache = useMemo(() => createCache({ key: "irice-admin-rtl", stylisPlugins: [prefixer, rtlPlugin] }), []);
   return <CacheProvider value={cache}>
     <div dir="rtl">
+      <MediaUploadProvider>
       <Admin title="مدیریت از دست" dataProvider={adminDataProvider} authProvider={adminAuthProvider}
         i18nProvider={adminI18nProvider} dashboard={AdminDashboard} loginPage={AdminLoginPage}
         layout={ConsoleLayout} theme={theme} darkTheme={null} defaultTheme="light" requireAuth disableTelemetry>
         {(permissions: AdminRole) => resources(permissions)}
       </Admin>
+      </MediaUploadProvider>
     </div>
   </CacheProvider>;
 }

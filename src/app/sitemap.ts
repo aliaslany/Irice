@@ -11,24 +11,19 @@ export const revalidate = 3600;
  * indexed is what makes the traceability claim verifiable from outside.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
   const staticEntries: MetadataRoute.Sitemap = [
     {
       url: SITE_URL,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${SITE_URL}/guides`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.7,
     },
     {
       url: `${SITE_URL}/support`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.5,
     },
@@ -41,7 +36,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...staticEntries,
       ...articles.map((article) => ({
         url: `${SITE_URL}/guides/${article.slug}`,
-        lastModified: now,
         changeFrequency: "monthly" as const,
         priority: 0.6,
       })),

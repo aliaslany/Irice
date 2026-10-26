@@ -23,6 +23,20 @@ describe("administrator permissions", () => {
     expect(canAdmin("finance", "returns", "approve")).toBe(false);
   });
 
+  it("allows manual-order reference reads without adding catalog or customer writes", () => {
+    for (const role of ["orders", "finance"] as const) {
+      expect(canAdmin(role, "skus", "list")).toBe(true);
+      expect(canAdmin(role, "skus", "show")).toBe(true);
+      expect(canAdmin(role, "skus", "edit")).toBe(false);
+      expect(canAdmin(role, "skus", "create")).toBe(false);
+    }
+    for (const resource of ["customers", "shipping_methods"]) {
+      expect(canAdmin("finance", resource, "list")).toBe(true);
+      expect(canAdmin("finance", resource, "edit")).toBe(false);
+      expect(canAdmin("finance", resource, "create")).toBe(false);
+    }
+  });
+
   it("reserves account management and audit logs for full administrators", () => {
     expect(canAdmin("admin", "users", "create")).toBe(true);
     expect(canAdmin("admin", "auditLogs", "list")).toBe(true);

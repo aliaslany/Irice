@@ -4,15 +4,17 @@ import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
-  shippingMethods, shippingZones,
+  shippingMethods, shippingZones, bankAccounts, stockReservations,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
 import { verifyPayment, settlePendingPayment, cancelOrder } from "../checkout/checkout";
 import { syncMissingLotSkus } from "../catalog/packaging-sync";
+import { getCouponPerformance } from "./coupon-performance";
 import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
+import { createManualOrder } from "./manual-order";
 import { markOrderFulfilled, markOrderDelivered, type FulfillOrderShippingDetails } from "./operations";
 import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCancelled, notifyOrderSuspended } from "../identity/sms";
 import { grams } from "../../globals/weight";
@@ -21,6 +23,8 @@ import { derivePrice, roundToDisplayStep } from "../pricing/price";
 import {
   validated,
   ValidationErrorWithIssues,
+  createBankAccountSchema,
+  updateBankAccountSchema,
   createVarietySchema,
   updateVarietySchema,
   createLotSchema,
@@ -53,6 +57,7 @@ import {
   updateShippingMethodSchema,
   createShippingZoneSchema,
   updateShippingZoneSchema,
+  paymentVerificationActionSchema, digipayReconciliationSchema, emptyActionSchema,
   validateFilterEnums,
   uniqueViolationToValidationError,
   type ConsoleListOptions,
@@ -149,6 +154,8 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         search: [returnRequests.reason, orders.orderNumber],
         join: { table: orders, on: eq(returnRequests.orderId, orders.id) },
       };
+    case "bank_accounts":
+      return { table: bankAccounts, fields: getTableColumns(bankAccounts), columns: getTableColumns(bankAccounts), search: [bankAccounts.bankName, bankAccounts.accountHolder, bankAccounts.cardNumber] };
     case "users": {
       const fields = {
         id: adminUsers.id,
@@ -292,6 +299,10 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
     query.where(where).orderBy(options.order === "ASC" ? asc(sortColumn) : desc(sortColumn), asc(idColumn)).limit(options.perPage).offset((options.page - 1) * options.perPage),
     countQuery.where(where),
   ]);
+  if (resource === "coupons") {
+    const performance = await getCouponPerformance(data.map((row) => String(row.id)));
+    return { data: data.map((row) => ({ ...row, ...performance[String(row.id)] })), total: totals[0]?.total ?? 0 };
+  }
   return { data, total: totals[0]?.total ?? 0 };
 }
 
@@ -310,6 +321,10 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
   if (!record) throw new DomainError("NOT_FOUND");
   if (actor && actor.role !== "admin" && record.deletedAt) {
     throw new DomainError("NOT_FOUND");
+  }
+  if (resource === "coupons") {
+    const performance = await getCouponPerformance([id]);
+    return { ...record, ...performance[id] };
   }
   if (resource === "orders") {
     const lines = await db.select({
@@ -357,6 +372,19 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
     return { ...record, inventory };
   }
   return record;
+}
+
+export async function createConsoleBankAccount(input: unknown, actor: AdminIdentity) {
+  assertAdminPermission(actor, "bank_accounts", "create");
+  const value = validated(createBankAccountSchema, input);
+  return db.transaction(async (tx) => {
+    const [record] = await tx.insert(bankAccounts).values({
+      ...value, iban: value.iban ?? null, instructions: value.instructions ?? null,
+    }).returning();
+    if (!record) throw new Error("Bank account creation failed");
+    await recordAdminAudit(tx, actor, "bank_accounts", "create", record.id, { isActive: record.isActive, bankName: record.bankName });
+    return record;
+  });
 }
 
 export async function createConsoleVariety(input: unknown, actor: AdminIdentity) {
@@ -481,31 +509,8 @@ export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
   if (value.status && value.status !== "pending_payment") throw new ValidationErrorWithIssues([{
     code: "custom", path: ["status"], message: "تأیید پرداخت و تحویل فقط از طریق عملیات سفارش انجام می‌شود.",
   }]);
-  const orderNumber = value.orderNumber?.trim() || `IR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
   try {
-    return await db.transaction(async (tx) => {
-      const [record] = await tx.insert(orders).values({
-        orderNumber,
-        customerId: value.customerId,
-        shipRecipientName: value.shipRecipientName,
-        shipRecipientMobile: value.shipRecipientMobile,
-        shipProvince: value.shipProvince,
-        shipCity: value.shipCity,
-        shipLine1: value.shipLine1,
-        shipPostalCode: value.shipPostalCode ?? null,
-        status: "pending_payment",
-        subtotalRial: value.subtotalRial,
-        shippingFeeRial: value.shippingFeeRial ?? 0,
-        discountRial: value.discountRial ?? 0,
-        totalRial: value.totalRial,
-        totalWeightG: value.totalWeightG,
-        paidAt: null,
-        fulfilledAt: null,
-      }).returning();
-      if (!record) throw new Error("Order creation failed");
-      await recordAdminAudit(tx, actor, "orders", "create", record.id, { orderNumber: record.orderNumber, totalRial: record.totalRial });
-      return record;
-    });
+    return await createManualOrder(value, actor);
   } catch (error) {
     const customErr = uniqueViolationToValidationError("orders", error);
     if (customErr) throw customErr;
@@ -523,6 +528,19 @@ export async function createConsolePayment(input: unknown, actor: AdminIdentity)
   const authority = value.authority?.trim() || `MANUAL-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   try {
     return await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(orders).where(eq(orders.id, value.orderId)).for("update");
+      if (!order || order.deletedAt || !["pending_payment", "payment_failed"].includes(order.status)) {
+        throw new DomainError("CONFLICT", "manual payment requires an unpaid active order");
+      }
+      if (value.amountRial !== order.totalRial) throw new ValidationErrorWithIssues([{
+        code: "custom", path: ["amountRial"], message: "مبلغ پرداخت باید با مبلغ نهایی سفارش برابر باشد.",
+      }]);
+      const holds = await tx.select().from(stockReservations).where(and(eq(stockReservations.orderId, order.id), eq(stockReservations.status, "active")))
+        .orderBy(stockReservations.id).for("update");
+      if (holds.length === 0 || holds.some((hold) => hold.expiresAt <= new Date())
+        || holds.reduce((sum, hold) => sum + hold.quantityG, 0) !== order.totalWeightG) {
+        throw new DomainError("RESERVATION_EXPIRED");
+      }
       const [record] = await tx.insert(payments).values({
         orderId: value.orderId,
         provider: value.provider,
@@ -531,6 +549,10 @@ export async function createConsolePayment(input: unknown, actor: AdminIdentity)
         amountRial: value.amountRial,
         refId: value.refId ?? null,
         failureReason: value.failureReason ?? null,
+        receiptTrackingCode: value.refId ?? null,
+        // A back-office receipt may refer to an earlier destination. Do not
+        // label the currently configured account as the one actually used.
+        bankAccountSnapshot: null,
         verifiedAt: null,
       }).returning();
       if (!record) throw new Error("Payment creation failed");
@@ -848,6 +870,25 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
   assertAdminPermission(actor, resource, "edit");
   try {
     return await db.transaction(async (tx) => {
+      if (resource === "bank_accounts") {
+        const value = validated(updateBankAccountSchema, input);
+        const [before] = await tx.select().from(bankAccounts).where(eq(bankAccounts.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const merged = validated(createBankAccountSchema, {
+          bankName: value.bankName ?? before.bankName,
+          accountHolder: value.accountHolder ?? before.accountHolder,
+          cardNumber: value.cardNumber ?? before.cardNumber,
+          iban: value.iban === undefined ? before.iban : value.iban,
+          instructions: value.instructions === undefined ? before.instructions : value.instructions,
+          isActive: value.isActive ?? before.isActive,
+          sortOrder: value.sortOrder ?? before.sortOrder,
+        });
+        const [after] = await tx.update(bankAccounts).set({ ...merged, updatedAt: new Date(), ...(value.restore ? { deletedAt: null } : {}) })
+          .where(eq(bankAccounts.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, "bank_accounts", "edit", id, { changedFields: Object.keys(value), isActive: after.isActive });
+        return after;
+      }
       if (resource === "varieties") {
         const value = validated(updateVarietySchema, input);
         const [before] = await tx.select().from(varieties).where(eq(varieties.id, id)).for("update");
@@ -1243,11 +1284,15 @@ export async function resendConsoleOrderSms(
   return { success: true, orderId: id, stage: targetStage };
 }
 
-export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
+export async function verifyConsolePayment(id: string, actor: AdminIdentity, input: unknown = {}) {
   assertAdminPermission(actor, "payments", "verify");
+  const verification = validated(paymentVerificationActionSchema, input);
   const [payment] = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
   if (!payment) throw new DomainError("NOT_FOUND");
   if (payment.status !== "pending") throw new DomainError("CONFLICT");
+  if (payment.deletedAt) throw new DomainError("CONFLICT");
+
+  if (payment.provider !== "digipay") validated(emptyActionSchema, verification);
 
   if (payment.provider === "card_to_card") {
     await db.transaction(async (tx) => {
@@ -1273,9 +1318,10 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
 
   const env = loadEnv();
   if (payment.provider === "digipay") {
+    const { trackingCode, type } = validated(digipayReconciliationSchema, verification);
     await verifyPayment(payment.authority, env.SITE_URL, async (tx, result) => {
       await recordAdminAudit(tx, actor, "payments", "verify", id, { success: result.success, orderId: result.orderId });
-    });
+    }, { trackingCode, type, providerId: payment.authority, amount: String(payment.amountRial), orderId: payment.orderId });
     return getConsoleRecord("payments", id);
   }
   if (payment.provider !== "zarinpal" || !env.ZARINPAL_MERCHANT_ID || env.ZARINPAL_SANDBOX) throw new DomainError("CONFLICT");

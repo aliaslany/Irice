@@ -16,7 +16,7 @@ export interface ResolvedCartLine {
   varietyNameFa: string;
   packSizeG: Grams;
   quantity: number;
-  /** Live per-pack price, resolved from the variety's current cheapest lot. */
+  /** First allocated pack's price; lineTotalRial sums every lot's actual SKU price. */
   unitPriceRial: Rial;
   lineTotalRial: Rial;
   lineWeightG: Grams;

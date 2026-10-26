@@ -104,6 +104,7 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
     orders: ['list', 'show', 'create', 'edit', 'fulfill'],
     returns: ['list', 'show', 'create', 'edit', 'approve', 'reject'],
     customers: ['list', 'show', 'create', 'edit'],
+    skus: ['list', 'show'],
     pickup_locations: ['list', 'show', 'create', 'edit'],
     coupons: ['list', 'show'],
     shipping_methods: ['list', 'show', 'create', 'edit'],
@@ -112,6 +113,9 @@ const grants: Record<Exclude<AdminRole, 'admin'>, Record<string, readonly string
   finance: {
     payments: ['list', 'show', 'create', 'edit', 'verify'],
     orders: ['list', 'show', 'create', 'edit'],
+    customers: ['list', 'show'],
+    skus: ['list', 'show'],
+    shipping_methods: ['list', 'show'],
     coupons: ['list', 'show', 'create', 'edit'],
   },
 };

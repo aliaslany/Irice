@@ -76,16 +76,21 @@ publishes them).
 
 ## Before this can take real orders
 
-Two things gate a *real* launch, independent of hosting — both require a
-real registered business in Iran, same as eNamad:
+Configure the real payment and SMS services before accepting customer orders:
 
-- **`ZARINPAL_MERCHANT_ID`** — without it, checkout silently uses the fake
-  payment gateway (`modules/payments/fake.ts`). No real money moves. Get a
-  merchant id from your ZarinPal dashboard once your business account is
-  approved, add it to `/etc/irice/irice.env`, then `systemctl restart irice`.
-- **`KAVENEGAR_API_KEY`** — without it, OTP login codes are only logged
-  server-side (`journalctl -u irice`), never sent to a real customer's
-  phone. Get an API key from Kavenegar, add it the same way.
+- **`ZARINPAL_MERCHANT_ID`** — set the approved merchant ID and
+  `ZARINPAL_SANDBOX=false` for real ZarinPal payments. Production does not
+  silently fall back to simulated payments. Keep `ALLOW_FAKE_PAYMENTS=false`
+  on the real shop; its opt-in is for disposable CI/local previews only.
+- **DigiPay** — configure `DIGIPAY_CLIENT_ID`, `DIGIPAY_CLIENT_SECRET`,
+  `DIGIPAY_USERNAME` and `DIGIPAY_PASSWORD` from the merchant account. These
+  remain in the protected environment file, not browser forms or the database.
+  Methods without configured credentials must not be offered as available.
+- **SMS** — configure Melipayamak credentials or the supported Kavenegar
+  fallback. With neither configured, development can log OTP locally but
+  customers will not receive a real text message.
+
+Restart the service after deliberately updating `/etc/irice/irice.env`.
 
 The footer uses the supplied official eNamad registration (id `8160967`)
 without additional configuration. If reissued, set `ENAMAD_ID` and
@@ -107,17 +112,58 @@ Its preflight recognizes the exact older eNamad/admin combination, preserves
 uploads/settings, and retains the previous application for rollback. The
 package remains pinned to that release even when this repository advances.
 
+The [2.2.0 release checklist](releases/2.2.0/README.md) covers the new payment,
+bank-account, catalog, shipping and media changes. The older archive above
+does not contain those changes.
+
 ```bash
 ssh root@<server-ip>
 cd /opt/irice/app && bash deploy/deploy.sh
 ```
 
 Pulls the latest commit on `main`, reinstalls, migrates, rebuilds, restarts
-the service. Keep `deploy/setup.sh` for the initial installation: rerunning
-it rewrites the environment file and can remove payment, SMS and support
-settings. Edit the existing environment file when changing configuration.
+the service. Keep `deploy/setup.sh` for initial installation; routine updates
+use `deploy/deploy.sh`. Both preserve the existing environment file. Edit that
+file deliberately when changing payment, SMS, support or domain settings.
 
 ## Operating it
+
+`setup.sh` writes `/etc/irice/irice.env` only on the initial installation.
+Rerunning setup or deployment preserves the entire existing file, including
+quoted DigiPay/SMS values, custom database URLs and gateway credentials. A
+configured database role/password is not regenerated on rerun. Edit the
+environment file deliberately when changing the domain or gateway; systemd
+parses it directly rather than passing its contents through shell evaluation.
+
+Deployment also installs `irice-expiry.timer`, which checks expired unpaid
+order reservations every minute, with up to ten seconds of scheduling jitter.
+The oneshot job uses the same database and stock/points cancellation logic as
+checkout, and runs as `irice` with the same protected environment file. It
+makes no gateway or SMS requests. systemd prevents overlapping executions of
+the same job. Paid orders whose stock was consumed are unaffected.
+Legacy paid orders with unresolved active holds are not automatically released:
+they need an audited inventory reconciliation rather than returning sold stock
+to availability.
+
+Inspect or run the cleanup without printing configuration values:
+
+```bash
+systemctl list-timers irice-expiry.timer
+systemctl start irice-expiry.service
+journalctl -u irice-expiry.service -n 30 --no-pager
+```
+
+Both deployment scripts pause the expiry job during source/dependency changes
+and migrations, then enable the timer after a successful build. If deployment
+fails, they restore a timer that was previously active. A failed job
+returns nonzero and is visible in the journal; the next timer execution retries.
+
+Product and gallery image/video uploads use `var/media` by default. The
+optional absolute `MEDIA_STORAGE_DIR` overrides that location. The `irice`
+user needs write access, and the systemd unit's `ReadWritePaths` must include
+the override if it is outside `/opt/irice/app`. Back up an external override
+alongside the existing certificate and image uploads. Repository updates
+preserve these ignored storage directories.
 
 - **Logs**: `journalctl -u irice -f`
 - **Restart**: `systemctl restart irice`

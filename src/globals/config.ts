@@ -25,11 +25,15 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
-  /** DigiPay merchant credentials */
-  DIGIPAY_CLIENT_ID: z.string().default("ir1ce-client-id"),
-  DIGIPAY_CLIENT_SECRET: z.string().default("0sJStyBO-28jG#h"),
+  /** DigiPay credentials come from the merchant account, never example defaults. */
+  DIGIPAY_CLIENT_ID: z.string().optional(),
+  DIGIPAY_CLIENT_SECRET: z.string().optional(),
   DIGIPAY_USERNAME: z.string().optional(),
   DIGIPAY_PASSWORD: z.string().optional(),
+  /** Only merchant-issued basket identifiers enable credit/BNPL basket submission. */
+  DIGIPAY_SELLER_ID: z.string().optional(),
+  DIGIPAY_SUPPLIER_ID: z.string().optional(),
+  DIGIPAY_CATEGORY_ID: z.string().optional(),
   DIGIPAY_SANDBOX: z
     .enum(["true", "false"])
     .default("false")

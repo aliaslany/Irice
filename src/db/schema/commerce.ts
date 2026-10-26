@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -14,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { lots, skus, varieties } from "./catalog";
 import { addresses, customers } from "./identity";
+import type { PublicBankAccount } from "../../modules/payments/bank-account-details";
 import {
   deliveryMethodEnum,
   discountTypeEnum,
@@ -269,6 +271,7 @@ export const payments = pgTable(
     receiptTrackingCode: varchar("receipt_tracking_code", { length: 64 }),
     receiptNote: text("receipt_note"),
     cardLastFour: varchar("card_last_four", { length: 4 }),
+    bankAccountSnapshot: jsonb("bank_account_snapshot").$type<PublicBankAccount>(),
     failureReason: text("failure_reason"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),

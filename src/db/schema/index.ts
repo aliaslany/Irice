@@ -7,3 +7,4 @@ export * from "./loyalty";
 export * from "./support";
 export * from "./admin";
 export * from "./shipping";
+export * from "./payment-accounts";

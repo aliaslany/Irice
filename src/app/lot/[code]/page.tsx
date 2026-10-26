@@ -11,6 +11,7 @@ import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
 import { SITE_URL } from "../../../globals/site";
 import { LotMediaGallery } from "../../../components/LotMediaGallery";
+import { isIndexablePassport } from "../../../modules/seo/indexing";
 
 /** A passport is near-immutable once the lot ships; cache it hard. */
 export const revalidate = 3600;
@@ -44,7 +45,7 @@ const STATUS_NOTE_FA: Record<string, string> = {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const passport = await getLotPassport(code);
-  if (!passport) return { title: "محموله یافت نشد" };
+  if (!passport) notFound();
 
   const { lot, variety } = passport;
   const title = `شناسنامه محموله ${lot.code}`;
@@ -59,7 +60,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: { ...OPEN_GRAPH_BASE, title, description, url: `/lot/${lot.code}` },
     // A passport is a reference page reached by QR, not a search landing page;
     // it should be indexable but never compete with the variety page.
-    robots: { index: true, follow: true },
+    robots: { index: isIndexablePassport(lot), follow: true },
   };
 }
 
@@ -69,6 +70,7 @@ export default async function LotPassportPage({ params }: PageProps) {
   if (!passport) notFound();
 
   const { lot, variety, skus, certificates, priceHistory, media } = passport;
+  const productPublished = variety.isPublished && !variety.deletedAt;
   const availableG = lot.quantityOnHandG - lot.quantityReservedG;
   const canShop = variety.isPublished && !variety.deletedAt && !lot.deletedAt && lot.status === "active"
     && skus.some((sku) => sku.isActive && !sku.deletedAt && sku.packSizeG <= availableG);
@@ -84,7 +86,7 @@ export default async function LotPassportPage({ params }: PageProps) {
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
-          { name: variety.nameFa, path: `/rice/${variety.slug}` },
+          ...(productPublished ? [{ name: variety.nameFa, path: `/rice/${variety.slug}` }] : []),
           { name: `محموله ${lot.code}`, path: `/lot/${lot.code}` },
         ])}
       />
@@ -93,9 +95,7 @@ export default async function LotPassportPage({ params }: PageProps) {
           انواع برنج
         </a>
         <span className="px-2">/</span>
-        <a href={`/rice/${variety.slug}`} className="hover:text-brand">
-          {variety.nameFa}
-        </a>
+        {productPublished ? <a href={`/rice/${variety.slug}`} className="hover:text-brand">{variety.nameFa}</a> : <span>{variety.nameFa}</span>}
         <span className="px-2">/</span>
         <span aria-current="page">شناسنامه محموله</span>
       </nav>

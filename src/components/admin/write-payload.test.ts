@@ -5,6 +5,12 @@ import { updateLotSchema, updateSkuSchema, updateOrderSchema, updatePaymentSchem
 const uuid = "964538b3-0fa9-48ad-b2eb-676ec244c025";
 
 describe("admin record-to-edit boundary", () => {
+  it("preserves all merchant bank account fields without database metadata", () => {
+    expect(adminUpdatePayload("bank_accounts", {
+      id: uuid, bankName: "بانک", accountHolder: "فروشنده", cardNumber: "6037997512345678", iban: null,
+      instructions: "راهنمای واریز", isActive: false, sortOrder: 1, createdAt: "2026-10-26", updatedAt: "2026-10-26", deletedAt: null,
+    })).toEqual({ bankName: "بانک", accountHolder: "فروشنده", cardNumber: "6037997512345678", iban: null, instructions: "راهنمای واریز", isActive: false, sortOrder: 1 });
+  });
   it("saves enriched SKU and lot records without resubmitting joined fields", () => {
     const sku = adminUpdatePayload("skus", { id: uuid, lotId: uuid, lotCode: "LOT-1", varietyNameFa: "برنج", packSizeG: 350, priceRial: 1230000, packagingFeeRial: 40000, isActive: true, createdAt: "2026-10-01" });
     expect(updateSkuSchema.safeParse(sku).success).toBe(true);
@@ -19,7 +25,7 @@ describe("admin record-to-edit boundary", () => {
     const order = adminUpdatePayload("orders", { id: uuid, customerId: uuid, customerName: "مشتری", customerMobile: "09123456789", lines: [], status: "paid", totalRial: 1, subtotalRial: 1, paidAt: "2026-10-01", fulfilledAt: null, couponId: uuid, couponCode: "TEST", deliveryMethod: "pickup", pickupLocationId: uuid, paymentMethod: "online", shipRecipientName: "گیرنده", shipLine1: "نشانی جدید" });
     expect(order).toEqual({ shipRecipientName: "گیرنده", shipLine1: "نشانی جدید" });
     expect(updateOrderSchema.safeParse(order).success).toBe(true);
-    const payment = adminUpdatePayload("payments", { orderId: uuid, status: "paid", amountRial: 1, orderNumber: "TEST", verifiedAt: null, failureReason: "یادداشت" });
+    const payment = adminUpdatePayload("payments", { orderId: uuid, status: "paid", amountRial: 1, orderNumber: "TEST", verifiedAt: null, bankAccountSnapshot: { cardNumber: "6000000000000007" }, failureReason: "یادداشت" });
     expect(payment).toEqual({ failureReason: "یادداشت" });
     expect(updatePaymentSchema.safeParse(payment).success).toBe(true);
     const returned = adminUpdatePayload("returns", { orderId: uuid, customerId: uuid, orderNumber: "TEST", status: "completed", refundRial: 1, requestedAt: "2026-10-01", reason: "دلیل", resolutionNote: "یادداشت" });

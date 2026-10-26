@@ -10,6 +10,7 @@ tsconfig.tsbuildinfo
 # Uploaded certificate files — see modules/certificates/storage.ts.
 /var/certificates/
 /var/images/
+/var/media/
 __pycache__/
 # gemini-cli settings
 .gemini/

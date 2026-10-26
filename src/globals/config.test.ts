@@ -17,6 +17,10 @@ describe("loadEnv()", () => {
     expect(env.ZARINPAL_SANDBOX).toBe(true);
     expect(env.FREE_SHIPPING_THRESHOLD_RIAL).toBe(0);
     expect(env.SITE_URL).toBe("http://localhost:3000");
+    expect(env.DIGIPAY_CLIENT_ID).toBeUndefined();
+    expect(env.DIGIPAY_CLIENT_SECRET).toBeUndefined();
+    expect(env.DIGIPAY_USERNAME).toBeUndefined();
+    expect(env.DIGIPAY_PASSWORD).toBeUndefined();
   });
 
   it("generates a random session secret outside production rather than erroring", () => {

@@ -324,7 +324,9 @@ async function seed(): Promise<void> {
         referenceNo: cert.referenceNo,
         issuedAt: fromJalali(cert.issuedJalali),
         fileUrl: cert.fileUrl,
-        isPublic: true,
+        // Illustrative metadata is not a real uploaded certificate. Keep it
+        // private until an administrator supplies an actual document.
+        isPublic: false,
       });
     }
   }

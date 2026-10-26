@@ -5,6 +5,8 @@
 #
 #   BRANCH=main bash deploy/deploy.sh
 set -euo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/environment.sh"
 
 BRANCH="${BRANCH:-main}"
 APP_DIR=/opt/irice/app
@@ -20,6 +22,9 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 cd "$APP_DIR"
+# Scheduled cleanup imports source; pause it during updates and migrations.
+pause_irice_expiry
+trap 'deployment_status=$?; restore_irice_expiry_on_failure "$deployment_status"; exit "$deployment_status"' EXIT
 sudo -u irice git fetch origin "$BRANCH"
 sudo -u irice git reset --hard "origin/$BRANCH"
 sudo -u irice pnpm install --frozen-lockfile
@@ -31,5 +36,9 @@ systemd-run --wait --collect --pipe --property=User=irice \
 systemd-run --wait --collect --pipe --property=User=irice \
   --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
   /usr/bin/pnpm build
+install -o root -g root -m 644 "$APP_DIR/deploy/irice-expiry.service" /etc/systemd/system/irice-expiry.service
+install -o root -g root -m 644 "$APP_DIR/deploy/irice-expiry.timer" /etc/systemd/system/irice-expiry.timer
+systemctl daemon-reload
 systemctl restart irice
+systemctl enable --now irice-expiry.timer
 systemctl status irice --no-pager -l | head -10
