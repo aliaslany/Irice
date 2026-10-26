@@ -4,7 +4,7 @@ import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
-  shippingMethods, shippingZones, bankAccounts, stockReservations,
+  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -430,13 +430,20 @@ export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
         costPerKgRial: value.costPerKgRial ?? null,
         quantityOnHandG: value.quantityOnHandG,
         quantityReservedG: value.quantityReservedG ?? 0,
-        moisturePct: value.moisturePct != null ? String(value.moisturePct) : null,
-        brokenGrainPct: value.brokenGrainPct != null ? String(value.brokenGrainPct) : null,
+        moisturePct: value.moisturePct != null && value.moisturePct !== "" ? String(value.moisturePct) : null,
+        brokenGrainPct: value.brokenGrainPct != null && value.brokenGrainPct !== "" ? String(value.brokenGrainPct) : null,
         status: value.status,
         notes: value.notes ?? null,
         receivedAt: new Date(),
       }).returning();
       if (!record) throw new Error("Lot creation failed");
+
+      await tx.insert(lotPriceHistory).values({
+        lotId: record.id,
+        pricePerKgRial: record.pricePerKgRial,
+        effectiveFrom: new Date(),
+        changedBy: actor.name || "admin",
+      });
 
       if (record.quantityOnHandG > 0) {
         await tx.insert(stockMovements).values({
@@ -483,16 +490,40 @@ export async function createConsoleSku(input: unknown, actor: AdminIdentity) {
   const value = validated(createSkuSchema, input);
   try {
     return await db.transaction(async (tx) => {
-      const [record] = await tx.insert(skus).values({
-        lotId: value.lotId,
-        packSizeG: value.packSizeG,
-        priceRial: value.priceRial,
-        packagingFeeRial: value.packagingFeeRial ?? 0,
-        barcode: value.barcode ?? null,
-        isActive: value.isActive ?? true,
-      }).returning();
+      const [existingDeleted] = await tx.select().from(skus)
+        .where(and(eq(skus.lotId, value.lotId), eq(skus.packSizeG, value.packSizeG), isNotNull(skus.deletedAt)))
+        .for("update");
+
+      let record: typeof skus.$inferSelect | undefined;
+      if (existingDeleted) {
+        const [restored] = await tx.update(skus).set({
+          priceRial: value.priceRial,
+          packagingFeeRial: value.packagingFeeRial ?? 0,
+          barcode: value.barcode ?? null,
+          isActive: value.isActive ?? true,
+          deletedAt: null,
+          updatedAt: new Date(),
+        }).where(eq(skus.id, existingDeleted.id)).returning();
+        record = restored;
+      } else {
+        const [inserted] = await tx.insert(skus).values({
+          lotId: value.lotId,
+          packSizeG: value.packSizeG,
+          priceRial: value.priceRial,
+          packagingFeeRial: value.packagingFeeRial ?? 0,
+          barcode: value.barcode ?? null,
+          isActive: value.isActive ?? true,
+        }).returning();
+        record = inserted;
+      }
+
       if (!record) throw new Error("Sku creation failed");
-      await recordAdminAudit(tx, actor, "skus", "create", record.id, { lotId: record.lotId, packSizeG: record.packSizeG, priceRial: record.priceRial });
+      await recordAdminAudit(tx, actor, "skus", existingDeleted ? "edit" : "create", record.id, {
+        lotId: record.lotId,
+        packSizeG: record.packSizeG,
+        priceRial: record.priceRial,
+        restored: !!existingDeleted,
+      });
       return record;
     });
   } catch (error) {
@@ -681,17 +712,41 @@ export async function createConsolePackagingOption(input: unknown, actor: AdminI
   const value = validated(createPackagingOptionSchema, input);
   try {
     return await db.transaction(async (tx) => {
-      const [record] = await tx.insert(packagingOptions).values({
-        nameFa: value.nameFa,
-        weightG: value.weightG,
-        bagMaterialFa: value.bagMaterialFa ?? "کیسه متقال سنتی",
-        defaultPackagingFeeRial: value.defaultPackagingFeeRial ?? 0,
-        sortOrder: value.sortOrder ?? 0,
-        isActive: value.isActive ?? true,
-      }).returning();
+      const [existingDeleted] = await tx.select().from(packagingOptions)
+        .where(and(eq(packagingOptions.weightG, value.weightG), isNotNull(packagingOptions.deletedAt)))
+        .for("update");
+
+      let record: typeof packagingOptions.$inferSelect | undefined;
+      if (existingDeleted) {
+        const [restored] = await tx.update(packagingOptions).set({
+          nameFa: value.nameFa,
+          bagMaterialFa: value.bagMaterialFa ?? "کیسه متقال سنتی",
+          defaultPackagingFeeRial: value.defaultPackagingFeeRial ?? 0,
+          sortOrder: value.sortOrder ?? 0,
+          isActive: value.isActive ?? true,
+          deletedAt: null,
+        }).where(eq(packagingOptions.id, existingDeleted.id)).returning();
+        record = restored;
+      } else {
+        const [inserted] = await tx.insert(packagingOptions).values({
+          nameFa: value.nameFa,
+          weightG: value.weightG,
+          bagMaterialFa: value.bagMaterialFa ?? "کیسه متقال سنتی",
+          defaultPackagingFeeRial: value.defaultPackagingFeeRial ?? 0,
+          sortOrder: value.sortOrder ?? 0,
+          isActive: value.isActive ?? true,
+        }).returning();
+        record = inserted;
+      }
+
       if (!record) throw new Error("Packaging option creation failed");
       const createdSkus = record.isActive ? await syncActiveLotsPackaging(tx) : 0;
-      await recordAdminAudit(tx, actor, "packaging_options", "create", record.id, { nameFa: record.nameFa, weightG: record.weightG, createdSkus });
+      await recordAdminAudit(tx, actor, "packaging_options", existingDeleted ? "edit" : "create", record.id, {
+        nameFa: record.nameFa,
+        weightG: record.weightG,
+        restored: !!existingDeleted,
+        createdSkus,
+      });
       return record;
     });
   } catch (error) {
@@ -911,8 +966,12 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const { restore, mediaItems, ...lotFields } = value;
         const payload: Record<string, unknown> = { ...lotFields, updatedAt: new Date() };
         if (restore && actor.role === "admin") payload.deletedAt = null;
-        if (value.moisturePct != null) payload.moisturePct = String(value.moisturePct);
-        if (value.brokenGrainPct != null) payload.brokenGrainPct = String(value.brokenGrainPct);
+        if (value.moisturePct !== undefined) {
+          payload.moisturePct = value.moisturePct == null || value.moisturePct === "" ? null : String(value.moisturePct);
+        }
+        if (value.brokenGrainPct !== undefined) {
+          payload.brokenGrainPct = value.brokenGrainPct == null || value.brokenGrainPct === "" ? null : String(value.brokenGrainPct);
+        }
 
         const [after] = await tx.update(lots).set(payload).where(eq(lots.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
@@ -944,6 +1003,12 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         }
         if (after.status === "active" && !after.deletedAt) await syncMissingLotSkus(tx, id);
         if (value.pricePerKgRial !== undefined && value.pricePerKgRial !== before.pricePerKgRial) {
+          await tx.insert(lotPriceHistory).values({
+            lotId: id,
+            pricePerKgRial: value.pricePerKgRial,
+            effectiveFrom: new Date(),
+            changedBy: actor.name || "admin",
+          });
           const lotSkus = await tx.select().from(skus)
             .where(and(eq(skus.lotId, id), eq(skus.isActive, true), isNull(skus.deletedAt)));
           for (const item of lotSkus) {

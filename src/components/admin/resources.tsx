@@ -363,8 +363,10 @@ export function LotEdit() {
 
 export function SkuList() {
   return <List title="بسته‌بندی‌ها" sort={{ field: "packSizeG", order: "ASC" }} exporter={false}
-    filters={[search("جست‌وجوی بارکد"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
-    <ResponsiveRows primary={(record) => `${new Intl.NumberFormat("fa-IR").format(record.packSizeG / 1000)} کیلوگرم`} secondary={(record) => formatToman(record.priceRial)}>
+    filterDefaultValues={{ isDeleted: "false" }}
+    filters={[search("جست‌وجوی بارکد، محموله یا محصول"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
+    <ResponsiveRows primary={(record) => `${record.varietyNameFa ? `${record.varietyNameFa} · ` : ""}${formatKg(record.packSizeG)}`} secondary={(record) => `${record.lotCode ? `محموله ${record.lotCode} · ` : ""}${formatToman(record.priceRial)}`}>
+      <TextField source="varietyNameFa" label="محصول" sortable={false} />
       <TextField source="lotCode" label="محموله" sx={mobileStyle} sortable={false} />
       <WeightField source="packSizeG" label="وزن بسته" />
       <TomanField source="priceRial" label="قیمت بسته" />
@@ -1054,6 +1056,7 @@ export function HomeGalleryEdit() {
 export function PackagingOptionList() {
   return (
     <List title="انواع بسته‌بندی و وزن‌ها" sort={{ field: "sortOrder", order: "ASC" }} exporter={false}
+      filterDefaultValues={{ isDeleted: "all" }}
       filters={[search("جست‌وجوی عنوان یا جنس کیسه"), <NullableBooleanInput key="active" source="isActive" label="فعال" />, isDeletedFilter]}>
       <ResponsiveRows rowClick="show" primary={(record) => record.nameFa} secondary={(record) => `${formatKg(record.weightG)} · ${record.bagMaterialFa}`}>
         <TextField source="nameFa" label="نام بسته" />

@@ -84,7 +84,7 @@ export function StatusField({ source = "status", label = "وضعیت" }: { sourc
 }
 
 export const recordStatusChoices = [
-  { id: "false", name: "فقط فعال‌ها" },
+  { id: "false", name: "جاری (حذف‌نشده)" },
   { id: "true", name: "حذف‌شده‌ها (سطل زباله)" },
   { id: "all", name: "همه رکوردها" },
 ];

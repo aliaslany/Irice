@@ -3,7 +3,7 @@ import {
   consoleBody, listOptions, createVarietySchema, updateVarietySchema, updateReviewSchema,
   createLotSchema, updateLotSchema, createGuideSchema, updateGuideSchema, createPaymentSchema, createOrderSchema,
   createShippingMethodSchema, updateShippingMethodSchema, createShippingZoneSchema, updateShippingZoneSchema,
-  validateFilterEnums,
+  validateFilterEnums, uniqueViolationToValidationError,
 } from "./console-validation";
 
 describe("admin input validation", () => {
@@ -20,8 +20,12 @@ describe("admin input validation", () => {
     for (const heroImageUrl of ["javascript:alert(1)", "//evil.example/x.png", "/\\evil.example/x", "http://evil.example/x"]) {
       expect(updateVarietySchema.safeParse({ heroImageUrl }).success).toBe(false);
     }
-    for (const heroImageUrl of ["/uploads/rice.jpg", "https://images.example/rice.jpg", null]) {
-      expect(updateVarietySchema.safeParse({ heroImageUrl }).success).toBe(true);
+    for (const heroImageUrl of ["/uploads/rice.jpg", "https://images.example/rice.jpg", "", null]) {
+      const parsed = updateVarietySchema.safeParse({ heroImageUrl });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.heroImageUrl).toBe(heroImageUrl === "" ? null : heroImageUrl);
+      }
     }
   });
 
@@ -157,6 +161,28 @@ describe("admin input validation", () => {
     expect(updateShippingZoneSchema.safeParse({ baseFeeRial: 400000 }).success).toBe(true);
     expect(updateShippingZoneSchema.safeParse({ provincesFa: "فارس، هرمزگان" }).success).toBe(true);
     expect(updateShippingZoneSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("converts postgres unique violation errors to readable form field errors", () => {
+    const skuErr = {
+      code: "23505",
+      constraint_name: "skus_lot_pack_unique",
+      detail: "Key (lot_id, pack_size_g)=(11111111-1111-1111-1111-111111111111, 20000) already exists.",
+    };
+    const skuValidation = uniqueViolationToValidationError("skus", skuErr);
+    expect(skuValidation).not.toBeNull();
+    expect(skuValidation?.issues[0]?.path).toEqual(["packSizeG"]);
+    expect(skuValidation?.issues[0]?.message).toContain("این وزن بسته قبلاً برای این محموله تعریف شده است");
+
+    const packErr = {
+      code: "23505",
+      constraint_name: "packaging_options_weight_g_unique",
+      detail: "Key (weight_g)=(20000) already exists.",
+    };
+    const packValidation = uniqueViolationToValidationError("packaging_options", packErr);
+    expect(packValidation).not.toBeNull();
+    expect(packValidation?.issues[0]?.path).toEqual(["weightG"]);
+    expect(packValidation?.issues[0]?.message).toContain("این وزن بسته‌بندی قبلاً تعریف شده است");
   });
 });
 

@@ -109,7 +109,7 @@ export function validateFilterEnums(resource: ConsoleResource, filter: Record<st
 const safeImageUrl = z.string().max(2048).refine((value) => {
   if (value.startsWith("/") && !value.startsWith("//") && !/[\\\u0000-\u0020]/.test(value)) return true;
   try { return new URL(value).protocol === "https:"; } catch { return false; }
-}, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.").nullable();
+}, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.").nullable().or(z.literal("")).transform((v) => (v === "" ? null : v));
 
 export const lotMediaItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -500,13 +500,18 @@ export function uniqueViolationToValidationError(
   let field = "root";
   let message = "این مقدار قبلاً در سیستم ثبت شده است و باید یکتا باشد.";
 
-  if (constraint.includes("weight_g") || detail.includes("weight_g")) {
+  if (constraint.includes("skus_lot_pack") || (detail.includes("lot_id") && detail.includes("pack_size_g"))) {
+    field = "packSizeG";
+    message = "این وزن بسته قبلاً برای این محموله تعریف شده است. لطفاً وزن دیگری تعیین کنید.";
+  } else if (constraint.includes("weight_g") || detail.includes("weight_g")) {
     field = "weightG";
-    message = "این وزن بسته‌بندی قبلاً تعریف شده است. لطفاً وزن دیگری تعیین کنید.";
+    message = "این وزن بسته‌بندی قبلاً تعریف شده است. در صورت نیاز می‌توانید آن را در لیست بسته‌بندی‌ها ویرایش یا بازیابی کنید.";
   } else if (constraint.includes("code") || detail.includes("code")) {
     field = "code";
     message = resource === "coupons"
       ? "این کد تخفیف قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
+      : resource === "lots"
+      ? "این کد محموله قبلاً در سیستم ثبت شده است. لطفاً کد دیگری وارد کنید."
       : resource === "shipping_methods"
       ? "این کد روش ارسال قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید."
       : resource === "shipping_zones"
