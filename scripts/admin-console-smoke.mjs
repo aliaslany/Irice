@@ -115,12 +115,45 @@ try {
   publicPage.on('pageerror', (error) => failures.push(error.message));
   await publicPage.goto(`${base}/rice/${slug}`);
   await publicPage.getByRole('heading', { name: editedName, exact: true }).waitFor();
-  const publicImage = publicPage.getByRole('img', { name: editedName, exact: true });
+  const publicImage = publicPage.getByRole('img', { name: editedName }).first();
   await publicImage.waitFor();
   assert.equal(await publicImage.getAttribute('src'), imageUrl);
   assert(await publicImage.evaluate((image) => image.complete && image.naturalWidth > 0), 'Uploaded image should render publicly');
   await publicPage.close();
   console.log('PASS: UI product create/edit, PNG upload and public image');
+
+  // Reproduce the reported package/edit mismatch through actual admin forms.
+  const lot = (await api(desktop.context, 'lots', 'POST', {
+    varietyId: variety.id, code: `SMOKE-${run}`, originProvince: 'گیلان', originCity: 'رشت',
+    harvestYear: 1405, cropCycle: 'first', grade: 'momtaz', pricePerKgRial: 5000000,
+    quantityOnHandG: 200000, status: 'active',
+  }, 201)).data;
+  const priorPack = (await api(desktop.context, 'packaging_options?perPage=100')).data.find((pack) => pack.weightG === 1500);
+  if (!priorPack) await api(desktop.context, 'packaging_options', 'POST', {
+    nameFa: 'بسته یک و نیم کیلویی آزمایش محلی', weightG: 1500, defaultPackagingFeeRial: 100000, isActive: true,
+  }, 201);
+  const lotSkusQuery = new URLSearchParams({ filter: JSON.stringify({ lotId: lot.id }), perPage: "100" });
+  const lotSkus = (await api(desktop.context, `skus?${lotSkusQuery}`)).data;
+  assert(lotSkus.some((item) => item.packSizeG === 1500), 'A new template should create the missing lot SKU');
+  const editedSku = lotSkus.find((item) => item.packSizeG === 1000);
+  assert(editedSku, 'Seeded packaging template should create a 1kg SKU');
+  await navigate(desktop.page, `skus/${editedSku.id}`);
+  await desktop.page.getByLabel(/^قیمت بسته/).fill('۶۱۸٬۰۰۰');
+  const skuSave = desktop.page.waitForResponse((response) => response.url().endsWith(`/api/admin/skus/${editedSku.id}`) && response.request().method() === 'PATCH');
+  await desktop.page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  assert.equal((await skuSave).status(), 200, 'Enriched SKU form should save without joined-field validation errors');
+  assert.equal((await api(desktop.context, `skus/${editedSku.id}`)).data.priceRial, 6180000, 'Persian toman input should persist exact integer rial');
+  const tipax = (await api(desktop.context, 'shipping_methods?perPage=100')).data.find((method) => method.code === 'tipax');
+  await navigate(desktop.page, `shipping_methods/${tipax.id}`);
+  await desktop.page.getByLabel('هزینه پایه اضافه (تومان)', { exact: true }).fill('۰');
+  await desktop.page.getByLabel('هزینه هر کیلوگرم اضافه (تومان)', { exact: true }).fill('۰');
+  const methodSave = desktop.page.waitForResponse((response) => response.url().endsWith(`/api/admin/shipping_methods/${tipax.id}`) && response.request().method() === 'PATCH');
+  await desktop.page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  assert.equal((await methodSave).status(), 200, 'Shipping settings form should save its current record');
+  const method = (await api(desktop.context, `shipping_methods/${tipax.id}`)).data;
+  assert.equal(method.extraBaseFeeRial, 0);
+  assert.equal(method.extraPerKgRial, 0);
+  console.log('PASS: missing packaging synchronization, enriched SKU edit, Persian money and zero shipping fees');
 
   // Named accounts are created through the authenticated API, never SQL.
   const accounts = {};

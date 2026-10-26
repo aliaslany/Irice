@@ -6,7 +6,7 @@ import { Datagrid, FunctionField, SimpleList, type RaRecord } from "react-admin"
 
 export const statusNames: Record<string, string> = {
   pending_payment: "منتظر پرداخت", paid: "پرداخت‌شده", payment_failed: "پرداخت ناموفق",
-  fulfilled: "تکمیل‌شده", cancelled: "لغوشده", returned: "مرجوع‌شده",
+  fulfilled: "ارسال‌شده", cancelled: "لغوشده", returned: "مرجوع‌شده",
   pending: "در انتظار بررسی", failed: "ناموفق", incoming: "در راه", active: "فعال",
   depleted: "تمام‌شده", quarantined: "قرنطینه", archived: "بایگانی",
   requested: "درخواست جدید", approved: "پذیرفته‌شده", rejected: "ردشده", completed: "تکمیل‌شده",
@@ -78,7 +78,8 @@ export function StatusField({ source = "status", label = "وضعیت" }: { sourc
     const color = ["paid", "fulfilled", "completed", "active"].includes(status) ? "success"
       : ["failed", "payment_failed", "rejected", "quarantined"].includes(status) ? "error"
         : ["pending", "pending_payment", "requested"].includes(status) ? "warning" : "default";
-    return <Chip label={statusNames[status] ?? status} color={color} size="small" variant="outlined" />;
+    const label = status === "fulfilled" && record.fulfilledAt ? "تحویل‌شده به مشتری" : statusNames[status] ?? status;
+    return <Chip label={label} color={color} size="small" variant="outlined" />;
   }} />;
 }
 

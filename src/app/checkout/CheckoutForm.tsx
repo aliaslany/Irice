@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Price } from "../../components/primitives";
 import { placeOrderAction, previewShippingAction, type ShippingPreview } from "../_actions/checkout-actions";
-import { SHIPPING_METHODS, type ShippingMethodCode } from "../../modules/shipping/zones";
+import type { ShippingMethodCode } from "../../modules/shipping/zones";
 import { ShippingMethodLogo } from "../../components/ShippingMethodLogos";
 import type { PickupLocation } from "../../db/schema/index";
 
@@ -55,18 +55,24 @@ export function CheckoutForm({
     isActive?: boolean;
   }>;
 }) {
-  const methodsToDisplay = (availableShippingMethods && availableShippingMethods.length > 0)
-    ? availableShippingMethods.filter((m) => m.isActive !== false)
-    : Object.values(SHIPPING_METHODS);
+  const activeMethods = (availableShippingMethods ?? []).filter((m) => m.isActive !== false);
+  const methodsToDisplay = activeMethods.filter((m) => m.code !== "in_person");
+  const activePickupLocations = pickupLocations.filter((location) => location.isActive && !location.deletedAt);
+  const pickupAvailable = activeMethods.some((m) => m.code === "in_person") && activePickupLocations.length > 0;
+  const methodCodes = methodsToDisplay.map((m) => m.code).join(",");
 
   const [addressId, setAddressId] = useState(defaultAddressId ?? "");
-  const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">("shipping");
-  const [selectedPickupLocationId, setSelectedPickupLocationId] = useState<string>(
-    pickupLocations[0]?.id ?? ""
+  const [deliveryMethod, setDeliveryMethod] = useState<"shipping" | "pickup">(
+    methodsToDisplay.length === 0 && pickupAvailable ? "pickup" : "shipping",
   );
-  const [shippingMethod, setShippingMethod] = useState<string>(methodsToDisplay[0]?.code ?? "post");
+  const [selectedPickupLocationId, setSelectedPickupLocationId] = useState<string>(
+    activePickupLocations[0]?.id ?? ""
+  );
+  const [shippingMethod, setShippingMethod] = useState<string>(methodsToDisplay[0]?.code ?? "");
   const [redeemPoints, setRedeemPoints] = useState(false);
   const [shipping, setShipping] = useState(initialShipping);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isNavigatingToGateway, setIsNavigatingToGateway] = useState(false);
@@ -91,24 +97,49 @@ export function CheckoutForm({
 
   useEffect(() => {
     if (!addressId && defaultAddressId) {
-      selectAddressAndMethod(defaultAddressId, shippingMethod);
+      setAddressId(defaultAddressId);
     }
   }, [defaultAddressId]);
+
+  useEffect(() => {
+    if (!methodsToDisplay.some((method) => method.code === shippingMethod)) {
+      setShippingMethod(methodsToDisplay[0]?.code ?? "");
+      setShipping(null);
+    }
+  }, [methodCodes]);
+
+  useEffect(() => {
+    if (deliveryMethod === "pickup" && !pickupAvailable) setDeliveryMethod("shipping");
+  }, [pickupAvailable, deliveryMethod]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setShipping(null);
+    setShippingError(null);
+    if (deliveryMethod !== "shipping" || !addressId || !shippingMethod) return;
+
+    startTransition(async () => {
+      try {
+        const preview = await previewShippingAction(addressId, totalWeightG, subtotalRial, shippingMethod);
+        if (!cancelled) {
+          setShipping(preview);
+          if (!preview) setShippingError("ارسال به این نشانی با روش انتخاب‌شده امکان‌پذیر نیست. نشانی یا روش تحویل را تغییر دهید.");
+        }
+      } catch {
+        if (!cancelled) setShippingError("محاسبه هزینه ارسال انجام نشد. لطفاً دوباره تلاش کنید یا روش تحویل را تغییر دهید.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [addressId, shippingMethod, totalWeightG, subtotalRial, deliveryMethod, quoteRetry]);
 
   function selectAddressAndMethod(addrId: string, method: string) {
     setAddressId(addrId);
     setShippingMethod(method);
-    startTransition(async () => {
-      const preview = await previewShippingAction(addrId, totalWeightG, subtotalRial, method);
-      setShipping(preview);
-    });
+    setShipping(null);
   }
 
   function handleMethodChange(method: string) {
-    setShippingMethod(method);
-    if (addressId) {
-      selectAddressAndMethod(addressId, method);
-    }
+    selectAddressAndMethod(addressId, method);
   }
 
   async function handleApplyCoupon() {
@@ -150,11 +181,17 @@ export function CheckoutForm({
 
   const isPickup = deliveryMethod === "pickup";
   const shippingFee = isPickup ? 0 : shipping?.isFree ? 0 : (shipping?.feeRial ?? 0);
-  const pointsDiscount = redeemPoints ? maxDiscountRial : 0;
-  const couponDiscount = appliedCoupon ? appliedCoupon.discountRial : 0;
-  const totalRial = Math.max(0, subtotalRial - pointsDiscount - couponDiscount + shippingFee);
+  const pointsDiscount = Math.min(subtotalRial, redeemPoints ? maxDiscountRial : 0);
+  const couponDiscount = Math.min(subtotalRial - pointsDiscount, appliedCoupon?.discountRial ?? 0);
+  const totalDiscountRial = Math.min(subtotalRial, pointsDiscount + couponDiscount);
+  const totalRial = Math.max(0, subtotalRial - totalDiscountRial) + shippingFee;
+  const deliveryReady = Boolean(addressId) && (isPickup
+    ? pickupAvailable && activePickupLocations.some((location) => location.id === selectedPickupLocationId)
+    : methodsToDisplay.some((method) => method.code === shippingMethod) && shipping !== null && !shippingError);
+  const canSubmit = deliveryReady && !isPending && !isNavigatingToGateway;
 
   async function handleSubmit(formData: FormData) {
+    if (!canSubmit) return;
     setError(null);
     setIsNavigatingToGateway(true);
     try {
@@ -200,6 +237,7 @@ export function CheckoutForm({
   }
 
   function submitCardToCardOrder() {
+    if (!canSubmit) return;
     if (!receiptTrackingCode.trim()) {
       setModalValidationError("وارد کردن شماره پیگیری یا ارجاع فیش الزامی است.");
       return;
@@ -270,23 +308,24 @@ export function CheckoutForm({
       <section className="rounded-2xl border border-line/70 bg-surface p-6 sm:p-7 shadow-[var(--shadow-card)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
           <h2 className="text-base font-bold text-ink">۲. انتخاب نحوه تحویل سفارش</h2>
-          <span className="text-xs text-muted">ارسال سراسری یا تحویل حضوری در مراکز از دست</span>
+          <span className="text-xs text-muted">روش‌های فعال تحویل سفارش</span>
         </div>
 
         {/* Delivery Method Tabs */}
-        <div className="mb-5 grid grid-cols-2 gap-3">
+        <div className={`mb-5 grid gap-3 ${pickupAvailable ? "grid-cols-2" : "grid-cols-1"}`}>
           <button
             type="button"
             onClick={() => setDeliveryMethod("shipping")}
+            disabled={methodsToDisplay.length === 0}
             className={`btn-press rounded-xl border p-3.5 text-center text-xs sm:text-sm font-bold transition-all ${
               deliveryMethod === "shipping"
                 ? "border-brand bg-brand text-white shadow-xs"
                 : "border-line/80 bg-surface text-ink hover:border-brand/50"
             }`}
           >
-            🚚 ارسال با پست / پیک / باربری
+            🚚 ارسال به نشانی
           </button>
-          <button
+          {pickupAvailable && <button
             type="button"
             onClick={() => setDeliveryMethod("pickup")}
             className={`btn-press rounded-xl border p-3.5 text-center text-xs sm:text-sm font-bold transition-all ${
@@ -296,11 +335,16 @@ export function CheckoutForm({
             }`}
           >
             🏢 تحویل حضوری در انبار (کرایه ۰ تومان)
-          </button>
+          </button>}
         </div>
 
         {deliveryMethod === "shipping" ? (
           <div className="space-y-3">
+            {methodsToDisplay.length === 0 && (
+              <p className="rounded-xl bg-surface-sunken p-4 text-sm text-muted" role="status">
+                در حال حاضر روش فعالی برای ارسال ثبت نشده است.{pickupAvailable ? " لطفاً تحویل حضوری را انتخاب کنید." : " لطفاً با پشتیبانی تماس بگیرید."}
+              </p>
+            )}
             {methodsToDisplay.map((method) => {
               const isSelected = shippingMethod === method.code;
               return (
@@ -346,12 +390,12 @@ export function CheckoutForm({
             <p className="text-xs text-stone-600 mb-2">
               با انتخاب تحویل حضوری، هیچ هزینه‌ای برای ارسال پرداخت نخواهید کرد و می‌توانید سفارش را مستقیماً از مرکز انتخاب‌شده تحویل بگیرید:
             </p>
-            {pickupLocations.length === 0 ? (
+            {activePickupLocations.length === 0 ? (
               <p className="text-xs text-muted p-4 bg-surface-sunken rounded-xl text-center">
                 در حال حاضر مرکز فعالی برای تحویل حضوری ثبت نشده است. لطفاً گزینه ارسال پستی را انتخاب فرمایید.
               </p>
             ) : (
-              pickupLocations.map((loc) => {
+              activePickupLocations.map((loc) => {
                 const isSelected = selectedPickupLocationId === loc.id;
                 return (
                   <label
@@ -598,7 +642,7 @@ export function CheckoutForm({
             <div className="flex justify-between text-success">
               <dt>تخفیف کد ({appliedCoupon.code})</dt>
               <dd>
-                −<Price amountRial={appliedCoupon.discountRial} />
+                −<Price amountRial={couponDiscount} />
               </dd>
             </div>
           )}
@@ -607,7 +651,7 @@ export function CheckoutForm({
             <div className="flex justify-between text-success">
               <dt>تخفیف امتیاز وفاداری</dt>
               <dd>
-                −<Price amountRial={maxDiscountRial} />
+                −<Price amountRial={pointsDiscount} />
               </dd>
             </div>
           )}
@@ -616,7 +660,7 @@ export function CheckoutForm({
             <dt className="text-muted">
               {isPickup
                 ? "روش تحویل: حضوری در انبار"
-                : `شیوه تحویل (${methodsToDisplay.find((m) => m.code === shippingMethod)?.badgeFa ?? SHIPPING_METHODS[shippingMethod as ShippingMethodCode]?.badgeFa ?? "ارسال"})`}
+                : `شیوه تحویل (${methodsToDisplay.find((m) => m.code === shippingMethod)?.badgeFa ?? "انتخاب نشده"})`}
             </dt>
             <dd>
               {isPickup ? (
@@ -646,10 +690,10 @@ export function CheckoutForm({
             </dd>
           </div>
 
-          <div className="flex justify-between border-t border-line pt-2 font-semibold text-base">
+          <div className="flex justify-between border-t border-line pt-2 font-semibold text-base" aria-live="polite">
             <dt>مبلغ نهایی قابل پرداخت</dt>
             <dd className="text-brand-strong">
-              <Price amountRial={totalRial} />
+              {deliveryReady ? <Price amountRial={totalRial} /> : <span className="text-sm text-muted">پس از تأیید روش تحویل</span>}
             </dd>
           </div>
         </dl>
@@ -658,7 +702,7 @@ export function CheckoutForm({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway) return;
+              if (!canSubmit) return;
               const formData = new FormData(e.currentTarget);
               startTransition(async () => {
                 await handleSubmit(formData);
@@ -676,7 +720,7 @@ export function CheckoutForm({
             <input type="hidden" name="paymentMethod" value={paymentMethod} />
             <button
               type="submit"
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
+              disabled={!canSubmit}
               className={`btn-press flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3.5 font-bold text-white shadow-xs transition disabled:opacity-50 ${
                 paymentMethod === "digipay"
                   ? "bg-blue-600 hover:bg-blue-700 active:bg-blue-800"
@@ -716,7 +760,7 @@ export function CheckoutForm({
                 setModalValidationError(null);
                 setIsReceiptModalOpen(true);
               }}
-              disabled={!addressId || (isPickup && !selectedPickupLocationId) || isPending || isNavigatingToGateway}
+              disabled={!canSubmit}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3.5 font-bold text-white shadow-xs transition hover:bg-brand-strong active:bg-brand-strong disabled:opacity-50"
             >
               {isPending || isNavigatingToGateway ? (
@@ -731,7 +775,15 @@ export function CheckoutForm({
           </div>
         )}
 
-        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+        {shippingError && !isPickup && (
+          <div className="mt-3 text-sm text-danger" role="alert">
+            <p>{shippingError}</p>
+            <button type="button" onClick={() => setQuoteRetry((retry) => retry + 1)} disabled={isPending} className="mt-2 underline">
+              تلاش مجدد برای محاسبه ارسال
+            </button>
+          </div>
+        )}
+        {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
       </aside>
 
       {/* Card-to-Card Pop-up Modal */}

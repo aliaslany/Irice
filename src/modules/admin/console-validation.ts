@@ -89,7 +89,7 @@ export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOpt
 }
 
 const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly string[]>>> = {
-  varieties: { grainType: ["long", "medium", "short"] },
+  varieties: { grainType: ["long", "medium", "short", "nim_daneh", "laasheh", "sar_laasheh", "makhloot"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
   payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
@@ -178,7 +178,7 @@ export const lotShape = {
   mediaItems: z.array(lotMediaItemSchema).optional(),
 };
 export const createLotSchema = z.object(lotShape).strict();
-export const updateLotSchema = z.object(lotShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateLotSchema = z.object(lotShape).omit({ quantityReservedG: true }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const skuShape = {
   lotId: z.string().uuid(),
@@ -211,7 +211,10 @@ export const orderShape = {
   shippedAt: z.coerce.date().nullable().optional(),
 };
 export const createOrderSchema = z.object(orderShape).strict();
-export const updateOrderSchema = z.object(orderShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateOrderSchema = z.object(orderShape).omit({
+  orderNumber: true, customerId: true, status: true, subtotalRial: true, shippingFeeRial: true,
+  discountRial: true, totalRial: true, totalWeightG: true, shippedAt: true,
+}).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const fulfillOrderActionSchema = z.object({
   shippingTrackingCode: z.string().trim().max(64).optional(),
@@ -234,7 +237,7 @@ export const paymentShape = {
   failureReason: z.string().max(2000).nullable().optional(),
 };
 export const createPaymentSchema = z.object(paymentShape).strict();
-export const updatePaymentSchema = z.object(paymentShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updatePaymentSchema = z.object({ failureReason: paymentShape.failureReason }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const customerShape = {
   mobile: z.string().trim().regex(/^09[0-9]{9}$/, "شماره موبایل باید ۱۱ رقم با پیش‌شماره ۰۹ باشد."),
@@ -266,7 +269,7 @@ export const returnShape = {
   resolutionNote: z.string().trim().max(2000).nullable().optional(),
 };
 export const createReturnSchema = z.object(returnShape).strict();
-export const updateReturnSchema = z.object(returnShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateReturnSchema = z.object({ reason: returnShape.reason, resolutionNote: returnShape.resolutionNote }).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
 
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
@@ -338,7 +341,16 @@ export const couponValidationRefinement = z.object(couponShape).strict().superRe
   }
 });
 export const createCouponSchema = couponValidationRefinement;
-export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
+export const updateCouponSchema = z.object(couponShape).partial().extend({ restore: z.boolean().optional() }).strict()
+  .refine((v) => Object.keys(v).length > 0)
+  .superRefine((val, ctx) => {
+    if (val.discountType === "percentage" && val.discountValue !== undefined && val.discountValue > 100) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "درصد تخفیف نمی‌تواند بیشتر از ۱۰۰٪ باشد" });
+    }
+    if (val.discountType === "fixed_toman" && val.discountValue !== undefined && val.discountValue < 1000) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discountValue"], message: "مبلغ تخفیف ثابت نمی‌تواند کمتر از ۱,۰۰۰ تومان باشد" });
+    }
+  });
 
 export const pickupLocationInventoryItemSchema = z.object({
   lotId: z.string().uuid("شناسه محموله معتبر نیست"),

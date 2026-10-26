@@ -19,6 +19,12 @@ const envSchema = z.object({
     .default("true")
     .transform((v) => v === "true"),
 
+  /** Explicit opt-in for simulated payments in disposable production-mode previews/CI. */
+  ALLOW_FAKE_PAYMENTS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
   /** DigiPay merchant credentials */
   DIGIPAY_CLIENT_ID: z.string().default("ir1ce-client-id"),
   DIGIPAY_CLIENT_SECRET: z.string().default("0sJStyBO-28jG#h"),

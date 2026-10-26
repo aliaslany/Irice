@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { db } from "../../../db/client";
-import { orderLines, orders, payments } from "../../../db/schema/index";
+import { orderLines, orders, payments, shippingMethods } from "../../../db/schema/index";
 import { badgeDefinition } from "../../../modules/loyalty/badges";
 import { Price, Weight } from "../../../components/primitives";
 import { formatJalali } from "../../../globals/date";
@@ -57,8 +57,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
   if (!order || order.customerId !== customer.id) notFound();
 
   const lines = await db.select().from(orderLines).where(eq(orderLines.orderId, id));
-  const paymentAttempts = await db.select().from(payments).where(eq(payments.orderId, id));
-  const latestPayment = paymentAttempts[paymentAttempts.length - 1];
+  const paymentAttempts = await db.select().from(payments).where(eq(payments.orderId, id)).orderBy(desc(payments.requestedAt));
+  const latestPayment = paymentAttempts[0];
+  const [shippingMethod] = order.shippingMethod
+    ? await db.select({ titleFa: shippingMethods.titleFa, isFreight: shippingMethods.isFreight })
+      .from(shippingMethods).where(eq(shippingMethods.code, order.shippingMethod)).limit(1)
+    : [];
+  const shippingTitle = shippingMethod?.titleFa || order.shippingMethod || "روش ارسال ثبت نشده";
+  const isFreight = shippingMethod?.isFreight ?? order.shippingMethod === "freight";
 
   const returnRequest = await getReturnRequestForOrder(order.id);
   const returnEligibility = checkReturnEligibility(order, returnRequest?.resolvedAt == null && returnRequest !== null);
@@ -136,7 +142,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <h1 className="ltr-run text-2xl font-bold">{order.orderNumber}</h1>
         </div>
         <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_TONE[order.status] ?? ""}`}>
-          {STATUS_LABEL_FA[order.status] ?? order.status}
+          {order.status === "fulfilled" && order.fulfilledAt ? "تحویل‌شده" : STATUS_LABEL_FA[order.status] ?? order.status}
         </span>
       </div>
 
@@ -161,7 +167,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           </div>
           {order.discountRial > 0 && (
             <div className="flex justify-between text-success">
-              <dt>تخفیف امتیاز</dt>
+              <dt>تخفیف سفارش</dt>
               <dd>
                 −<Price amountRial={order.discountRial} />
               </dd>
@@ -169,7 +175,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           )}
           <div className="flex justify-between">
             <dt className="text-muted">هزینه ارسال</dt>
-            <dd>{order.shippingFeeRial === 0 ? "رایگان" : <Price amountRial={order.shippingFeeRial} />}</dd>
+            <dd>{isFreight ? "پس‌کرایه — پرداخت در مقصد" : order.shippingFeeRial === 0 ? "رایگان" : <Price amountRial={order.shippingFeeRial} />}</dd>
           </div>
           <div className="flex justify-between font-semibold">
             <dt>مبلغ پرداختی</dt>
@@ -199,15 +205,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             <div>
               <span className="text-muted">روش ارسال: </span>
               <strong>
-                {order.shippingMethod === "tipax"
-                  ? "تیپاکس"
-                  : order.shippingMethod === "freight"
-                  ? "باربری بین‌شهری"
-                  : order.shippingMethod === "courier"
-                  ? "پیک شهری"
-                  : order.shippingMethod === "in_person"
-                  ? "تحویل حضوری در شالیکوبی"
-                  : "پست پیشتاز"}
+                {shippingTitle}
               </strong>
             </div>
             <div>
@@ -254,6 +252,11 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
       )}
 
       {order.paidAt && <p className="mt-4 text-xs text-muted">پرداخت‌شده در {formatJalali(order.paidAt)}</p>}
+      {order.shippedAt && <p className="mt-2 text-xs text-muted">ارسال‌شده در {formatJalali(order.shippedAt)}</p>}
+      {order.status === "fulfilled" && !order.fulfilledAt && (
+        <p className="mt-2 text-xs text-muted">سفارش در مسیر تحویل است؛ ضمانت ۱۰ روزه از زمان تأیید دریافت شما آغاز می‌شود.</p>
+      )}
+      {order.fulfilledAt && <p className="mt-2 text-xs text-muted">تحویل تأییدشده در {formatJalali(order.fulfilledAt)}؛ آغاز ضمانت ۱۰ روزه پخت</p>}
     </div>
   );
 }

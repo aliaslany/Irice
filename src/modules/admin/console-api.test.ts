@@ -9,7 +9,7 @@ const data = vi.hoisted(() => ({
   createConsolePayment: vi.fn(), createConsoleCustomer: vi.fn(), createConsoleReview: vi.fn(),
   createConsoleReturn: vi.fn(),
   updateConsoleRecord: vi.fn(), deleteConsoleRecord: vi.fn(),
-  fulfillConsoleOrder: vi.fn(), verifyConsolePayment: vi.fn(), resolveConsoleReturn: vi.fn(), consoleDashboard: vi.fn(),
+  fulfillConsoleOrder: vi.fn(), deliverConsoleOrder: vi.fn(), cancelConsoleOrder: vi.fn(), syncConsoleLotPackaging: vi.fn(), verifyConsolePayment: vi.fn(), resolveConsoleReturn: vi.fn(), consoleDashboard: vi.fn(),
 }));
 const accounts = vi.hoisted(() => ({ createAdminAccount: vi.fn(), updateAdminAccount: vi.fn() }));
 vi.mock("../../app/lib/admin", () => ({
@@ -32,7 +32,7 @@ const request = (method = "GET", body: unknown = {}, origin: string | null = "ht
   method,
   ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json", ...(origin === null ? {} : { Origin: origin }) }, body: JSON.stringify(body) }),
 });
-const mutations = () => [data.createConsoleVariety, data.createConsoleLot, data.createConsoleSku, data.createConsoleOrder, data.createConsolePayment, data.createConsoleCustomer, data.createConsoleReview, data.createConsoleReturn, data.updateConsoleRecord, data.deleteConsoleRecord, data.fulfillConsoleOrder, data.verifyConsolePayment, data.resolveConsoleReturn, accounts.createAdminAccount, accounts.updateAdminAccount];
+const mutations = () => [data.createConsoleVariety, data.createConsoleLot, data.createConsoleSku, data.createConsoleOrder, data.createConsolePayment, data.createConsoleCustomer, data.createConsoleReview, data.createConsoleReturn, data.updateConsoleRecord, data.deleteConsoleRecord, data.fulfillConsoleOrder, data.deliverConsoleOrder, data.cancelConsoleOrder, data.syncConsoleLotPackaging, data.verifyConsolePayment, data.resolveConsoleReturn, accounts.createAdminAccount, accounts.updateAdminAccount];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,6 +50,9 @@ beforeEach(() => {
   data.updateConsoleRecord.mockResolvedValue({ id });
   data.deleteConsoleRecord.mockResolvedValue({ id });
   data.fulfillConsoleOrder.mockResolvedValue({ id, status: "fulfilled" });
+  data.deliverConsoleOrder.mockResolvedValue({ id, status: "fulfilled", fulfilledAt: "2026-10-26T00:00:00.000Z" });
+  data.cancelConsoleOrder.mockResolvedValue({ id, status: "cancelled" });
+  data.syncConsoleLotPackaging.mockResolvedValue({ id, created: 3, unchanged: 2 });
   data.verifyConsolePayment.mockResolvedValue({ id, status: "paid" });
   data.resolveConsoleReturn.mockResolvedValue({ id, status: "completed" });
   data.consoleDashboard.mockResolvedValue({ pendingFulfillment: 3 });
@@ -150,5 +153,34 @@ describe("admin REST write protection", () => {
     data.getConsoleRecord.mockRejectedValueOnce(new DomainError("CONFLICT", "private", { password: "secret" }));
     response = await handleConsoleShow(request(), "users", id);
     expect(await response.json()).toEqual({ error: { code: "CONFLICT", message: "این عملیات با وضعیت فعلی سفارش سازگار نیست." } });
+  });
+});
+
+
+describe("admin consistency domain actions", () => {
+  it("allows content staff to add missing packaging but never cancel orders", async () => {
+    state.identity = { id, name: "محتوا", role: "content" };
+    expect((await handleConsoleAction(request("POST"), "lots", id, "sync_packaging")).status).toBe(200);
+    expect(data.syncConsoleLotPackaging).toHaveBeenCalledWith(id, state.identity);
+    expect((await handleConsoleAction(request("POST"), "orders", id, "cancel")).status).toBe(403);
+    expect(data.cancelConsoleOrder).not.toHaveBeenCalled();
+  });
+
+  it("confirms receipt separately from dispatch, and requires fulfill permission", async () => {
+    state.identity = { id, name: "مالی", role: "finance" };
+    expect((await handleConsoleAction(request("POST"), "orders", id, "delivered")).status).toBe(403);
+    state.identity = { id, name: "ارسال", role: "orders" };
+    expect((await handleConsoleAction(request("POST"), "orders", id, "delivered")).status).toBe(200);
+    expect(data.deliverConsoleOrder).toHaveBeenCalledWith(id, state.identity);
+  });
+
+  it("uses cancellation action and rejects injected status or packaging parameters", async () => {
+    expect((await handleConsoleAction(request("POST"), "orders", id, "cancel")).status).toBe(200);
+    expect(data.cancelConsoleOrder).toHaveBeenCalledWith(id, state.identity);
+    data.cancelConsoleOrder.mockClear();
+    expect((await handleConsoleAction(request("POST", { status: "paid" }), "orders", id, "cancel")).status).toBe(422);
+    expect((await handleConsoleAction(request("POST", { overwrite: true }), "lots", id, "sync_packaging")).status).toBe(422);
+    expect(data.cancelConsoleOrder).not.toHaveBeenCalled();
+    expect(data.syncConsoleLotPackaging).not.toHaveBeenCalled();
   });
 });

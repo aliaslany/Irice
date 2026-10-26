@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { loadEnv } from "../../globals/config";
-import { rial } from "../../globals/money";
-import { freeShippingProgress } from "../../modules/shipping/rate";
 import { Price, Weight } from "../../components/primitives";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { removeCartItemAction, updateCartItemAction } from "../_actions/cart-actions";
@@ -9,13 +6,10 @@ import { removeCartItemAction, updateCartItemAction } from "../_actions/cart-act
 export const metadata: Metadata = { title: "سبد خرید", robots: { index: false } };
 
 export default async function CartPage() {
-  const [{ lines, totals }, customer, env] = await Promise.all([
+  const [{ lines, totals }, customer] = await Promise.all([
     getCartSummary(),
     getCurrentCustomer(),
-    Promise.resolve(loadEnv()),
   ]);
-
-  const progress = freeShippingProgress(totals.subtotalRial, rial(env.FREE_SHIPPING_THRESHOLD_RIAL));
 
   return (
     <div className="py-2">
@@ -53,30 +47,6 @@ export default async function CartPage() {
       ) : (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-4">
-            {env.FREE_SHIPPING_THRESHOLD_RIAL > 0 && (
-              <div className="rounded-2xl border border-line/70 bg-surface p-5 shadow-xs">
-                {progress.isFree ? (
-                  <p className="text-sm font-semibold text-success flex items-center gap-2">
-                    <span>🎉</span>
-                    <span>ارسال این سفارش رایگان است!</span>
-                  </p>
-                ) : (
-                  <>
-                    <p className="mb-2 text-xs font-medium text-ink">
-                      <Price amountRial={progress.remainingRial} className="font-bold text-brand-strong" />{" "}
-                      دیگر به سبد اضافه کنید تا ارسال رایگان شود
-                    </p>
-                    <div className="h-2 overflow-hidden rounded-full bg-surface-sunken">
-                      <div
-                        className="h-full rounded-full bg-brand transition-all duration-300"
-                        style={{ width: `${progress.pct}%` }}
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
             <ul className="space-y-3">
               {lines.map((line) => (
                 <li
@@ -174,7 +144,7 @@ export default async function CartPage() {
             </dl>
 
             <p className="mt-4 rounded-lg bg-surface-sunken p-2.5 text-[11px] text-muted leading-relaxed">
-              🚚 هزینه و شیوه ارسال (پست، تیپاکس، باربری یا تحویل حضوری) در مرحله بعد متناسب با نشانی شما انتخاب می‌شود.
+              🚚 روش‌های تحویل، هزینه ارسال و شرایط ارسال رایگان در مرحله بعد بر اساس نشانی و روش انتخابی شما مشخص می‌شود.
             </p>
 
             {totals.hasUnavailableLine ? (

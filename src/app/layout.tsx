@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { StorefrontFrame } from "../components/StorefrontFrame";
 import { EnamadBadge } from "../components/EnamadBadge";
-import { HeaderClient } from "../components/HeaderClient";
+import { StorefrontHeader } from "../components/StorefrontHeader";
 import { DEFAULT_LOCALE } from "../globals/i18n";
 import { htmlAttributes } from "../globals/rtl";
 import { SITE_URL } from "../globals/site";
@@ -55,7 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
         <StorefrontFrame
-          header={<HeaderClient />}
+          header={<StorefrontHeader />}
           footer={
             <div className="mt-20">
               <RiceFieldFooterAnimation />

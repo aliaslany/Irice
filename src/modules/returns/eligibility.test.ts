@@ -4,7 +4,7 @@ import { checkReturnEligibility, RETURN_WINDOW_DAYS } from "./eligibility";
 const fulfilledAt = new Date("2026-09-01T00:00:00Z");
 
 describe("checkReturnEligibility()", () => {
-  it("allows a return the day after fulfilment", () => {
+  it("allows a return the day after confirmed delivery", () => {
     const now = new Date(fulfilledAt.getTime() + 24 * 60 * 60 * 1000);
     expect(checkReturnEligibility({ status: "fulfilled", fulfilledAt }, false, now)).toEqual({
       eligible: true,
@@ -27,6 +27,12 @@ describe("checkReturnEligibility()", () => {
     const result = checkReturnEligibility({ status: "paid", fulfilledAt: null }, false);
     expect(result.eligible).toBe(false);
     expect(result.reasonFa).toMatch(/تحویل/);
+  });
+
+  it("does not count an in-transit order as delivered", () => {
+    const result = checkReturnEligibility({ status: "fulfilled", fulfilledAt: null }, false);
+    expect(result.eligible).toBe(false);
+    expect(result.reasonFa).toMatch(/هنوز تحویل/);
   });
 
   it("refuses a second request while one is already open", () => {

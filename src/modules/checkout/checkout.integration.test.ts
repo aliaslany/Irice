@@ -17,11 +17,16 @@ import {
   carts,
   customerBadges,
   customers,
+  coupons,
   lots,
   loyaltyLedger,
   orderLines,
   orders,
   payments,
+  pickupLocations,
+  pickupLocationInventory,
+  shippingMethods,
+  shippingZones,
   skus,
   stockMovements,
   stockReservations,
@@ -32,15 +37,175 @@ import { kg } from "../../globals/weight";
 import { DomainError } from "../../globals/errors";
 import { derivePrice } from "../pricing/price";
 import { FakePaymentProvider, recordFakeOutcome, resetPaymentProviderCache } from "../payments";
-import { cancelOrder, placeOrder, retryPayment, verifyPayment } from "./checkout";
+import { cancelOrder, placeOrder, retryPayment, settlePendingPayment, verifyPayment } from "./checkout";
+import { DEFAULT_SHIPPING_METHOD_ROWS, DEFAULT_SHIPPING_ZONE_ROWS } from "../shipping/queries";
 
 const SITE_URL = "https://test.irice.local";
+
+describe("checkout ownership, configuration and settlement boundaries", () => {
+  it("does not create a payment attempt for another customer's order", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL });
+    await expect(retryPayment(placed.orderId, randomUUID(), SITE_URL)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await db.select().from(payments).where(eq(payments.orderId, placed.orderId))).toHaveLength(1);
+  });
+
+  it("refuses a retry after its stock lease expired", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL });
+    await db.update(stockReservations).set({ expiresAt: new Date(0) }).where(eq(stockReservations.orderId, placed.orderId));
+    await expect(retryPayment(placed.orderId, fx.customerId, SITE_URL)).rejects.toMatchObject({ code: "RESERVATION_EXPIRED" });
+    expect(await db.select().from(payments).where(eq(payments.orderId, placed.orderId))).toHaveLength(1);
+  });
+
+  it("rejects deleted packs rather than allocating them", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    await db.update(skus).set({ deletedAt: new Date() }).where(and(eq(skus.lotId, fx.lotId), eq(skus.packSizeG, 1000)));
+    await expect(placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL })).rejects.toBeInstanceOf(DomainError);
+    expect(await db.select().from(orders)).toHaveLength(0);
+  });
+
+  it("rejects inactive shipping methods and pickup without an active center", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    await db.update(shippingMethods).set({ isActive: false }).where(eq(shippingMethods.code, "tipax"));
+    const input = { cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL };
+    await expect(placeOrder({ ...input, shippingMethod: "tipax" })).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(placeOrder({ ...input, shippingMethod: "in_person" })).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(placeOrder({ ...input, deliveryMethod: "pickup", pickupLocationId: randomUUID() })).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(await db.select().from(orders)).toHaveLength(0);
+  });
+
+  it("permits active pickup without applying destination shipping-zone rules", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    await db.delete(shippingZones);
+    const location = await seedPickupCenter(fx.lotId, kg(10));
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup", pickupLocationId: location.id, siteUrl: SITE_URL });
+    const [order] = await db.select().from(orders).where(eq(orders.id, placed.orderId));
+    expect(order).toMatchObject({ shippingFeeRial: 0, shippingMethod: "in_person", deliveryMethod: "pickup", pickupLocationId: location.id });
+  });
+
+  it("does not offer global stock as pickup inventory when the selected center has zero grams", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, 0);
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    await expect(placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup", pickupLocationId: location.id, siteUrl: SITE_URL }))
+      .rejects.toMatchObject({ code: "OUT_OF_STOCK" });
+    expect(await db.select().from(orders)).toHaveLength(0);
+    expect((await db.select().from(lots).where(eq(lots.id, fx.lotId)))[0]?.quantityReservedG).toBe(0);
+  });
+
+  it("holds the last center pack for only one of two concurrent pickup checkouts", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, kg(1));
+    const base = { customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup" as const, pickupLocationId: location.id, siteUrl: SITE_URL };
+    const cartIds = [await seedCart(fx.customerId, fx.varietyId, 1000, 1), await seedCart(fx.customerId, fx.varietyId, 1000, 1)];
+    const results = await Promise.allSettled(cartIds.map((cartId) => placeOrder({ ...base, cartId })));
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect((await db.select().from(lots).where(eq(lots.id, fx.lotId)))[0]?.quantityReservedG).toBe(kg(1));
+    expect((await db.select().from(pickupLocationInventory).where(eq(pickupLocationInventory.pickupLocationId, location.id)))[0]?.quantityOnHandG).toBe(kg(1));
+  });
+
+  it("makes center grams available again after cancellation or reservation expiry", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, kg(1));
+    const base = { customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup" as const, pickupLocationId: location.id, siteUrl: SITE_URL };
+    const first = await placeOrder({ ...base, cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1) });
+    await cancelOrder(first.orderId, fx.customerId);
+    const second = await placeOrder({ ...base, cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1) });
+    await db.update(stockReservations).set({ expiresAt: new Date(0) }).where(eq(stockReservations.orderId, second.orderId));
+    const third = await placeOrder({ ...base, cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1) });
+    expect(third.orderId).not.toBe(second.orderId);
+    expect((await db.select().from(orders).where(eq(orders.id, second.orderId)))[0]?.status).toBe("cancelled");
+    expect((await db.select().from(pickupLocationInventory).where(eq(pickupLocationInventory.pickupLocationId, location.id)))[0]?.quantityOnHandG).toBe(kg(1));
+  });
+
+  it("decrements selected-center and global inventory once when payment settles", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, kg(5));
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 2);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup", pickupLocationId: location.id, paymentMethod: "card_to_card", siteUrl: SITE_URL });
+    const [payment] = await db.select().from(payments).where(eq(payments.orderId, placed.orderId));
+    await db.transaction((tx) => settlePendingPayment(tx, payment!.id));
+    await db.transaction((tx) => settlePendingPayment(tx, payment!.id));
+    expect((await db.select().from(pickupLocationInventory).where(eq(pickupLocationInventory.pickupLocationId, location.id)))[0]?.quantityOnHandG).toBe(kg(3));
+    expect((await db.select().from(lots).where(eq(lots.id, fx.lotId)))[0]).toMatchObject({ quantityOnHandG: kg(98), quantityReservedG: 0 });
+  });
+
+  it("rolls settlement back if an administrator removed reserved center stock", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, kg(1));
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup", pickupLocationId: location.id, paymentMethod: "card_to_card", siteUrl: SITE_URL });
+    await db.update(pickupLocationInventory).set({ quantityOnHandG: 0 }).where(eq(pickupLocationInventory.pickupLocationId, location.id));
+    const [payment] = await db.select().from(payments).where(eq(payments.orderId, placed.orderId));
+    await expect(db.transaction((tx) => settlePendingPayment(tx, payment!.id))).rejects.toMatchObject({ code: "OUT_OF_STOCK" });
+    expect((await db.select().from(payments).where(eq(payments.id, payment!.id)))[0]?.status).toBe("pending");
+    expect((await db.select().from(lots).where(eq(lots.id, fx.lotId)))[0]).toMatchObject({ quantityOnHandG: kg(100), quantityReservedG: kg(1) });
+  });
+
+  it("shares the center budget across different package sizes in the same cart", async () => {
+    const fx = await seedFixture();
+    const location = await seedPickupCenter(fx.lotId, kg(5));
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 5000, 1);
+    await db.insert(cartItems).values({ cartId, varietyId: fx.varietyId, packSizeG: 1000, quantity: 1 });
+    await expect(placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, deliveryMethod: "pickup", pickupLocationId: location.id, siteUrl: SITE_URL }))
+      .rejects.toMatchObject({ code: "OUT_OF_STOCK" });
+    expect(await db.select().from(orders)).toHaveLength(0);
+  });
+
+  it("settles card-to-card stock and rewards once through the shared payment path", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, paymentMethod: "card_to_card", siteUrl: SITE_URL });
+    const [payment] = await db.select().from(payments).where(eq(payments.orderId, placed.orderId));
+    const result = await db.transaction((tx) => settlePendingPayment(tx, payment!.id, { requireUnexpiredHold: true }));
+    expect(result.success).toBe(true);
+    const replay = await db.transaction((tx) => settlePendingPayment(tx, payment!.id, { requireUnexpiredHold: true }));
+    expect(replay.reward).toBeUndefined();
+    const [lot] = await db.select().from(lots).where(eq(lots.id, fx.lotId));
+    expect(lot).toMatchObject({ quantityOnHandG: kg(99), quantityReservedG: 0 });
+    expect(await db.select().from(stockMovements).where(eq(stockMovements.orderId, placed.orderId))).toHaveLength(1);
+    expect(await db.select().from(loyaltyLedger).where(and(eq(loyaltyLedger.orderId, placed.orderId), eq(loyaltyLedger.reason, "earn_purchase")))).toHaveLength(1);
+  });
+
+  it("reserves coupon quota for pending orders, releases cancellation, counts successful payment once", async () => {
+    const fx = await seedFixture();
+    const [coupon] = await db.insert(coupons).values({ code: "ONLYONE", discountType: "percentage", discountValue: 10, usageLimit: 1 }).returning();
+    const base = { customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, couponCode: "ONLYONE", paymentMethod: "card_to_card" as const, siteUrl: SITE_URL };
+    const first = await placeOrder({ ...base, cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1) });
+    expect((await db.select().from(coupons).where(eq(coupons.id, coupon!.id)))[0]?.usageCount).toBe(0);
+    const nextCart = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    await expect(placeOrder({ ...base, cartId: nextCart })).rejects.toMatchObject({ code: "VALIDATION" });
+    await cancelOrder(first.orderId, fx.customerId);
+    const second = await placeOrder({ ...base, cartId: nextCart });
+    const [payment] = await db.select().from(payments).where(eq(payments.orderId, second.orderId));
+    await db.transaction((tx) => settlePendingPayment(tx, payment!.id));
+    await db.transaction((tx) => settlePendingPayment(tx, payment!.id));
+    expect((await db.select().from(coupons).where(eq(coupons.id, coupon!.id)))[0]?.usageCount).toBe(1);
+  });
+
+  it("rolls cancellation back with its audit hook", async () => {
+    const fx = await seedFixture();
+    const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+    const placed = await placeOrder({ cartId, customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0, siteUrl: SITE_URL });
+    await expect(cancelOrder(placed.orderId, fx.customerId, async () => { throw new Error("audit unavailable"); })).rejects.toThrow("audit unavailable");
+    expect((await db.select().from(orders).where(eq(orders.id, placed.orderId)))[0]?.status).toBe("pending_payment");
+    expect((await db.select().from(lots).where(eq(lots.id, fx.lotId)))[0]?.quantityReservedG).toBe(kg(1));
+  });
+});
 
 async function resetDb(): Promise<void> {
   await db.execute(`truncate table
     loyalty_ledger, customer_badges, payments, order_lines, orders,
     stock_reservations, stock_movements, cart_items, carts, addresses,
-    otp_codes, customers, skus, lot_certificates, lot_price_history, lots, varieties
+    otp_codes, customers, skus, lot_certificates, lot_price_history, lots, varieties,
+    coupons, pickup_locations, shipping_methods, shipping_zones
     restart identity cascade`);
 }
 
@@ -51,6 +216,12 @@ interface Fixture {
   lotCode: string;
   customerId: string;
   addressId: string;
+}
+
+async function seedPickupCenter(lotId: string, quantityOnHandG: number) {
+  const [location] = await db.insert(pickupLocations).values({ titleFa: "انبار", addressFa: "نشانی انبار", city: "رشت", province: "گیلان", phone: "09120000001", operatingHoursFa: "۹ تا ۱۷", isActive: true }).returning();
+  await db.insert(pickupLocationInventory).values({ pickupLocationId: location!.id, lotId, quantityOnHandG });
+  return location!;
 }
 
 /** One variety, one lot with a known price, one customer with one address. */
@@ -120,6 +291,8 @@ beforeAll(() => {
 
 beforeEach(async () => {
   await resetDb();
+  await db.insert(shippingMethods).values(DEFAULT_SHIPPING_METHOD_ROWS);
+  await db.insert(shippingZones).values(DEFAULT_SHIPPING_ZONE_ROWS);
 });
 
 // Leaves the dev database clean after the file's last test, so test
@@ -308,7 +481,7 @@ describe("payment failure and retry", () => {
     const [lotAfterFail] = await db.select().from(lots).where(eq(lots.id, fx.lotId));
     expect(lotAfterFail?.quantityReservedG).toBe(kg(10));
 
-    const retried = await retryPayment(placed.orderId, SITE_URL);
+    const retried = await retryPayment(placed.orderId, fx.customerId, SITE_URL);
     expect(retried.redirectUrl).toContain("/pay/fake/");
 
     const [orderAfterRetry] = await db.select().from(orders).where(eq(orders.id, placed.orderId));

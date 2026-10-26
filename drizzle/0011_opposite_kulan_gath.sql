@@ -1,14 +1,25 @@
-CREATE TYPE "public"."delivery_method" AS ENUM('shipping', 'pickup');--> statement-breakpoint
-CREATE TYPE "public"."discount_type" AS ENUM('percentage', 'fixed_toman');--> statement-breakpoint
-CREATE TYPE "public"."media_type" AS ENUM('image', 'video');--> statement-breakpoint
-ALTER TYPE "public"."crop_cycle" ADD VALUE 'single';--> statement-breakpoint
-ALTER TYPE "public"."crop_cycle" ADD VALUE 'days_120';--> statement-breakpoint
-ALTER TYPE "public"."grain_type" ADD VALUE 'nim_daneh';--> statement-breakpoint
-ALTER TYPE "public"."grain_type" ADD VALUE 'laasheh';--> statement-breakpoint
-ALTER TYPE "public"."grain_type" ADD VALUE 'sar_laasheh';--> statement-breakpoint
-ALTER TYPE "public"."grain_type" ADD VALUE 'makhloot';--> statement-breakpoint
-ALTER TYPE "public"."payment_provider" ADD VALUE 'card_to_card';--> statement-breakpoint
-CREATE TABLE "home_gallery" (
+-- Reconcile generated definitions already introduced by migrations 0009/0010.
+-- Applied installations keep their history; fresh installs must not recreate objects.
+DO $$ BEGIN
+  CREATE TYPE "public"."delivery_method" AS ENUM('shipping', 'pickup');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+  CREATE TYPE "public"."discount_type" AS ENUM('percentage', 'fixed_toman');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+  CREATE TYPE "public"."media_type" AS ENUM('image', 'video');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+ALTER TYPE "public"."crop_cycle" ADD VALUE IF NOT EXISTS 'single';--> statement-breakpoint
+ALTER TYPE "public"."crop_cycle" ADD VALUE IF NOT EXISTS 'days_120';--> statement-breakpoint
+ALTER TYPE "public"."grain_type" ADD VALUE IF NOT EXISTS 'nim_daneh';--> statement-breakpoint
+ALTER TYPE "public"."grain_type" ADD VALUE IF NOT EXISTS 'laasheh';--> statement-breakpoint
+ALTER TYPE "public"."grain_type" ADD VALUE IF NOT EXISTS 'sar_laasheh';--> statement-breakpoint
+ALTER TYPE "public"."grain_type" ADD VALUE IF NOT EXISTS 'makhloot';--> statement-breakpoint
+ALTER TYPE "public"."payment_provider" ADD VALUE IF NOT EXISTS 'card_to_card';--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "home_gallery" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"title_fa" varchar(160) NOT NULL,
 	"media_type" "media_type" DEFAULT 'image' NOT NULL,
@@ -21,7 +32,7 @@ CREATE TABLE "home_gallery" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "product_badges" (
+CREATE TABLE IF NOT EXISTS "product_badges" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"title_fa" varchar(128) NOT NULL,
 	"subtitle_fa" varchar(256) NOT NULL,
@@ -32,7 +43,7 @@ CREATE TABLE "product_badges" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "coupons" (
+CREATE TABLE IF NOT EXISTS "coupons" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"code" varchar(64) NOT NULL,
 	"discount_type" "discount_type" DEFAULT 'percentage' NOT NULL,
@@ -48,7 +59,7 @@ CREATE TABLE "coupons" (
 	CONSTRAINT "coupons_code_unique" UNIQUE("code")
 );
 --> statement-breakpoint
-CREATE TABLE "pickup_location_inventory" (
+CREATE TABLE IF NOT EXISTS "pickup_location_inventory" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"pickup_location_id" uuid NOT NULL,
 	"lot_id" uuid NOT NULL,
@@ -57,7 +68,7 @@ CREATE TABLE "pickup_location_inventory" (
 	CONSTRAINT "pickup_location_inventory_location_lot_unique" UNIQUE("pickup_location_id","lot_id")
 );
 --> statement-breakpoint
-CREATE TABLE "pickup_locations" (
+CREATE TABLE IF NOT EXISTS "pickup_locations" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"title_fa" varchar(160) NOT NULL,
 	"address_fa" text NOT NULL,
@@ -73,7 +84,7 @@ CREATE TABLE "pickup_locations" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "lot_media" (
+CREATE TABLE IF NOT EXISTS "lot_media" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"lot_id" uuid NOT NULL,
 	"media_type" "media_type" DEFAULT 'image' NOT NULL,
@@ -85,7 +96,7 @@ CREATE TABLE "lot_media" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "packaging_options" (
+CREATE TABLE IF NOT EXISTS "packaging_options" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name_fa" varchar(128) NOT NULL,
 	"weight_g" integer NOT NULL,
@@ -98,7 +109,7 @@ CREATE TABLE "packaging_options" (
 	CONSTRAINT "packaging_options_weight_g_unique" UNIQUE("weight_g")
 );
 --> statement-breakpoint
-CREATE TABLE "guide_articles" (
+CREATE TABLE IF NOT EXISTS "guide_articles" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"slug" text NOT NULL,
 	"title" text NOT NULL,
@@ -116,27 +127,42 @@ CREATE TABLE "guide_articles" (
 );
 --> statement-breakpoint
 ALTER TABLE "fake_payment_outcomes" ALTER COLUMN "authority" SET DATA TYPE varchar(128);--> statement-breakpoint
-ALTER TABLE "orders" ADD COLUMN "coupon_id" uuid;--> statement-breakpoint
-ALTER TABLE "orders" ADD COLUMN "coupon_code" varchar(64);--> statement-breakpoint
-ALTER TABLE "orders" ADD COLUMN "delivery_method" "delivery_method" DEFAULT 'shipping' NOT NULL;--> statement-breakpoint
-ALTER TABLE "orders" ADD COLUMN "pickup_location_id" uuid;--> statement-breakpoint
-ALTER TABLE "orders" ADD COLUMN "payment_method" varchar(32) DEFAULT 'online' NOT NULL;--> statement-breakpoint
-ALTER TABLE "payments" ADD COLUMN "receipt_image_url" text;--> statement-breakpoint
-ALTER TABLE "payments" ADD COLUMN "receipt_tracking_code" varchar(64);--> statement-breakpoint
-ALTER TABLE "payments" ADD COLUMN "receipt_note" text;--> statement-breakpoint
-ALTER TABLE "payments" ADD COLUMN "card_last_four" varchar(4);--> statement-breakpoint
-ALTER TABLE "pickup_location_inventory" ADD CONSTRAINT "pickup_location_inventory_pickup_location_id_pickup_locations_id_fk" FOREIGN KEY ("pickup_location_id") REFERENCES "public"."pickup_locations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "pickup_location_inventory" ADD CONSTRAINT "pickup_location_inventory_lot_id_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."lots"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "lot_media" ADD CONSTRAINT "lot_media_lot_id_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."lots"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "home_gallery_published_sort_idx" ON "home_gallery" USING btree ("is_published","sort_order");--> statement-breakpoint
-CREATE INDEX "product_badges_active_sort_idx" ON "product_badges" USING btree ("is_active","sort_order");--> statement-breakpoint
-CREATE INDEX "coupons_code_idx" ON "coupons" USING btree ("code");--> statement-breakpoint
-CREATE INDEX "pickup_location_inventory_loc_idx" ON "pickup_location_inventory" USING btree ("pickup_location_id");--> statement-breakpoint
-CREATE INDEX "pickup_location_inventory_lot_idx" ON "pickup_location_inventory" USING btree ("lot_id");--> statement-breakpoint
-CREATE INDEX "pickup_locations_active_sort_idx" ON "pickup_locations" USING btree ("is_active","sort_order");--> statement-breakpoint
-CREATE INDEX "lot_media_lot_id_sort_idx" ON "lot_media" USING btree ("lot_id","sort_order");--> statement-breakpoint
-CREATE INDEX "packaging_options_active_sort_idx" ON "packaging_options" USING btree ("is_active","sort_order");--> statement-breakpoint
-CREATE INDEX "guide_articles_slug_idx" ON "guide_articles" USING btree ("slug");--> statement-breakpoint
-CREATE INDEX "guide_articles_published_idx" ON "guide_articles" USING btree ("is_published","sort_order");--> statement-breakpoint
-ALTER TABLE "orders" ADD CONSTRAINT "orders_coupon_id_coupons_id_fk" FOREIGN KEY ("coupon_id") REFERENCES "public"."coupons"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "orders" ADD CONSTRAINT "orders_pickup_location_id_pickup_locations_id_fk" FOREIGN KEY ("pickup_location_id") REFERENCES "public"."pickup_locations"("id") ON DELETE set null ON UPDATE no action;
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "coupon_id" uuid;--> statement-breakpoint
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "coupon_code" varchar(64);--> statement-breakpoint
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "delivery_method" "delivery_method" DEFAULT 'shipping' NOT NULL;--> statement-breakpoint
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "pickup_location_id" uuid;--> statement-breakpoint
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "payment_method" varchar(32) DEFAULT 'online' NOT NULL;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "receipt_image_url" text;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "receipt_tracking_code" varchar(64);--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "receipt_note" text;--> statement-breakpoint
+ALTER TABLE "payments" ADD COLUMN IF NOT EXISTS "card_last_four" varchar(4);--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "pickup_location_inventory" ADD CONSTRAINT "pickup_location_inventory_pickup_location_id_pickup_locations_id_fk" FOREIGN KEY ("pickup_location_id") REFERENCES "public"."pickup_locations"("id") ON DELETE cascade ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "pickup_location_inventory" ADD CONSTRAINT "pickup_location_inventory_lot_id_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."lots"("id") ON DELETE cascade ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "lot_media" ADD CONSTRAINT "lot_media_lot_id_lots_id_fk" FOREIGN KEY ("lot_id") REFERENCES "public"."lots"("id") ON DELETE cascade ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "home_gallery_published_sort_idx" ON "home_gallery" USING btree ("is_published","sort_order");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "product_badges_active_sort_idx" ON "product_badges" USING btree ("is_active","sort_order");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "coupons_code_idx" ON "coupons" USING btree ("code");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "pickup_location_inventory_loc_idx" ON "pickup_location_inventory" USING btree ("pickup_location_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "pickup_location_inventory_lot_idx" ON "pickup_location_inventory" USING btree ("lot_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "pickup_locations_active_sort_idx" ON "pickup_locations" USING btree ("is_active","sort_order");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "lot_media_lot_id_sort_idx" ON "lot_media" USING btree ("lot_id","sort_order");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "packaging_options_active_sort_idx" ON "packaging_options" USING btree ("is_active","sort_order");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "guide_articles_slug_idx" ON "guide_articles" USING btree ("slug");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "guide_articles_published_idx" ON "guide_articles" USING btree ("is_published","sort_order");--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "orders" ADD CONSTRAINT "orders_coupon_id_coupons_id_fk" FOREIGN KEY ("coupon_id") REFERENCES "public"."coupons"("id") ON DELETE set null ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+  ALTER TABLE "orders" ADD CONSTRAINT "orders_pickup_location_id_pickup_locations_id_fk" FOREIGN KEY ("pickup_location_id") REFERENCES "public"."pickup_locations"("id") ON DELETE set null ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

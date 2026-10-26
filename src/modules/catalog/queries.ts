@@ -10,7 +10,7 @@
  * never reach a page by accident, so that filter lives here rather than in
  * each caller. The one deliberate exception is documented on getLotPassport.
  */
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   lotCertificates,
@@ -36,7 +36,8 @@ import {
 /** Free stock: on hand minus what other carts are holding. */
 const availableG = sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`;
 
-const isSellableLot = and(eq(lots.status, "active"), gt(availableG, 0));
+const isSellableLot = and(eq(lots.status, "active"), isNull(lots.deletedAt), gt(availableG, 0));
+const isPublishedVariety = and(eq(varieties.isPublished, true), isNull(varieties.deletedAt));
 
 export interface VarietyCard {
   variety: Variety;
@@ -56,16 +57,16 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
   const rows = await db
     .select({
       variety: varieties,
-      fromPricePerKgRial: sql<string | null>`min(${lots.pricePerKgRial})`,
+      fromPricePerKgRial: sql<string | null>`min(${lots.pricePerKgRial}) filter (where ${skus.id} is not null)`,
       minPackPriceRial: sql<string | null>`min(${skus.priceRial})`,
       packSizesAgg: sql<string | null>`string_agg(distinct ${skus.packSizeG}::text, ',')`,
       latestHarvestYear: sql<string | null>`max(${lots.harvestYear})`,
-      sellableLots: sql<string>`count(distinct ${lots.id})`,
+      sellableSkus: sql<string>`count(distinct ${skus.id})`,
     })
     .from(varieties)
     .leftJoin(lots, and(eq(lots.varietyId, varieties.id), isSellableLot))
-    .leftJoin(skus, and(eq(skus.lotId, lots.id), eq(skus.isActive, true)))
-    .where(eq(varieties.isPublished, true))
+    .leftJoin(skus, and(eq(skus.lotId, lots.id), eq(skus.isActive, true), isNull(skus.deletedAt), lte(skus.packSizeG, availableG)))
+    .where(isPublishedVariety)
     .groupBy(varieties.id)
     .orderBy(asc(varieties.sortOrder), asc(varieties.nameFa));
 
@@ -82,7 +83,7 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
           .sort((a, b) => a - b)
       : [],
     latestHarvestYear: row.latestHarvestYear === null ? null : Number(row.latestHarvestYear),
-    inStock: Number(row.sellableLots) > 0,
+    inStock: Number(row.sellableSkus) > 0,
   }));
 }
 
@@ -100,7 +101,7 @@ export interface VarietyDetail {
 /** A variety and everything its product page renders. */
 export async function getVarietyBySlug(slug: string): Promise<VarietyDetail | null> {
   const variety = await db.query.varieties.findFirst({
-    where: and(eq(varieties.slug, slug), eq(varieties.isPublished, true)),
+    where: and(eq(varieties.slug, slug), isPublishedVariety),
   });
   if (!variety) return null;
 
@@ -119,6 +120,7 @@ export async function getVarietyBySlug(slug: string): Promise<VarietyDetail | nu
     .where(
       and(
         eq(skus.isActive, true),
+        isNull(skus.deletedAt),
         inArray(
           skus.lotId,
           sellableLots.map((lot) => lot.id),
@@ -129,10 +131,12 @@ export async function getVarietyBySlug(slug: string): Promise<VarietyDetail | nu
 
   return {
     variety,
-    lots: sellableLots.map((lot) => ({
-      lot,
-      skus: activeSkus.filter((sku) => sku.lotId === lot.id),
-    })),
+    lots: sellableLots
+      .map((lot) => ({
+        lot,
+        skus: activeSkus.filter((sku) => sku.lotId === lot.id && sku.packSizeG <= lot.quantityOnHandG - lot.quantityReservedG),
+      }))
+      .filter(({ skus }) => skus.length > 0),
   };
 }
 
@@ -165,7 +169,7 @@ export async function getLotPassport(code: string): Promise<LotPassport | null> 
   if (!found) return null;
 
   const [lotSkus, certificates, priceHistory, media] = await Promise.all([
-    db.select().from(skus).where(eq(skus.lotId, found.lot.id)).orderBy(asc(skus.packSizeG)),
+    db.select().from(skus).where(and(eq(skus.lotId, found.lot.id), eq(skus.isActive, true), isNull(skus.deletedAt))).orderBy(asc(skus.packSizeG)),
     db
       .select()
       .from(lotCertificates)
@@ -231,7 +235,7 @@ export async function listPublicRoutes(): Promise<{
     db
       .select({ slug: varieties.slug, updatedAt: varieties.updatedAt })
       .from(varieties)
-      .where(eq(varieties.isPublished, true)),
+      .where(isPublishedVariety),
     // Every lot that has reached customers keeps a public passport forever;
     // only never-received lots are withheld.
     db

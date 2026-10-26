@@ -1,13 +1,40 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DomainError } from "../../globals/errors";
 import { fromToman, rial, toToman } from "../../globals/money";
 import { kg } from "../../globals/weight";
 import {
   DEFAULT_SHIPPING_METHOD_ROWS,
   DEFAULT_SHIPPING_ZONE_ROWS,
   calculateDynamicShippingQuote,
+  getActiveShippingMethods,
+  getActiveShippingZones,
   matchZoneForProvince,
 } from "./queries";
 import type { ShippingMethodRow, ShippingZoneRow } from "../../db/schema/shipping";
+
+const { shippingRows } = vi.hoisted(() => ({ shippingRows: vi.fn() }));
+vi.mock("../../db/client", () => ({
+  db: {
+    select: () => ({ from: () => ({ where: () => ({ orderBy: shippingRows }) }) }),
+  },
+}));
+
+describe("Active shipping database configuration", () => {
+  beforeEach(() => { shippingRows.mockReset(); });
+
+  it("preserves an intentionally empty configuration rather than reviving default methods or zones", async () => {
+    shippingRows.mockResolvedValue([]);
+    await expect(getActiveShippingMethods()).resolves.toEqual([]);
+    await expect(getActiveShippingZones()).resolves.toEqual([]);
+  });
+
+  it("propagates database failures rather than pricing customer orders with legacy defaults", async () => {
+    const failure = new Error("shipping query unavailable");
+    shippingRows.mockRejectedValue(failure);
+    await expect(getActiveShippingMethods()).rejects.toBe(failure);
+    await expect(getActiveShippingZones()).rejects.toBe(failure);
+  });
+});
 
 describe("Shipping dynamic queries & quote calculation", () => {
   const customZones: ShippingZoneRow[] = [
@@ -58,6 +85,34 @@ describe("Shipping dynamic queries & quote calculation", () => {
     expect(matchZoneForProvince("  البرز  ", customZones).code).toBe("central");
     expect(matchZoneForProvince("اصفهان", customZones).code).toBe("central");
     expect(matchZoneForProvince("بوشهر", customZones).code).toBe("rest_of_country");
+  });
+
+  it("normalizes Arabic yeh/kaf and Persian semicolon separators", () => {
+    const zones = [{ ...customZones[0]!, provincesFa: "گیلان؛ کرمان" }, customZones[2]!];
+    expect(matchZoneForProvince("گيلان", zones).code).toBe("caspian");
+    expect(matchZoneForProvince("كرمان", zones).code).toBe("caspian");
+  });
+
+  it("rejects uncovered destinations instead of charging the first zone's price", () => {
+    expect(() => matchZoneForProvince("هرمزگان", [customZones[0]!])).toThrow(DomainError);
+    expect(() => matchZoneForProvince("هرمزگان", [])).toThrow(DomainError);
+    expect(() => matchZoneForProvince("", customZones)).toThrow(DomainError);
+  });
+
+  it("ignores inactive or deleted catchalls and gives explicit province coverage precedence", () => {
+    expect(matchZoneForProvince("گیلان", [customZones[2]!, customZones[0]!]).code).toBe("caspian");
+    expect(() => matchZoneForProvince("هرمزگان", [{ ...customZones[2]!, isActive: false }])).toThrow(DomainError);
+    expect(() => matchZoneForProvince("هرمزگان", [{ ...customZones[2]!, deletedAt: new Date() }])).toThrow(DomainError);
+  });
+
+  it.each(["tipax", "courier"])("honors explicit zero surcharges for %s", (code) => {
+    const method: ShippingMethodRow = {
+      ...DEFAULT_SHIPPING_METHOD_ROWS.find((method) => method.code === code)!,
+      id: "method-zero-fees", createdAt: new Date(), updatedAt: new Date(), deletedAt: null,
+      extraBaseFeeRial: 0, extraPerKgRial: 0,
+    };
+    const quote = calculateDynamicShippingQuote({ totalWeightG: kg(1), zone: customZones[1]!, method, subtotalRial: fromToman(100_000) });
+    expect(quote.feeRial).toBe(314_000);
   });
 
   it("calculates quotes using dynamic zone base fee and per-kg rates", () => {

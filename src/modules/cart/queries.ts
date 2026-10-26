@@ -8,7 +8,7 @@
  * what checkout is actually about to charge, not an approximation of it.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { cartItems, carts, lots, skus, varieties, type Cart } from "../../db/schema/index";
 import { rial, type Rial } from "../../globals/money";
@@ -16,7 +16,7 @@ import { grams, type Grams } from "../../globals/weight";
 import { allocatePacksFefo, type AllocatableLot } from "../inventory/allocate";
 import { clampQuantity, type ResolvedCartLine } from "./cart";
 
-const isSellableLot = and(eq(lots.status, "active"), gt(sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`, 0));
+const isSellableLot = and(eq(lots.status, "active"), isNull(lots.deletedAt), gt(sql`${lots.quantityOnHandG} - ${lots.quantityReservedG}`, 0));
 
 export async function getOrCreateCartByToken(token: string | undefined): Promise<Cart> {
   if (token) {
@@ -95,14 +95,14 @@ export async function resolveCartLines(
 
   const varietyIds = [...new Set(items.map((i) => i.varietyId))];
   const [varietyRows, lotRows] = await Promise.all([
-    db.select().from(varieties).where(inArray(varieties.id, varietyIds)),
+    db.select().from(varieties).where(and(inArray(varieties.id, varietyIds), eq(varieties.isPublished, true), isNull(varieties.deletedAt))),
     db.select().from(lots).where(and(inArray(lots.varietyId, varietyIds), isSellableLot)),
   ]);
   const skuRows = lotRows.length
     ? await db
         .select()
         .from(skus)
-        .where(and(eq(skus.isActive, true), inArray(skus.lotId, lotRows.map((l) => l.id))))
+        .where(and(eq(skus.isActive, true), isNull(skus.deletedAt), inArray(skus.lotId, lotRows.map((l) => l.id))))
     : [];
 
   const varietyById = new Map(varietyRows.map((v) => [v.id, v]));
@@ -110,7 +110,9 @@ export async function resolveCartLines(
   return items.map((item) => {
     const variety = varietyById.get(item.varietyId);
     const varietyLots = lotRows
-      .filter((l) => l.varietyId === item.varietyId)
+      .filter((l) => l.varietyId === item.varietyId
+        && l.quantityOnHandG - l.quantityReservedG >= item.packSizeG
+        && skuRows.some((sku) => sku.lotId === l.id && sku.packSizeG === item.packSizeG))
       .sort((a, b) => a.harvestYear - b.harvestYear || a.code.localeCompare(b.code));
 
     const allocatable: AllocatableLot[] = varietyLots.map((l) => ({
@@ -139,7 +141,7 @@ export async function resolveCartLines(
     const sku = firstLot && skuRows.find((s) => s.lotId === firstLot.id && s.packSizeG === item.packSizeG);
     if (!sku) isAvailable = false;
 
-    const unitPriceRial: Rial = sku ? rial(sku.priceRial) : rial(0);
+    const unitPriceRial: Rial = variety && sku ? rial(sku.priceRial) : rial(0);
     const lineWeightG = grams(item.packSizeG * item.quantity);
 
     return {

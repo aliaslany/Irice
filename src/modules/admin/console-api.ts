@@ -14,7 +14,8 @@ import {
   createConsoleOrder, createConsolePayment, createConsoleCustomer, createConsoleReview, createConsoleReturn,
   createConsoleHomeGallery, createConsolePackagingOption, createConsoleProductBadge, createConsoleCoupon, createConsolePickupLocation,
   createConsoleGuide, createConsoleShippingMethod, createConsoleShippingZone,
-  updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, resendConsoleOrderSms, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
+  updateConsoleRecord, deleteConsoleRecord, fulfillConsoleOrder, deliverConsoleOrder, cancelConsoleOrder, syncConsoleLotPackaging,
+  resendConsoleOrderSms, verifyConsolePayment, resolveConsoleReturn, consoleDashboard,
 } from "./console-data";
 
 const responseHeaders = { "Cache-Control": "no-store", "Vary": "Cookie" };
@@ -168,15 +169,18 @@ export async function handleConsoleAction(request: Request, rawResource: string,
   try {
     const resource = consoleResource(rawResource);
     // Match both resource and action: full admins still cannot rewrite status.
-    const isAllowedOrderAction = resource === "orders" && (rawAction === "fulfill" || rawAction === "resend_sms");
+    const isAllowedOrderAction = resource === "orders" && ["fulfill", "delivered", "cancel", "resend_sms"].includes(rawAction);
+    const isAllowedLotAction = resource === "lots" && rawAction === "sync_packaging";
     const isAllowedPaymentAction = resource === "payments" && rawAction === "verify";
     const isAllowedReturnAction = resource === "returns" && (rawAction === "approve" || rawAction === "reject");
 
-    if (!isAllowedOrderAction && !isAllowedPaymentAction && !isAllowedReturnAction) {
+    if (!isAllowedOrderAction && !isAllowedLotAction && !isAllowedPaymentAction && !isAllowedReturnAction) {
       throw new DomainError("NOT_FOUND");
     }
 
-    const actionPermission: AdminAction = rawAction === "resend_sms" ? "show" : (rawAction as AdminAction);
+    const actionPermission: AdminAction = rawAction === "resend_sms" ? "show"
+      : rawAction === "cancel" || rawAction === "sync_packaging" ? "edit"
+      : rawAction === "delivered" ? "fulfill" : (rawAction as AdminAction);
     const actor = await requireAdminPermission(resource, actionPermission);
     const id = consoleId(rawId);
     const input = await consoleBody(request, loadEnv().SITE_URL);
@@ -188,10 +192,16 @@ export async function handleConsoleAction(request: Request, rawResource: string,
         data = Object.keys(shippingDetails).length > 0
           ? await fulfillConsoleOrder(id, actor, shippingDetails)
           : await fulfillConsoleOrder(id, actor);
+      } else if (rawAction === "delivered" || rawAction === "cancel") {
+        validated(emptyActionSchema, input);
+        data = rawAction === "delivered" ? await deliverConsoleOrder(id, actor) : await cancelConsoleOrder(id, actor);
       } else {
         const { stage, reason } = validated(resendSmsActionSchema, input);
         data = await resendConsoleOrderSms(id, actor, stage, reason);
       }
+    } else if (resource === "lots") {
+      validated(emptyActionSchema, input);
+      data = await syncConsoleLotPackaging(id, actor);
     } else if (resource === "payments") {
       validated(emptyActionSchema, input);
       data = await verifyConsolePayment(id, actor);

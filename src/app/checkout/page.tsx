@@ -5,9 +5,9 @@ import { db } from "../../db/client";
 import { addresses } from "../../db/schema/index";
 import { loadEnv } from "../../globals/config";
 import { rial } from "../../globals/money";
+import { DomainError } from "../../globals/errors";
 import { maxRedeemablePoints, redemptionValueRial } from "../../modules/loyalty/points";
-import { quoteShipping } from "../../modules/shipping/rate";
-import { zoneForProvince } from "../../modules/shipping/zones";
+import type { ShippingQuote } from "../../modules/shipping/rate";
 import {
   getActiveShippingMethods,
   getActiveShippingZones,
@@ -64,18 +64,23 @@ export default async function CheckoutPage() {
   const maxPoints = maxRedeemablePoints(totals.subtotalRial, customer.pointsBalanceCache);
   const maxDiscountRial = redemptionValueRial(maxPoints);
 
-  const initialZone = defaultAddress ? matchZoneForProvince(defaultAddress.province, activeShippingZones) : null;
-  const initialMethod = activeShippingMethods[0];
-
-  const initialShipping = (defaultAddress && initialZone && initialMethod)
-    ? calculateDynamicShippingQuote({
+  const initialMethod = activeShippingMethods.find((method) => method.code !== "in_person");
+  let initialShipping: ShippingQuote | null = null;
+  if (defaultAddress && initialMethod) {
+    try {
+      const initialZone = matchZoneForProvince(defaultAddress.province, activeShippingZones);
+      initialShipping = calculateDynamicShippingQuote({
         totalWeightG: totals.totalWeightG,
         zone: initialZone,
         method: initialMethod,
         subtotalRial: totals.subtotalRial,
         globalFreeShippingThresholdRial: rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
-      })
-    : null;
+      });
+    } catch (error) {
+      if (!(error instanceof DomainError && error.code === "VALIDATION")) throw error;
+      // An uncovered address can still be changed or replaced by pickup.
+    }
+  }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -146,7 +151,7 @@ export default async function CheckoutPage() {
           maxDiscountRial={maxDiscountRial}
           subtotalRial={totals.subtotalRial}
           totalWeightG={totals.totalWeightG}
-          initialShipping={initialShipping ? { feeRial: initialShipping.feeRial, isFree: initialShipping.isFree } : null}
+          initialShipping={initialShipping ? { feeRial: initialShipping.feeRial, isFree: initialShipping.isFree, isFreight: initialShipping.isFreight } : null}
           pickupLocations={pickupLocations}
           availableShippingMethods={activeShippingMethods}
         />

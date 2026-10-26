@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
-import { db } from "../../db/client";
+import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
@@ -8,17 +8,19 @@ import {
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
-import { verifyPayment } from "../checkout/checkout";
+import { verifyPayment, settlePendingPayment, cancelOrder } from "../checkout/checkout";
+import { syncMissingLotSkus } from "../catalog/packaging-sync";
 import { approveReturn, rejectReturn } from "../returns/returns";
 import { assertAdminPermission, type AdminIdentity } from "./access";
 import { recordAdminAudit } from "./audit";
-import { markOrderFulfilled, type FulfillOrderShippingDetails } from "./operations";
+import { markOrderFulfilled, markOrderDelivered, type FulfillOrderShippingDetails } from "./operations";
 import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCancelled, notifyOrderSuspended } from "../identity/sms";
-import { grams, PACK_SIZES_G } from "../../globals/weight";
-import { fromToman, rial } from "../../globals/money";
+import { grams } from "../../globals/weight";
+import { rial } from "../../globals/money";
 import { derivePrice, roundToDisplayStep } from "../pricing/price";
 import {
   validated,
+  ValidationErrorWithIssues,
   createVarietySchema,
   updateVarietySchema,
   createLotSchema,
@@ -316,12 +318,15 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
     return { ...record, lines };
   }
   if (resource === "lots") {
+    const privateFields = actor?.role === "admin"
+      ? (await db.select({ costPerKgRial: lots.costPerKgRial, notes: lots.notes }).from(lots).where(eq(lots.id, id)).limit(1))[0]
+      : undefined;
     const mediaItems = await db
       .select(getTableColumns(lotMedia))
       .from(lotMedia)
       .where(and(eq(lotMedia.lotId, id), isNull(lotMedia.deletedAt)))
       .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt));
-    return { ...record, mediaItems };
+    return { ...record, ...privateFields, mediaItems };
   }
   if (resource === "pickup_locations") {
     const allLots = await db
@@ -376,17 +381,12 @@ export async function createConsoleVariety(input: unknown, actor: AdminIdentity)
   }
 }
 
-export const DEFAULT_PACKAGING_FEES_TOMAN: Record<number, number> = {
-  350: 15_000,
-  1000: 20_000,
-  5000: 35_000,
-  10000: 45_000,
-  20000: 60_000,
-};
-
 export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "lots", "create");
   const value = validated(createLotSchema, input);
+  if (value.quantityReservedG) throw new ValidationErrorWithIssues([{
+    code: "custom", path: ["quantityReservedG"], message: "موجودی رزروشده فقط از طریق سفارش‌ها محاسبه می‌شود.",
+  }]);
   try {
     return await db.transaction(async (tx) => {
       const [record] = await tx.insert(lots).values({
@@ -421,47 +421,9 @@ export async function createConsoleLot(input: unknown, actor: AdminIdentity) {
         });
       }
 
-      // Automatically generate SKUs (packages) for the lot using active packaging options
-      const activePacks = await tx
-        .select()
-        .from(packagingOptions)
-        .where(and(eq(packagingOptions.isActive, true), isNull(packagingOptions.deletedAt)))
-        .orderBy(asc(packagingOptions.sortOrder));
-
-      if (activePacks.length > 0) {
-        for (const pack of activePacks) {
-          const { totalRial } = derivePrice({
-            pricePerKgRial: rial(record.pricePerKgRial),
-            packSizeG: grams(pack.weightG),
-            packagingFeeRial: rial(pack.defaultPackagingFeeRial),
-          });
-          const priceRial = roundToDisplayStep(totalRial);
-          await tx.insert(skus).values({
-            lotId: record.id,
-            packSizeG: pack.weightG,
-            priceRial,
-            packagingFeeRial: pack.defaultPackagingFeeRial,
-            isActive: true,
-          });
-        }
-      } else {
-        for (const packSizeG of PACK_SIZES_G) {
-          const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
-          const { totalRial } = derivePrice({
-            pricePerKgRial: rial(record.pricePerKgRial),
-            packSizeG,
-            packagingFeeRial,
-          });
-          const priceRial = roundToDisplayStep(totalRial);
-          await tx.insert(skus).values({
-            lotId: record.id,
-            packSizeG,
-            priceRial,
-            packagingFeeRial,
-            isActive: true,
-          });
-        }
-      }
+      // Packaging definitions in the database are the only templates. A
+      // deliberately empty/disabled template list must stay empty.
+      if (record.status === "active") await syncMissingLotSkus(tx, record.id);
 
       // Save lot media items if provided
       if (value.mediaItems && value.mediaItems.length > 0) {
@@ -516,6 +478,9 @@ export async function createConsoleSku(input: unknown, actor: AdminIdentity) {
 export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "orders", "create");
   const value = validated(createOrderSchema, input);
+  if (value.status && value.status !== "pending_payment") throw new ValidationErrorWithIssues([{
+    code: "custom", path: ["status"], message: "تأیید پرداخت و تحویل فقط از طریق عملیات سفارش انجام می‌شود.",
+  }]);
   const orderNumber = value.orderNumber?.trim() || `IR-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
   try {
     return await db.transaction(async (tx) => {
@@ -528,14 +493,14 @@ export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
         shipCity: value.shipCity,
         shipLine1: value.shipLine1,
         shipPostalCode: value.shipPostalCode ?? null,
-        status: value.status ?? "pending_payment",
+        status: "pending_payment",
         subtotalRial: value.subtotalRial,
         shippingFeeRial: value.shippingFeeRial ?? 0,
         discountRial: value.discountRial ?? 0,
         totalRial: value.totalRial,
         totalWeightG: value.totalWeightG,
-        paidAt: value.status === "paid" || value.status === "fulfilled" ? new Date() : null,
-        fulfilledAt: value.status === "fulfilled" ? new Date() : null,
+        paidAt: null,
+        fulfilledAt: null,
       }).returning();
       if (!record) throw new Error("Order creation failed");
       await recordAdminAudit(tx, actor, "orders", "create", record.id, { orderNumber: record.orderNumber, totalRial: record.totalRial });
@@ -552,6 +517,9 @@ export async function createConsoleOrder(input: unknown, actor: AdminIdentity) {
 export async function createConsolePayment(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "payments", "create");
   const value = validated(createPaymentSchema, input);
+  if (value.status && value.status !== "pending") throw new ValidationErrorWithIssues([{
+    code: "custom", path: ["status"], message: "وضعیت پرداخت فقط پس از تأیید پرداخت تغییر می‌کند.",
+  }]);
   const authority = value.authority?.trim() || `MANUAL-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   try {
     return await db.transaction(async (tx) => {
@@ -559,11 +527,11 @@ export async function createConsolePayment(input: unknown, actor: AdminIdentity)
         orderId: value.orderId,
         provider: value.provider,
         authority,
-        status: value.status ?? "pending",
+        status: "pending",
         amountRial: value.amountRial,
         refId: value.refId ?? null,
         failureReason: value.failureReason ?? null,
-        verifiedAt: value.status === "paid" ? new Date() : null,
+        verifiedAt: null,
       }).returning();
       if (!record) throw new Error("Payment creation failed");
       await recordAdminAudit(tx, actor, "payments", "create", record.id, { authority: record.authority, amountRial: record.amountRial, status: record.status });
@@ -626,16 +594,19 @@ export async function createConsoleReview(input: unknown, actor: AdminIdentity) 
 export async function createConsoleReturn(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "returns", "create");
   const value = validated(createReturnSchema, input);
+  if (value.status && value.status !== "requested") throw new ValidationErrorWithIssues([{
+    code: "custom", path: ["status"], message: "درخواست مرجوعی باید از مسیر تأیید یا رد بررسی شود.",
+  }]);
   try {
     return await db.transaction(async (tx) => {
       const [record] = await tx.insert(returnRequests).values({
         orderId: value.orderId,
         customerId: value.customerId,
         reason: value.reason,
-        status: value.status ?? "requested",
+        status: "requested",
         refundRial: value.refundRial ?? null,
         resolutionNote: value.resolutionNote ?? null,
-        resolvedAt: value.status && value.status !== "requested" ? new Date() : null,
+        resolvedAt: null,
       }).returning();
       if (!record) throw new Error("Return creation failed");
       await recordAdminAudit(tx, actor, "returns", "create", record.id, { orderId: record.orderId, reason: record.reason });
@@ -675,6 +646,14 @@ export async function createConsoleHomeGallery(input: unknown, actor: AdminIdent
   }
 }
 
+async function syncActiveLotsPackaging(tx: Transaction): Promise<number> {
+  const activeLots = await tx.select({ id: lots.id }).from(lots)
+    .where(and(eq(lots.status, "active"), isNull(lots.deletedAt))).orderBy(asc(lots.id));
+  let created = 0;
+  for (const lot of activeLots) created += (await syncMissingLotSkus(tx, lot.id)).created;
+  return created;
+}
+
 export async function createConsolePackagingOption(input: unknown, actor: AdminIdentity) {
   assertAdminPermission(actor, "packaging_options", "create");
   const value = validated(createPackagingOptionSchema, input);
@@ -689,7 +668,8 @@ export async function createConsolePackagingOption(input: unknown, actor: AdminI
         isActive: value.isActive ?? true,
       }).returning();
       if (!record) throw new Error("Packaging option creation failed");
-      await recordAdminAudit(tx, actor, "packaging_options", "create", record.id, { nameFa: record.nameFa, weightG: record.weightG });
+      const createdSkus = record.isActive ? await syncActiveLotsPackaging(tx) : 0;
+      await recordAdminAudit(tx, actor, "packaging_options", "create", record.id, { nameFa: record.nameFa, weightG: record.weightG, createdSkus });
       return record;
     });
   } catch (error) {
@@ -884,6 +864,9 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const value = validated(updateLotSchema, input);
         const [before] = await tx.select().from(lots).where(eq(lots.id, id)).for("update");
         if (!before) throw new DomainError("NOT_FOUND");
+        if (value.quantityOnHandG !== undefined && value.quantityOnHandG < before.quantityReservedG) {
+          throw new ValidationErrorWithIssues([{ code: "custom", path: ["quantityOnHandG"], message: "موجودی نمی‌تواند از مقدار رزروشده کمتر باشد." }]);
+        }
         const { restore, mediaItems, ...lotFields } = value;
         const payload: Record<string, unknown> = { ...lotFields, updatedAt: new Date() };
         if (restore && actor.role === "admin") payload.deletedAt = null;
@@ -918,52 +901,10 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
             createdBy: actor.name,
           });
         }
-        // If this lot currently has no SKUs, generate standard SKUs automatically
-        const lotSkus = await tx.select().from(skus).where(eq(skus.lotId, id));
-        if (lotSkus.length === 0) {
-          const currentPrice = value.pricePerKgRial ?? before.pricePerKgRial;
-          const activePacks = await tx
-            .select()
-            .from(packagingOptions)
-            .where(and(eq(packagingOptions.isActive, true), isNull(packagingOptions.deletedAt)))
-            .orderBy(asc(packagingOptions.sortOrder));
-
-          if (activePacks.length > 0) {
-            for (const pack of activePacks) {
-              const { totalRial } = derivePrice({
-                pricePerKgRial: rial(currentPrice),
-                packSizeG: grams(pack.weightG),
-                packagingFeeRial: rial(pack.defaultPackagingFeeRial),
-              });
-              const priceRial = roundToDisplayStep(totalRial);
-              await tx.insert(skus).values({
-                lotId: id,
-                packSizeG: pack.weightG,
-                priceRial,
-                packagingFeeRial: pack.defaultPackagingFeeRial,
-                isActive: true,
-              });
-            }
-          } else {
-            for (const packSizeG of PACK_SIZES_G) {
-              const packagingFeeRial = fromToman(DEFAULT_PACKAGING_FEES_TOMAN[packSizeG] ?? 0);
-              const { totalRial } = derivePrice({
-                pricePerKgRial: rial(currentPrice),
-                packSizeG,
-                packagingFeeRial,
-              });
-              const priceRial = roundToDisplayStep(totalRial);
-              await tx.insert(skus).values({
-                lotId: id,
-                packSizeG,
-                priceRial,
-                packagingFeeRial,
-                isActive: true,
-              });
-            }
-          }
-        } else if (value.pricePerKgRial !== undefined && value.pricePerKgRial !== before.pricePerKgRial) {
-          // If price per kg changed, recalculate prices for all existing SKUs of this lot
+        if (after.status === "active" && !after.deletedAt) await syncMissingLotSkus(tx, id);
+        if (value.pricePerKgRial !== undefined && value.pricePerKgRial !== before.pricePerKgRial) {
+          const lotSkus = await tx.select().from(skus)
+            .where(and(eq(skus.lotId, id), eq(skus.isActive, true), isNull(skus.deletedAt)));
           for (const item of lotSkus) {
             const { totalRial } = derivePrice({
               pricePerKgRial: rial(value.pricePerKgRial),
@@ -993,8 +934,6 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const { restore, ...orderFields } = value;
         const payload: Record<string, unknown> = { ...orderFields, updatedAt: new Date() };
         if (restore && actor.role === "admin") payload.deletedAt = null;
-        if (value.status === "paid" && !payload.paidAt) payload.paidAt = new Date();
-        if (value.status === "fulfilled" && !payload.fulfilledAt) payload.fulfilledAt = new Date();
         const [after] = await tx.update(orders).set(payload).where(eq(orders.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, "orders", "edit", id, { changedFields: Object.keys(value) });
@@ -1005,7 +944,6 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const { restore, ...paymentFields } = value;
         const payload: Record<string, unknown> = { ...paymentFields };
         if (restore && actor.role === "admin") payload.deletedAt = null;
-        if (value.status === "paid") payload.verifiedAt = new Date();
         const [after] = await tx.update(payments).set(payload).where(eq(payments.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, "payments", "edit", id, { changedFields: Object.keys(value) });
@@ -1038,7 +976,6 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const { restore, ...returnFields } = value;
         const payload: Record<string, unknown> = { ...returnFields };
         if (restore && actor.role === "admin") payload.deletedAt = null;
-        if (value.status && value.status !== "requested") payload.resolvedAt = new Date();
         const [after] = await tx.update(returnRequests).set(payload).where(eq(returnRequests.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, "returns", "edit", id, { changedFields: Object.keys(value) });
@@ -1061,7 +998,8 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         if (restore && actor.role === "admin") payload.deletedAt = null;
         const [after] = await tx.update(packagingOptions).set(payload).where(eq(packagingOptions.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
-        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        const createdSkus = after.isActive && !after.deletedAt ? await syncActiveLotsPackaging(tx) : 0;
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value), createdSkus });
         return after;
       }
       if (resource === "product_badges") {
@@ -1076,6 +1014,18 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
       }
       if (resource === "coupons") {
         const value = validated(updateCouponSchema, input);
+        const [before] = await tx.select().from(coupons).where(eq(coupons.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        validated(createCouponSchema, {
+          code: value.code ?? before.code,
+          discountType: value.discountType ?? before.discountType,
+          discountValue: value.discountValue ?? before.discountValue,
+          maxDiscountToman: value.maxDiscountToman === undefined ? before.maxDiscountToman : value.maxDiscountToman,
+          minOrderToman: value.minOrderToman ?? before.minOrderToman,
+          usageLimit: value.usageLimit === undefined ? before.usageLimit : value.usageLimit,
+          expiresAt: value.expiresAt === undefined ? before.expiresAt : value.expiresAt,
+          isActive: value.isActive ?? before.isActive,
+        });
         const { restore, ...couponFields } = value;
         const payload: Record<string, unknown> = { ...couponFields };
         if (couponFields.code) payload.code = couponFields.code.toUpperCase();
@@ -1194,6 +1144,30 @@ export async function deleteConsoleRecord(resource: ConsoleResource, id: string,
   });
 }
 
+export async function syncConsoleLotPackaging(id: string, actor: AdminIdentity) {
+  assertAdminPermission(actor, "lots", "edit");
+  return db.transaction(async (tx) => {
+    const result = await syncMissingLotSkus(tx, id);
+    await recordAdminAudit(tx, actor, "lots", "edit", id, { action: "sync_packaging", ...result });
+    return { id, ...result };
+  });
+}
+
+export async function cancelConsoleOrder(id: string, actor: AdminIdentity) {
+  assertAdminPermission(actor, "orders", "edit");
+  const [order] = await db.select().from(orders).where(and(eq(orders.id, id), isNull(orders.deletedAt)));
+  if (!order) throw new DomainError("NOT_FOUND");
+  await cancelOrder(id, order.customerId, async (tx) => {
+    await recordAdminAudit(tx, actor, "orders", "edit", id, { action: "cancel" });
+  });
+  return getConsoleRecord("orders", id, actor);
+}
+
+export async function deliverConsoleOrder(id: string, actor: AdminIdentity) {
+  await markOrderDelivered(id, actor);
+  return getConsoleRecord("orders", id, actor);
+}
+
 export async function fulfillConsoleOrder(
   id: string,
   actor: AdminIdentity,
@@ -1225,16 +1199,9 @@ export async function resendConsoleOrderSms(
     });
   } else if (targetStage === "shipped") {
     const methodCode = order.shippingMethod;
-    const methodTitle =
-      methodCode === "tipax"
-        ? "تیپاکس"
-        : methodCode === "freight"
-        ? "باربری بین‌شهری"
-        : methodCode === "courier"
-        ? "پیک شهری"
-        : methodCode === "in_person"
-        ? "تحویل حضوری"
-        : "پست پیشتاز";
+    const [method] = methodCode ? await db.select({ titleFa: shippingMethods.titleFa }).from(shippingMethods)
+      .where(eq(shippingMethods.code, methodCode)).limit(1) : [];
+    const methodTitle = method?.titleFa ?? methodCode ?? "ارسال";
     await notifyOrderShipped({
       mobile: order.shipRecipientMobile,
       recipientName: order.shipRecipientName,
@@ -1284,21 +1251,9 @@ export async function verifyConsolePayment(id: string, actor: AdminIdentity) {
 
   if (payment.provider === "card_to_card") {
     await db.transaction(async (tx) => {
-      await tx.update(payments).set({
-        status: "paid",
-        verifiedAt: new Date(),
-      }).where(eq(payments.id, id));
-
-      await tx.update(orders).set({
-        status: "paid",
-        paidAt: new Date(),
-        updatedAt: new Date(),
-      }).where(eq(orders.id, payment.orderId));
-
+      await settlePendingPayment(tx, id, { refId: payment.receiptTrackingCode ?? undefined, requireUnexpiredHold: true });
       await recordAdminAudit(tx, actor, "payments", "verify", id, {
-        provider: "card_to_card",
-        orderId: payment.orderId,
-        trackingCode: payment.receiptTrackingCode,
+        provider: "card_to_card", orderId: payment.orderId, trackingCode: payment.receiptTrackingCode,
       });
     });
 

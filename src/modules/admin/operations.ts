@@ -5,7 +5,7 @@
  */
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "../../db/client";
-import { lotCertificates, lots, orders, varieties, type LotCertificate } from "../../db/schema/index";
+import { lotCertificates, lots, orders, shippingMethods, varieties, type LotCertificate } from "../../db/schema/index";
 import { DomainError } from "../../globals/errors";
 import { nextOrderStatus } from "../orders/lifecycle";
 import { assertAdminPermission, type AdminIdentity } from "./access";
@@ -65,7 +65,9 @@ export async function markOrderFulfilled(
     const nextStatus = nextOrderStatus(order.status as never, "fulfill");
     const updatePayload: Record<string, unknown> = {
       status: nextStatus,
-      fulfilledAt: new Date(),
+      // Dispatch is not delivery. Start the customer's guarantee only when
+      // receipt is confirmed through markOrderDelivered.
+      fulfilledAt: null,
       updatedAt: new Date(),
     };
     if (shippingDetails?.shippingTrackingCode?.trim()) {
@@ -98,17 +100,13 @@ export async function markOrderFulfilled(
 
   if (fulfilledOrder) {
     const methodCode = shippingDetails?.shippingMethod || fulfilledOrder.shippingMethod;
-    const methodTitle =
-      shippingDetails?.shippingMethodTitle ||
-      (methodCode === "tipax"
-        ? "تیپاکس"
-        : methodCode === "freight"
-        ? "باربری بین‌شهری"
-        : methodCode === "courier"
-        ? "پیک شهری"
-        : methodCode === "in_person"
-        ? "تحویل حضوری"
-        : "پست پیشتاز");
+    // Retain access to a retired method's last configured title for an
+    // existing shipment, rather than presenting unknown codes as Post.
+    const [method] = methodCode
+      ? await db.select({ titleFa: shippingMethods.titleFa }).from(shippingMethods)
+        .where(eq(shippingMethods.code, methodCode)).limit(1)
+      : [];
+    const methodTitle = method?.titleFa || shippingDetails?.shippingMethodTitle || methodCode || "روش ارسال ثبت نشده";
 
     const trackingCode =
       shippingDetails?.shippingTrackingCode?.trim() ||
@@ -123,6 +121,25 @@ export async function markOrderFulfilled(
       trackingCode,
     });
   }
+}
+
+/** Confirm actual receipt once; repeated confirmations never extend the guarantee. */
+export async function markOrderDelivered(orderId: string, actor?: AdminIdentity): Promise<void> {
+  if (actor) assertAdminPermission(actor, "orders", "fulfill");
+  await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+    if (!order || order.deletedAt) throw new DomainError("NOT_FOUND");
+    if (order.status !== "fulfilled" || !order.shippedAt) {
+      throw new DomainError("CONFLICT", "delivery requires a dispatched order");
+    }
+    if (order.fulfilledAt) return;
+
+    const deliveredAt = new Date();
+    await tx.update(orders).set({ fulfilledAt: deliveredAt, updatedAt: deliveredAt }).where(eq(orders.id, orderId));
+    if (actor) {
+      await recordAdminAudit(tx, actor, "orders", "delivered", orderId, { deliveredAt: deliveredAt.toISOString() });
+    }
+  });
 }
 
 /** Lot codes for the certificate-upload picker, newest first. */

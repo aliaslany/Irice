@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getVarietyBySlug, getActiveProductBadges } from "../../../modules/catalog/queries";
-import { derivePrice } from "../../../modules/pricing/price";
-import { rial } from "../../../globals/money";
-import { grams } from "../../../globals/weight";
 import { toPersianDigits } from "../../../globals/digits";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
 import { AddToCartButton } from "../../../components/AddToCartButton";
@@ -68,6 +65,14 @@ export default async function VarietyPage({ params }: PageProps) {
 
   const { variety, lots } = detail;
   const lead = lots[0];
+  // Keep one offer per weight, in the same oldest-lot order used by the cart.
+  const seenWeights = new Set<number>();
+  const availableSkus = lots.flatMap(({ skus }) => skus).filter((sku) => {
+    if (seenWeights.has(sku.packSizeG)) return false;
+    seenWeights.add(sku.packSizeG);
+    return true;
+  }).sort((a, b) => a.packSizeG - b.packSizeG);
+  const sampleSku = availableSkus.find((sku) => sku.packSizeG < 1000);
 
   const [reviewSummary, reviewList, customer, badges] = await Promise.all([
     getVarietyReviewSummary(variety.id),
@@ -121,36 +126,27 @@ export default async function VarietyPage({ params }: PageProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold text-ink">انتخاب وزن کیسه و ثبت سفارش</h2>
-                <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                {sampleSku && <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
                   ✨ امکان سفارش بسته نمونه آزمایشی
-                </span>
+                </span>}
               </div>
+              {sampleSku && <p className="mt-1.5 text-xs text-muted">
+                برای ارزیابی عطر و پخت در منزل، بسته نمونه <Weight valueG={sampleSku.packSizeG} /> در دسترس است.
+              </p>}
               <p className="mt-1.5 text-xs text-muted">
-                برای اطمینان خاطر، ابتدا بسته ۳۵۰ گرمی را پخت و شخصاً کیفیت عطر و قد کشیدن را ارزیابی فرمایید.
+                محموله بر اساس موجودی قابل فروش و اولویت برداشت قدیمی‌تر انتخاب می‌شود؛ شناسنامه محموله تخصیص‌یافته همراه سفارش خواهد بود.
               </p>
             </div>
             {lead && (
               <a href={`/lot/${lead.lot.code}`} className="text-xs font-semibold text-brand hover:underline">
-                استعلام شناسنامه و آزمون آزمایشگاهی محموله ({lead.lot.code}) ←
+                مشاهده شناسنامه و مدارک منتشرشده محموله ({lead.lot.code}) ←
               </a>
             )}
           </div>
 
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-            {(() => {
-              const seen = new Set<number>();
-              const allSkus = lots
-                .flatMap(({ lot, skus }) => skus)
-                .filter((sku) => {
-                  if (seen.has(sku.packSizeG)) return false;
-                  seen.add(sku.packSizeG);
-                  return true;
-                })
-                .sort((a, b) => a.packSizeG - b.packSizeG);
-
-              return allSkus.map((sku) => {
+            {availableSkus.map((sku) => {
                 const isSample = sku.packSizeG < 1000;
-                const kg = Math.round(sku.packSizeG / 1000);
                 const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
                 const isFamilyValue = sku.packSizeG >= 10000;
 
@@ -173,11 +169,11 @@ export default async function VarietyPage({ params }: PageProps) {
                           </span>
                         ) : isFamilyValue ? (
                           <span className="inline-block rounded-md bg-brand/15 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-strong">
-                            کیسه {toPersianDigits(String(kg))} کیلویی · صرفه اقتصادی
+                            کیسه <Weight valueG={sku.packSizeG} />
                           </span>
                         ) : (
                           <span className="inline-block rounded-md bg-brand/10 px-2.5 py-0.5 text-[11px] font-bold text-brand">
-                            کیسه {toPersianDigits(String(kg))} کیلویی
+                            کیسه <Weight valueG={sku.packSizeG} />
                           </span>
                         )}
                       </div>
@@ -207,14 +203,12 @@ export default async function VarietyPage({ params }: PageProps) {
                     </div>
                   </li>
                 );
-              });
-            })()}
+              })}
           </ul>
 
           {/* Trust Reassurance Badges Banner (Admin Manageable) */}
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 border-t border-line/50 pt-5 text-xs text-muted">
-            {badges && badges.length > 0 ? (
-              badges.map((badge) => (
+            {badges.map((badge) => (
                 <div key={badge.id} className="flex items-center gap-2 rounded-xl bg-surface-sunken/40 p-2.5 border border-line/40">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-sm">
                     {badge.iconEmoji}
@@ -224,29 +218,7 @@ export default async function VarietyPage({ params }: PageProps) {
                     <span className="text-[11px] text-muted leading-tight">{badge.subtitleFa}</span>
                   </div>
                 </div>
-              ))
-            ) : (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-xs">
-                    🛡️
-                  </span>
-                  <span><strong>ضمانت ۱۰ روزه پخت:</strong> امکان مرجوعی بی‌قیدوشرط کیسه</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand text-xs">
-                    🌾
-                  </span>
-                  <span><strong>۱۰۰٪ یکدست و خالص:</strong> بدون هیچ‌گونه اختلاط</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-success text-xs">
-                    📦
-                  </span>
-                  <span><strong>کیسه متقال سنتی:</strong> محافظ عطر و رطوبت برنج</span>
-                </div>
-              </>
-            )}
+              ))}
           </div>
         </section>
       )}
@@ -297,7 +269,7 @@ export default async function VarietyPage({ params }: PageProps) {
                 <HarvestBadge harvestYear={lot.harvestYear} />
               </div>
               <a href={`/lot/${lot.code}`} className="text-xs font-semibold text-brand hover:underline">
-                مشاهده گواهی آزمایشگاهی و تاریخچه قیمت محموله ←
+                مشاهده شناسنامه، مدارک منتشرشده و تاریخچه قیمت محموله ←
               </a>
             </div>
 

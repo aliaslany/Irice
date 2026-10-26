@@ -5,7 +5,7 @@ import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, FormControl, FormControlLabel, InputLabel, MenuItem, Select, Stack, TextField,
 } from "@mui/material";
-import { useDataProvider, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
+import { useDataProvider, useGetList, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
 import { apiRequest } from "./providers";
 
 function ConfirmAction({ label, resource, action, message, success, note, requireGoods, color = "primary" }: {
@@ -75,7 +75,10 @@ function FulfillOrderAction() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [trackingCode, setTrackingCode] = useState(record?.shippingTrackingCode ?? "");
-  const [shippingMethod, setShippingMethod] = useState(record?.shippingMethod ?? "post");
+  const [shippingMethod, setShippingMethod] = useState(record?.shippingMethod ?? "");
+  const { data: shippingMethods = [], isPending: methodsPending, error: methodsError } = useGetList("shipping_methods", {
+    pagination: { page: 1, perPage: 100 }, sort: { field: "sortOrder", order: "ASC" }, filter: { isActive: true },
+  });
   const [error, setError] = useState("");
 
   if (!record) return null;
@@ -110,7 +113,7 @@ function FulfillOrderAction() {
         <DialogTitle>ثبت تکمیل و ارسال سفارش</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
-            با ثبت ارسال، وضعیت سفارش به «تکمیل‌شده» تغییر یافته و پیامک ارسال محموله (شامل روش ارسال و کد رهگیری) برای گیرنده ({record.shipRecipientName} - {record.shipRecipientMobile}) فرستاده می‌شود.
+            با ثبت ارسال، سفارش «ارسال‌شده» می‌شود و پیامک رهگیری برای گیرنده ({record.shipRecipientName} - {record.shipRecipientMobile}) فرستاده می‌شود. تحویل به مشتری را پس از دریافت، جداگانه تأیید کنید.
           </DialogContentText>
           <FormControl fullWidth margin="normal">
             <InputLabel id="shipping-method-label">روش ارسال</InputLabel>
@@ -121,11 +124,8 @@ function FulfillOrderAction() {
               onChange={(e) => setShippingMethod(e.target.value)}
               disabled={busy}
             >
-              <MenuItem value="post">پست پیشتاز</MenuItem>
-              <MenuItem value="tipax">تیپاکس</MenuItem>
-              <MenuItem value="courier">پیک شهری</MenuItem>
-              <MenuItem value="freight">باربری بین‌شهری</MenuItem>
-              <MenuItem value="in_person">تحویل حضوری در شالیکوبی</MenuItem>
+              {shippingMethod && !shippingMethods.some((method) => method.code === shippingMethod) && <MenuItem value={shippingMethod}>{shippingMethod} (روش ثبت‌شدهٔ سفارش)</MenuItem>}
+              {shippingMethods.map((method) => <MenuItem key={method.id} value={method.code}>{method.titleFa}</MenuItem>)}
             </Select>
           </FormControl>
           <TextField
@@ -139,10 +139,11 @@ function FulfillOrderAction() {
             slotProps={{ htmlInput: { dir: "ltr" } }}
           />
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+          {methodsError && <Alert severity="error">دریافت روش‌های ارسال ممکن نشد. دوباره تلاش کنید.</Alert>}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(false)} disabled={busy}>انصراف</Button>
-          <Button variant="contained" color="success" onClick={submit} disabled={busy}>
+          <Button variant="contained" color="success" onClick={submit} disabled={busy || methodsPending || Boolean(methodsError) || !shippingMethod}>
             {busy ? "در حال ثبت و ارسال پیامک…" : "تأیید و ارسال پیامک به خریدار"}
           </Button>
         </DialogActions>
@@ -244,9 +245,28 @@ export function OrderOperations() {
   return (
     <Stack direction="row" spacing={2} sx={{ p: 2, flexWrap: "wrap", gap: 1 }}>
       {record.status === "paid" && <FulfillOrderAction />}
+      {record.status === "fulfilled" && !record.fulfilledAt && <ConfirmAction
+        label="تأیید تحویل به مشتری" resource="orders" action="delivered"
+        message="دریافت سفارش توسط مشتری تأیید شده است؟ مهلت ضمانت ۱۰ روزه از زمان این تأیید آغاز می‌شود."
+        success="تحویل سفارش ثبت شد و مهلت ضمانت آغاز گردید." />}
+      {["pending_payment", "payment_failed"].includes(record.status) && <ConfirmAction
+        label="لغو سفارش و آزادسازی موجودی" resource="orders" action="cancel" color="error"
+        message="سفارش لغو و موجودی رزروشده و امتیازهای مصرف‌شده آن آزاد شوند؟"
+        success="سفارش لغو و موجودی آزاد شد." />}
       <ResendOrderSmsAction />
     </Stack>
   );
+}
+
+export function LotOperations() {
+  const record = useRecordContext();
+  const { permissions } = usePermissions<string>();
+  if (!record?.id || record.deletedAt || record.status !== "active" || !["admin", "content"].includes(permissions ?? "")) return null;
+  return <Stack direction="row" sx={{ py: 2 }}>
+    <ConfirmAction label="همگام‌سازی بسته‌بندی‌ها" resource="lots" action="sync_packaging"
+      message="بسته‌بندی‌های فعال تعریف‌شده برای این محموله همگام شوند؟ قیمت و وضعیت بسته‌های موجود حفظ می‌شود."
+      success="بسته‌بندی‌های محموله همگام شدند." />
+  </Stack>;
 }
 
 export function PaymentOperations() {

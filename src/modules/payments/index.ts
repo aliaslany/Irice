@@ -1,4 +1,5 @@
 import { loadEnv } from "../../globals/config";
+import { DomainError } from "../../globals/errors";
 import { FakePaymentProvider } from "./fake";
 import type { PaymentProvider } from "./provider";
 import { ZarinpalProvider } from "./zarinpal";
@@ -12,10 +13,13 @@ export { DigipayProvider } from "./digipay";
 let cachedDefault: PaymentProvider | undefined;
 let cachedDigipay: PaymentProvider | undefined;
 
-/** ZarinPal when a merchant id is configured, the fake gateway otherwise. */
+/** Production requires a merchant; disposable previews can explicitly opt into fake payments. */
 export function defaultPaymentProvider(siteUrl: string): PaymentProvider {
   if (cachedDefault) return cachedDefault;
   const env = loadEnv();
+  if (!env.ZARINPAL_MERCHANT_ID && env.NODE_ENV === "production" && !env.ALLOW_FAKE_PAYMENTS) {
+    throw new DomainError("PAYMENT_FAILED", "online payment is not configured");
+  }
   cachedDefault = env.ZARINPAL_MERCHANT_ID
     ? new ZarinpalProvider(env.ZARINPAL_MERCHANT_ID, env.ZARINPAL_SANDBOX)
     : new FakePaymentProvider(siteUrl);
