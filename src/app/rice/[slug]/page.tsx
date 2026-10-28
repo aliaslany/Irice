@@ -35,6 +35,12 @@ async function resolveProduct(slug: string) {
   notFound();
 }
 
+function toAbsoluteImageUrl(url: string | null | undefined): string {
+  if (!url) return `${SITE_URL}/icon.svg`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return `${SITE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const detail = await resolveProduct(slug);
@@ -51,6 +57,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : (originDetail ?? `${variety.nameFa} — برنج ایرانی درجه یک.`);
   const title = `خرید برنج ${variety.nameFa}`;
 
+  const allSkus = lots.flatMap(({ skus }) => skus);
+  const inStock = allSkus.length > 0;
+  const minPriceRial = inStock ? Math.min(...allSkus.map((s) => s.priceRial)) : 0;
+  const priceToman = Math.round(minPriceRial / 10);
+
+  const heroImage = variety.heroImageUrl || variety.galleryImageUrls?.[0];
+  const fullImageUrl = toAbsoluteImageUrl(heroImage);
+
   return {
     title,
     description,
@@ -62,7 +76,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title,
       description,
       url: `/rice/${variety.slug}`,
-      ...(variety.heroImageUrl ? { images: [variety.heroImageUrl] } : {}),
+      images: [
+        {
+          url: fullImageUrl,
+          alt: variety.nameFa,
+        },
+      ],
+    },
+    other: {
+      product_id: String(variety.id),
+      product_name: variety.nameFa,
+      product_price: String(priceToman),
+      product_old_price: String(priceToman),
+      availability: inStock ? "instock" : "outofstock",
+      guarantee: "۱۰ روز ضمانت بازگشت و پخت آزدست",
     },
   };
 }

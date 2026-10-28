@@ -42,25 +42,65 @@ const STATUS_NOTE_FA: Record<string, string> = {
   archived: "این محموله بایگانی شده است.",
 };
 
+function toAbsoluteImageUrl(url: string | null | undefined): string {
+  if (!url) return `${SITE_URL}/icon.svg`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return `${SITE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const passport = await getLotPassport(code);
   if (!passport) notFound();
 
-  const { lot, variety } = passport;
+  const { lot, variety, skus } = passport;
   const title = `شناسنامه محموله ${lot.code}`;
   // Persian digits in the snippet too: a Latin "1405" in a Persian result
   // reads as a foreign string to the people this page is written for.
   const description = `${variety.nameFa} از ${lot.originCity}، ${lot.originProvince} — برداشت ${toPersianDigits(String(lot.harvestYear))}، درجه ${gradeLabel(lot.grade)}.`;
+
+  const availableG = lot.quantityOnHandG - lot.quantityReservedG;
+  const sellableSkus = skus.filter((sku) => sku.isActive && !sku.deletedAt && sku.packSizeG <= availableG);
+  const inStock =
+    variety.isPublished &&
+    !variety.deletedAt &&
+    !lot.deletedAt &&
+    lot.status === "active" &&
+    sellableSkus.length > 0;
+  const minPriceRial = sellableSkus.length > 0 ? Math.min(...sellableSkus.map((s) => s.priceRial)) : 0;
+  const priceToman = Math.round(minPriceRial / 10);
+
+  const heroImage = variety.heroImageUrl || variety.galleryImageUrls?.[0];
+  const fullImageUrl = toAbsoluteImageUrl(heroImage);
+
   return {
     title,
     description,
     keywords: [lot.code, `برنج ${variety.nameFa}`, `برنج ${lot.originCity}`, `برنج ${lot.originProvince}`],
     alternates: { canonical: `/lot/${lot.code}` },
-    openGraph: { ...OPEN_GRAPH_BASE, title, description, url: `/lot/${lot.code}` },
+    openGraph: {
+      ...OPEN_GRAPH_BASE,
+      title,
+      description,
+      url: `/lot/${lot.code}`,
+      images: [
+        {
+          url: fullImageUrl,
+          alt: `${variety.nameFa} - محموله ${lot.code}`,
+        },
+      ],
+    },
     // A passport is a reference page reached by QR, not a search landing page;
     // it should be indexable but never compete with the variety page.
     robots: { index: isIndexablePassport(lot), follow: true },
+    other: {
+      product_id: `${variety.id}-${lot.code}`,
+      product_name: `${variety.nameFa} (محموله ${lot.code})`,
+      product_price: String(priceToman),
+      product_old_price: String(priceToman),
+      availability: inStock ? "instock" : "outofstock",
+      guarantee: "۱۰ روز ضمانت بازگشت و پخت آزدست",
+    },
   };
 }
 

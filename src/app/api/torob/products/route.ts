@@ -1,0 +1,233 @@
+import { NextRequest, NextResponse } from "next/server";
+import { listVarietyCards, type VarietyCard } from "../../../../modules/catalog/queries";
+import { grainTypeLabel } from "../../../../modules/seo/structured-data";
+import { SITE_URL } from "../../../../globals/site";
+
+export const revalidate = 60;
+
+const TOROB_GUARANTEE = "۱۰ روز ضمانت بازگشت و پخت آزدست";
+const PAGE_SIZE = 100;
+
+function toAbsoluteUrl(url: string | null | undefined): string {
+  if (!url) return `${SITE_URL}/icon.svg`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return `${SITE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+function normalizeUrl(urlStr: string): string {
+  try {
+    const parsed = new URL(urlStr, SITE_URL);
+    return parsed.pathname.replace(/\/+$/, "").toLowerCase();
+  } catch {
+    return urlStr.trim().replace(/\?.*$/, "").replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+interface TorobProduct {
+  product_id: string;
+  page_unique: string;
+  title: string;
+  subtitle: string;
+  current_price: number;
+  price: number;
+  old_price: number;
+  availability: "instock" | "outofstock";
+  category_name: string;
+  image_link: string;
+  image_links: string[];
+  page_url: string;
+  short_desc: string;
+  spec: Record<string, string>;
+  guarantee: string;
+  date_added: string;
+  date_updated: string;
+}
+
+function formatProduct(card: VarietyCard): TorobProduct {
+  const { variety, minPackPriceRial, inStock, latestHarvestYear } = card;
+
+  const priceToman = inStock && minPackPriceRial ? Math.round(minPackPriceRial / 10) : 0;
+  const pageUrl = `${SITE_URL}/rice/${variety.slug}`;
+
+  const heroImage = variety.heroImageUrl ? toAbsoluteUrl(variety.heroImageUrl) : null;
+  const galleryImages = (variety.galleryImageUrls ?? []).map(toAbsoluteUrl);
+  const images = heroImage
+    ? [heroImage, ...galleryImages.filter((img) => img !== heroImage)]
+    : galleryImages.length > 0
+      ? galleryImages
+      : [`${SITE_URL}/icon.svg`];
+
+  const spec: Record<string, string> = {
+    "نوع دانه": grainTypeLabel(variety.grainType),
+  };
+  if (latestHarvestYear) {
+    spec["سال برداشت"] = String(latestHarvestYear);
+  }
+  if (variety.attributes && typeof variety.attributes === "object") {
+    for (const [k, v] of Object.entries(variety.attributes)) {
+      if (typeof v === "string" && v.trim()) {
+        spec[k] = v.trim();
+      }
+    }
+  }
+
+  return {
+    product_id: String(variety.id),
+    page_unique: String(variety.id),
+    title: variety.nameFa,
+    subtitle: variety.nameEn ?? "",
+    current_price: priceToman,
+    price: priceToman,
+    old_price: priceToman,
+    availability: inStock ? "instock" : "outofstock",
+    category_name: "برنج ایرانی",
+    image_link: images[0] ?? `${SITE_URL}/icon.svg`,
+    image_links: images,
+    page_url: pageUrl,
+    short_desc: (variety.summaryFa ?? "").slice(0, 500),
+    spec,
+    guarantee: TOROB_GUARANTEE,
+    date_added: variety.createdAt.toISOString(),
+    date_updated: variety.updatedAt.toISOString(),
+  };
+}
+
+interface RequestParams {
+  page: number;
+  sort?: string | undefined;
+  pageUniques: string[];
+  pageUrls: string[];
+}
+
+async function extractParams(request: NextRequest): Promise<RequestParams> {
+  const url = new URL(request.url);
+  const query = url.searchParams;
+
+  let pageStr = query.get("page") ?? "1";
+  let sort = query.get("sort") ?? undefined;
+  const pageUniques: string[] = [];
+  const pageUrls: string[] = [];
+
+  const qUnique = query.get("page_unique");
+  if (qUnique) pageUniques.push(qUnique);
+  const qUniques = query.getAll("page_uniques");
+  if (qUniques.length > 0) pageUniques.push(...qUniques);
+
+  const qUrl = query.get("page_url");
+  if (qUrl) pageUrls.push(qUrl);
+  const qUrls = query.getAll("page_urls");
+  if (qUrls.length > 0) pageUrls.push(...qUrls);
+
+  if (request.method === "POST") {
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      try {
+        const body = await request.json();
+        if (body && typeof body === "object") {
+          if (body.page !== undefined) pageStr = String(body.page);
+          if (body.sort !== undefined) sort = String(body.sort);
+          if (typeof body.page_unique === "string") pageUniques.push(body.page_unique);
+          if (Array.isArray(body.page_uniques)) {
+            pageUniques.push(...body.page_uniques.map(String));
+          }
+          if (typeof body.page_url === "string") pageUrls.push(body.page_url);
+          if (Array.isArray(body.page_urls)) {
+            pageUrls.push(...body.page_urls.map(String));
+          }
+        }
+      } catch {
+        // Ignore JSON parse errors and fallback to query params
+      }
+    } else if (
+      contentType.includes("multipart/form-data") ||
+      contentType.includes("application/x-www-form-urlencoded")
+    ) {
+      try {
+        const formData = await request.formData();
+        const fPage = formData.get("page");
+        if (fPage) pageStr = String(fPage);
+        const fSort = formData.get("sort");
+        if (fSort) sort = String(fSort);
+
+        const fUnique = formData.get("page_unique");
+        if (fUnique) pageUniques.push(String(fUnique));
+        const fUniques = formData.getAll("page_uniques");
+        if (fUniques.length > 0) pageUniques.push(...fUniques.map(String));
+
+        const fUrl = formData.get("page_url");
+        if (fUrl) pageUrls.push(String(fUrl));
+        const fUrls = formData.getAll("page_urls");
+        if (fUrls.length > 0) pageUrls.push(...fUrls.map(String));
+      } catch {
+        // Fallback
+      }
+    }
+  }
+
+  const page = Math.max(1, parseInt(pageStr, 10) || 1);
+  return { page, sort, pageUniques, pageUrls };
+}
+
+async function handleTorobRequest(request: NextRequest): Promise<NextResponse> {
+  const { page, sort, pageUniques, pageUrls } = await extractParams(request);
+
+  const cards = await listVarietyCards();
+
+  // Filter if page_unique or page_url specified
+  let matchedCards = cards;
+
+  if (pageUniques.length > 0 || pageUrls.length > 0) {
+    const uniqueSet = new Set(pageUniques.map((u) => u.trim().toLowerCase()));
+    const normalizedUrls = new Set(pageUrls.map(normalizeUrl));
+
+    matchedCards = cards.filter((c) => {
+      const vid = String(c.variety.id).toLowerCase();
+      const slug = c.variety.slug.toLowerCase();
+      if (uniqueSet.has(vid) || uniqueSet.has(slug)) return true;
+
+      const path = `/rice/${slug}`;
+      if (normalizedUrls.has(path) || normalizedUrls.has(slug)) return true;
+
+      return false;
+    });
+  }
+
+  // Sort
+  if (sort === "date_updated_desc") {
+    matchedCards.sort((a, b) => b.variety.updatedAt.getTime() - a.variety.updatedAt.getTime());
+  } else if (sort === "product_id_desc") {
+    matchedCards.sort((a, b) => String(b.variety.id).localeCompare(String(a.variety.id)));
+  } else {
+    // Default: date_added_desc (newest products first)
+    matchedCards.sort((a, b) => b.variety.createdAt.getTime() - a.variety.createdAt.getTime());
+  }
+
+  const total = matchedCards.length;
+  const maxPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const startIndex = (page - 1) * PAGE_SIZE;
+  const paginated = matchedCards.slice(startIndex, startIndex + PAGE_SIZE);
+
+  const products = paginated.map(formatProduct);
+
+  const responseBody = {
+    count: total,
+    total,
+    max_pages: maxPages,
+    current_page: page,
+    products,
+  };
+
+  return NextResponse.json(responseBody, {
+    headers: {
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
+    },
+  });
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  return handleTorobRequest(request);
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  return handleTorobRequest(request);
+}
