@@ -83,6 +83,17 @@ export function formatJalali(instant: Date, options: FormatJalaliOptions = {}): 
   return latin.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!);
 }
 
+/** Format both Jalali calendar date and local Tehran time, e.g. "۱۴۰۵/۰۸/۱۷ - ساعت ۱۴:۳۰". */
+export function formatJalaliDateTime(instant: Date, persianDigits = true): string {
+  const dateStr = formatJalali(instant, { style: "numeric", persianDigits: false });
+  const tehran = new Date(instant.getTime() + TEHRAN_UTC_OFFSET_MINUTES * 60_000);
+  const hours = String(tehran.getUTCHours()).padStart(2, "0");
+  const minutes = String(tehran.getUTCMinutes()).padStart(2, "0");
+  const latin = `${dateStr} - ${hours}:${minutes}`;
+  if (!persianDigits) return latin;
+  return latin.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]!);
+}
+
 /** The current Jalali year in Tehran — the default harvest year for new lots. */
 export function currentJalaliYear(now: Date = new Date()): number {
   return toJalali(now).jy;

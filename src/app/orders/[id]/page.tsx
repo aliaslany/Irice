@@ -160,10 +160,42 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <p className="text-sm text-muted">سفارش</p>
           <h1 className="ltr-run text-2xl font-bold">{order.orderNumber}</h1>
         </div>
-        <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_TONE[order.status] ?? ""}`}>
-          {order.status === "fulfilled" && order.fulfilledAt ? "تحویل‌شده" : STATUS_LABEL_FA[order.status] ?? order.status}
-        </span>
+        <div className="flex items-center gap-2">
+          {order.paidAt && (
+            <a
+              href={`/orders/${order.id}/invoice`}
+              className="btn-press flex items-center gap-1.5 rounded-full border border-brand/50 bg-brand/10 px-3.5 py-1 text-xs font-bold text-brand-strong transition hover:bg-brand hover:text-white"
+            >
+              <span>🧾</span>
+              <span>مشاهده و چاپ فاکتور</span>
+            </a>
+          )}
+          <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_TONE[order.status] ?? ""}`}>
+            {order.status === "fulfilled" && order.fulfilledAt ? "تحویل‌شده" : STATUS_LABEL_FA[order.status] ?? order.status}
+          </span>
+        </div>
       </div>
+
+      {order.paidAt && (
+        <div className="mb-6 rounded-2xl border border-brand/30 bg-brand/5 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h3 className="font-bold text-ink text-sm sm:text-base flex items-center gap-1.5">
+              <span>🧾</span>
+              <span>فاکتور فروش غیر رسمی سفارش</span>
+            </h3>
+            <p className="text-xs text-muted">
+              فاکتور حاوی جزئیات خرید، مشخصات فروشنده و خریدار و کد QR اصالت محصول صادر شده است.
+            </p>
+          </div>
+          <a
+            href={`/orders/${order.id}/invoice`}
+            className="btn-press inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-brand-strong"
+          >
+            <span>🖨️</span>
+            <span>مشاهده و چاپ فاکتور</span>
+          </a>
+        </div>
+      )}
 
       <section className="mb-6 rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-3 font-semibold">اقلام</h2>

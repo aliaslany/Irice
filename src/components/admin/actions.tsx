@@ -5,6 +5,7 @@ import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, FormControl, FormControlLabel, InputLabel, MenuItem, Select, Stack, TextField,
 } from "@mui/material";
+import PrintIcon from "@mui/icons-material/Print";
 import { useDataProvider, useGetList, useNotify, usePermissions, useRecordContext, useRefresh, useResourceContext } from "react-admin";
 import { apiRequest } from "./providers";
 
@@ -268,6 +269,16 @@ export function OrderOperations() {
 
   return (
     <Stack direction="row" spacing={2} sx={{ p: 2, flexWrap: "wrap", gap: 1 }}>
+      <Button
+        variant="outlined"
+        color="info"
+        href={`/orders/${encodeURIComponent(record.id)}/invoice`}
+        target="_blank"
+        rel="noopener noreferrer"
+        startIcon={<PrintIcon />}
+      >
+        چاپ فاکتور فروش
+      </Button>
       {record.status === "paid" && <FulfillOrderAction />}
       {record.status === "fulfilled" && !record.fulfilledAt && <ConfirmAction
         label="تأیید تحویل به مشتری" resource="orders" action="delivered"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentJalaliYear, formatJalali, fromJalali, harvestAge, toJalali } from "./date";
+import { currentJalaliYear, formatJalali, formatJalaliDateTime, fromJalali, harvestAge, toJalali } from "./date";
 
 describe("Jalali conversion", () => {
   it("converts a known Gregorian date to Jalali", () => {
@@ -33,6 +33,12 @@ describe("formatJalali()", () => {
     expect(
       formatJalali(new Date("2026-09-20T12:00:00Z"), { style: "numeric", persianDigits: false }),
     ).toBe("1405/06/29");
+  });
+
+  it("renders a date-time combination with Tehran local time", () => {
+    // 2026-09-20T12:00:00Z -> Tehran is 15:30
+    expect(formatJalaliDateTime(new Date("2026-09-20T12:00:00Z"), false)).toBe("1405/06/29 - 15:30");
+    expect(formatJalaliDateTime(new Date("2026-09-20T12:00:00Z"), true)).toBe("۱۴۰۵/۰۶/۲۹ - ۱۵:۳۰");
   });
 });
 

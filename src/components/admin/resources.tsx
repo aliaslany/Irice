@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Box, Typography, Button } from "@mui/material";
+import { Alert, Box, Typography, Button, IconButton } from "@mui/material";
+import PrintIcon from "@mui/icons-material/Print";
 import {
   ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
   FormDataConsumer, FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
@@ -425,6 +426,26 @@ export function SkuEdit() {
   );
 }
 
+function OrderRowActions() {
+  const record = useRecordContext();
+  if (!record) return null;
+  return (
+    <Box sx={{ display: "inline-flex", gap: 0.5, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
+      <IconButton
+        size="small"
+        title="مشاهده و چاپ فاکتور فروش"
+        color="info"
+        href={`/orders/${encodeURIComponent(record.id)}/invoice`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <PrintIcon fontSize="small" />
+      </IconButton>
+      <RowActionButtons />
+    </Box>
+  );
+}
+
 export function OrderList() {
   return <List title="سفارش‌ها" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
     filters={[search("شماره سفارش، نام یا موبایل گیرنده"), <SelectInput key="status" source="status" label="وضعیت سفارش" choices={orderStatuses} />, isDeletedFilter]}>
@@ -436,7 +457,7 @@ export function OrderList() {
       <StatusField />
       <PersianDateField source="createdAt" label="ثبت سفارش" />
       <DeletedStatusField />
-      <RowActionButtons />
+      <OrderRowActions />
     </ResponsiveRows>
   </List>;
 }

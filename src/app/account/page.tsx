@@ -139,9 +139,21 @@ export default async function AccountPage() {
                   </a>
                   <p className="text-xs text-muted">{formatJalali(order.createdAt, { style: "numeric" })}</p>
                 </div>
-                <div className="text-left">
-                  <Price amountRial={order.totalRial} className="font-medium" />
-                  <p className="text-xs text-muted">{STATUS_LABEL_FA[order.status] ?? order.status}</p>
+                <div className="flex items-center gap-3">
+                  {order.paidAt && (
+                    <a
+                      href={`/orders/${order.id}/invoice`}
+                      className="btn-press hidden sm:inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:border-brand hover:text-brand"
+                      title="مشاهده و چاپ فاکتور"
+                    >
+                      <span>🧾</span>
+                      <span>فاکتور</span>
+                    </a>
+                  )}
+                  <div className="text-left">
+                    <Price amountRial={order.totalRial} className="font-medium" />
+                    <p className="text-xs text-muted">{STATUS_LABEL_FA[order.status] ?? order.status}</p>
+                  </div>
                 </div>
               </li>
             ))}
