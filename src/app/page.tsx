@@ -57,6 +57,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         variety.nameFa.includes("فجر")
       );
     }
+    if (params.cycle === "second") {
+      return variety.nameFa.includes("دوم") || (variety.summaryFa?.includes("دوم") ?? false);
+    }
     return true;
   });
 
@@ -75,7 +78,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
         </div>
 
-        {params.search || params.grain ? (
+        {params.search || params.grain || params.cycle ? (
           <a
             href="/"
             className="btn-press inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted hover:border-brand hover:text-brand"
