@@ -327,21 +327,30 @@ export async function getConsoleRecord(resource: ConsoleResource, id: string, ac
     return { ...record, ...performance[id] };
   }
   if (resource === "orders") {
-    const lines = await db.select({
-      ...getTableColumns(orderLines), varietyNameFa: varieties.nameFa, lotCode: lots.code,
-    }).from(orderLines).leftJoin(varieties, eq(orderLines.varietyId, varieties.id)).leftJoin(lots, eq(orderLines.lotId, lots.id)).where(eq(orderLines.orderId, id)).orderBy(orderLines.id).limit(500);
-    return { ...record, lines };
+    const [lines, orderPayments, orderReturns] = await Promise.all([
+      db.select({
+        ...getTableColumns(orderLines), varietyNameFa: varieties.nameFa, lotCode: lots.code,
+      }).from(orderLines).leftJoin(varieties, eq(orderLines.varietyId, varieties.id)).leftJoin(lots, eq(orderLines.lotId, lots.id)).where(eq(orderLines.orderId, id)).orderBy(orderLines.id).limit(500),
+      db.select(getTableColumns(payments)).from(payments).where(and(eq(payments.orderId, id), isNull(payments.deletedAt))).orderBy(desc(payments.requestedAt)),
+      db.select(getTableColumns(returnRequests)).from(returnRequests).where(and(eq(returnRequests.orderId, id), isNull(returnRequests.deletedAt))).orderBy(desc(returnRequests.requestedAt)),
+    ]);
+    return { ...record, lines, payments: orderPayments, returns: orderReturns };
   }
   if (resource === "lots") {
     const privateFields = actor?.role === "admin"
       ? (await db.select({ costPerKgRial: lots.costPerKgRial, notes: lots.notes }).from(lots).where(eq(lots.id, id)).limit(1))[0]
       : undefined;
-    const mediaItems = await db
-      .select(getTableColumns(lotMedia))
-      .from(lotMedia)
-      .where(and(eq(lotMedia.lotId, id), isNull(lotMedia.deletedAt)))
-      .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt));
-    return { ...record, ...privateFields, mediaItems };
+    const [mediaItems, lotSkus] = await Promise.all([
+      db.select(getTableColumns(lotMedia))
+        .from(lotMedia)
+        .where(and(eq(lotMedia.lotId, id), isNull(lotMedia.deletedAt)))
+        .orderBy(asc(lotMedia.sortOrder), asc(lotMedia.createdAt)),
+      db.select(getTableColumns(skus))
+        .from(skus)
+        .where(and(eq(skus.lotId, id), isNull(skus.deletedAt)))
+        .orderBy(asc(skus.packSizeG)),
+    ]);
+    return { ...record, ...privateFields, mediaItems, skus: lotSkus };
   }
   if (resource === "pickup_locations") {
     const allLots = await db

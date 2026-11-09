@@ -262,6 +262,16 @@ export function LotShow() {
         <NumberField source="sortOrder" label="ترتیب" />
       </Datagrid>
     </ArrayField>
+    <ArrayField source="skus" label="بسته‌بندی‌ها و قیمت‌های فعال این محموله (SKU)">
+      <Datagrid bulkActionButtons={false} sx={{ overflowX: "auto" }}>
+        <WeightField source="packSizeG" label="وزن بسته" />
+        <TomanField source="priceRial" label="قیمت فروش بسته" />
+        <TomanField source="packagingFeeRial" label="هزینه بسته‌بندی" />
+        <TextField source="barcode" label="بارکد" sx={mobileStyle} />
+        <BooleanField source="isActive" label="وضعیت فروش" />
+        <EditButton resource="skus" />
+      </Datagrid>
+    </ArrayField>
   </SimpleShowLayout></Show>;
 }
 
@@ -491,6 +501,39 @@ export function OrderShow() {
         <TextField source="shippingMethod" label="روش ارسال" />
         <TextField source="shippingTrackingCode" label="کد رهگیری مرسوله پستی / بارنامه" sx={mobileStyle} />
         <PersianDateField source="shippedAt" label="زمان ارسال مرسوله" />
+      </TabbedShowLayout.Tab>
+      <TabbedShowLayout.Tab label="پرداخت‌ها و تراکنش‌ها">
+        <ArrayField source="payments" label="تراکنش‌های ثبت‌شده برای این سفارش">
+          <Datagrid bulkActionButtons={false} sx={{ overflowX: "auto" }}>
+            <TextField source="authority" label="شناسه پرداخت" sx={mobileStyle} />
+            <TextField source="refId" label="شماره مرجع / پیگیری" sx={mobileStyle} />
+            <TomanField source="amountRial" label="مبلغ" />
+            <FunctionField source="provider" label="درگاه" render={(r: { provider?: string }) => {
+              const map: Record<string, string> = {
+                zarinpal: "زرین‌پال",
+                digipay: "دیجی‌پی",
+                card_to_card: "کارت‌به‌کارت",
+                fake: "درگاه تستی",
+              };
+              return map[r.provider ?? ""] ?? r.provider;
+            }} />
+            <StatusField />
+            <PersianDateField source="requestedAt" label="زمان تراکنش" />
+            <PersianDateField source="verifiedAt" label="زمان تأیید" />
+          </Datagrid>
+        </ArrayField>
+      </TabbedShowLayout.Tab>
+      <TabbedShowLayout.Tab label="مرجوعی‌ها">
+        <ArrayField source="returns" label="درخواست‌های مرجوعی این سفارش">
+          <Datagrid bulkActionButtons={false} sx={{ overflowX: "auto" }}>
+            <StatusField />
+            <TextField source="reason" label="علت مرجوعی" />
+            <TomanField source="refundRial" label="مبلغ استرداد" />
+            <TextField source="resolutionNote" label="پاسخ مدیریت" />
+            <PersianDateField source="requestedAt" label="زمان درخواست" />
+            <PersianDateField source="resolvedAt" label="زمان رسیدگی" />
+          </Datagrid>
+        </ArrayField>
       </TabbedShowLayout.Tab>
     </TabbedShowLayout>
   </></Show>;

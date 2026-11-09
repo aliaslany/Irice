@@ -36,6 +36,7 @@ import { adminI18nProvider } from "./i18n";
 import { AdminDashboard } from "./Dashboard";
 import { AdminLoginPage } from "./LoginPage";
 import { MediaUploadProvider } from "./MediaUploadInput";
+import { ConsoleMenu } from "./ConsoleMenu";
 import {
   AuditList, AuditShow, CustomerCreate, CustomerEdit, CustomerList, CustomerShow,
   LotCreate, LotEdit, LotList, LotShow, OrderCreate, OrderEdit, OrderList, OrderShow,
@@ -59,10 +60,17 @@ const theme: RaThemeOptions = {
   palette: {
     ...defaultTheme.palette,
     mode: "light",
-    primary: { main: "#3f6b3a", dark: "#2c4d29", contrastText: "#fff" },
-    secondary: { main: "#3f6b3a", contrastText: "#fff" },
-    background: { default: "#fbfaf7", paper: "#fff" },
-    text: { primary: "#1c1a17", secondary: "#6b6558" },
+    primary: { main: "#274f24", dark: "#1b3819", contrastText: "#ffffff" },
+    secondary: { main: "#c28834", contrastText: "#1c1a17" },
+    background: {
+      default: "#f1efe8",
+      paper: "#ffffff",
+    },
+    text: {
+      primary: "#1c1a17",
+      secondary: "#5c574c",
+    },
+    divider: "#ddd7ca",
   },
   typography: {
     ...defaultTheme.typography,
@@ -73,38 +81,195 @@ const theme: RaThemeOptions = {
   shape: { borderRadius: 10 },
   components: {
     ...defaultTheme.components,
-    MuiButton: { styleOverrides: { root: { textTransform: "none" } } },
-    MuiTableCell: { styleOverrides: { root: { textAlign: "start" } } },
-    MuiCard: { styleOverrides: { root: { backgroundImage: "none" } } },
-    RaDatagrid: { styleOverrides: { root: { overflowX: "auto" } } },
+    MuiAppBar: {
+      styleOverrides: {
+        root: {
+          backgroundColor: "#1c3822",
+          color: "#ffffff",
+          borderBottom: "1px solid #142a19",
+          boxShadow: "0 2px 6px rgba(18, 38, 22, 0.15)",
+        },
+      },
+    },
+    MuiDrawer: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: "#faf9f5",
+          borderLeft: "1px solid #ded9cd",
+          borderRight: "none",
+        },
+      },
+    },
+    MuiCard: {
+      styleOverrides: {
+        root: {
+          backgroundColor: "#ffffff",
+          borderRadius: 12,
+          border: "1px solid #ded9cd",
+          boxShadow: "0 1px 3px rgba(28, 26, 23, 0.04), 0 1px 2px rgba(28, 26, 23, 0.02)",
+          backgroundImage: "none",
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        elevation1: {
+          backgroundColor: "#ffffff",
+          border: "1px solid #ded9cd",
+          boxShadow: "0 1px 3px rgba(28, 26, 23, 0.04), 0 1px 2px rgba(28, 26, 23, 0.02)",
+        },
+      },
+    },
+    MuiTableHead: {
+      styleOverrides: {
+        root: {
+          backgroundColor: "#eae6dc",
+          "& .MuiTableCell-head": {
+            fontWeight: 700,
+            color: "#2e2a22",
+            borderBottom: "2px solid #cfc8b8",
+            fontSize: "0.8125rem",
+          },
+        },
+      },
+    },
+    MuiTableRow: {
+      styleOverrides: {
+        root: {
+          "&:nth-of-type(even)": {
+            backgroundColor: "#fcfbf9",
+          },
+          "&:hover": {
+            backgroundColor: "#f5f2e9 !important",
+          },
+          "& .MuiTableCell-body": {
+            borderColor: "#ebe6dc",
+            paddingTop: 10,
+            paddingBottom: 10,
+          },
+        },
+      },
+    },
+    MuiTabs: {
+      styleOverrides: {
+        root: {
+          borderBottom: "2px solid #e2ded4",
+          marginBottom: 16,
+          "& .MuiTabs-indicator": {
+            height: 3,
+            borderRadius: "3px 3px 0 0",
+            backgroundColor: "#274f24",
+          },
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          fontWeight: 600,
+          fontSize: "0.875rem",
+          color: "#666054",
+          "&.Mui-selected": {
+            color: "#1c3c1a",
+            fontWeight: 700,
+          },
+        },
+      },
+    },
+    MuiButton: {
+      styleOverrides: {
+        root: {
+          textTransform: "none",
+          fontWeight: 600,
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          textAlign: "start",
+        },
+      },
+    },
+    RaMenuItemLink: {
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+          margin: "2px 4px",
+          padding: "6px 12px",
+          fontSize: "0.8125rem",
+          color: "#4a453b",
+          "&.RaMenuItemLink-active": {
+            backgroundColor: "rgba(44, 84, 42, 0.12)",
+            color: "#1c3c1a",
+            fontWeight: 700,
+            "& .MuiListItemIcon-root": {
+              color: "#274f24",
+            },
+          },
+          "&:hover": {
+            backgroundColor: "rgba(44, 84, 42, 0.08)",
+          },
+        },
+      },
+    },
+    RaDatagrid: {
+      styleOverrides: {
+        root: {
+          overflowX: "auto",
+        },
+      },
+    },
   },
 };
 
 function ConsoleAppBar(props: AppBarProps) {
-  return <AppBar {...props}>
-    <TitlePortal />
-    <Button color="inherit" href="/" target="_blank" rel="noopener noreferrer" startIcon={<OpenInNewIcon />}
-      sx={{ flexShrink: 0, mx: 1 }}><span>فروشگاه</span></Button>
-  </AppBar>;
-}
-
-function ConsoleMenu(props: MenuProps) {
-  const { permissions } = usePermissions<AdminRole>();
-  return <Menu {...props}>
-    <Menu.DashboardItem />
-    <Menu.ResourceItems />
-    {["admin", "content"].includes(permissions ?? "") && <ListItemButton component="a" href="/admin/certificates"
-      sx={{ mx: 1, borderRadius: 1 }}>
-      <ListItemIcon><FactCheckIcon /></ListItemIcon><ListItemText primary="گواهی‌ها و فایل‌ها" />
-    </ListItemButton>}
-  </Menu>;
+  return (
+    <AppBar {...props} sx={{ backgroundColor: "#1c3822" }}>
+      <TitlePortal />
+      <Button
+        color="inherit"
+        href="/"
+        target="_blank"
+        rel="noopener noreferrer"
+        startIcon={<OpenInNewIcon sx={{ fontSize: 18 }} />}
+        sx={{
+          flexShrink: 0,
+          mx: 1,
+          borderRadius: 2,
+          border: "1px solid rgba(255,255,255,0.25)",
+          px: 1.5,
+          py: 0.5,
+          fontSize: "0.8rem",
+          backgroundColor: "rgba(255,255,255,0.08)",
+          "&:hover": { backgroundColor: "rgba(255,255,255,0.16)" },
+        }}
+      >
+        <span>فروشگاه</span>
+      </Button>
+    </AppBar>
+  );
 }
 
 function ConsoleLayout(props: LayoutProps) {
-  return <Layout {...props} appBar={ConsoleAppBar} menu={ConsoleMenu} appBarAlwaysOn sx={{
-    "& .RaLayout-content": { minWidth: 0, px: { xs: 1, sm: 3 } },
-    "& .RaLayout-contentWithSidebar": { minWidth: 0 },
-  }} />;
+  return (
+    <Layout
+      {...props}
+      appBar={ConsoleAppBar}
+      menu={ConsoleMenu}
+      appBarAlwaysOn
+      sx={{
+        "& .RaLayout-content": {
+          minWidth: 0,
+          px: { xs: 1, sm: 3 },
+          py: 3,
+          backgroundColor: "#f1efe8",
+        },
+        "& .RaLayout-contentWithSidebar": { minWidth: 0 },
+        "& .RaLayout-appFrame": { backgroundColor: "#f1efe8" },
+      }}
+    />
+  );
 }
 
 function resources(role: AdminRole) {
