@@ -119,13 +119,20 @@ describe("breadcrumbLd()", () => {
 });
 
 describe("productLd()", () => {
-  it("emits one IRR offer per SKU, each carrying return policy and shipping details", () => {
+  it("emits an AggregateOffer with nested offers carrying return policy and shipping details", () => {
     const ld = productLd(baseProduct());
-    const offers = ld.offers as Record<string, unknown>[];
-    expect(offers).toHaveLength(2);
-    expect(offers[0]).toMatchObject({ priceCurrency: "IRR", price: 29_900_000, url: `${SITE}/lot/HSH-1405-02` });
-    expect(offers[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
-    expect(offers[0]?.shippingDetails).toEqual(shippingDetailsLd());
+    const offers = ld.offers as Record<string, unknown>;
+    expect(offers["@type"]).toBe("AggregateOffer");
+    expect(offers["priceCurrency"]).toBe("IRR");
+    expect(offers["lowPrice"]).toBe(29_900_000);
+    expect(offers["highPrice"]).toBe(59_000_000);
+    expect(offers["offerCount"]).toBe(2);
+
+    const nested = offers["offers"] as Record<string, unknown>[];
+    expect(nested).toHaveLength(2);
+    expect(nested[0]).toMatchObject({ priceCurrency: "IRR", price: 29_900_000, url: `${SITE}/lot/HSH-1405-02` });
+    expect(nested[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
+    expect(nested[0]?.shippingDetails).toEqual(shippingDetailsLd());
   });
 
   it("does not emit invalid top-level category string that fails Google GPC validation", () => {
@@ -135,19 +142,25 @@ describe("productLd()", () => {
     expect(props.some((p) => p.name === "دسته‌بندی" && p.value === "برنج ایرانی")).toBe(true);
   });
 
-  it("emits an OutOfStock offer when lots are empty so Google never sees missing offers", () => {
+  it("emits a valid positive-priced OutOfStock offer when lots are empty so Google never rejects price", () => {
     const ld = productLd(baseProduct({ lots: [] }));
-    const offers = ld.offers as Record<string, unknown>[];
-    expect(offers).toHaveLength(1);
-    expect(offers[0]).toMatchObject({
+    const offer = ld.offers as Record<string, unknown>;
+    expect(offer).toMatchObject({
       "@type": "Offer",
       availability: "https://schema.org/OutOfStock",
-      price: 0,
       priceCurrency: "IRR",
       url: `${SITE}/rice/hashemi`,
     });
-    expect(offers[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
-    expect(offers[0]?.shippingDetails).toEqual(shippingDetailsLd());
+    expect(Number(offer.price)).toBeGreaterThan(0);
+    expect(offer.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
+    expect(offer.shippingDetails).toEqual(shippingDetailsLd());
+  });
+
+  it("always emits absolute image URL even when heroImageUrl is null or relative", () => {
+    const ld = productLd(baseProduct({ variety: { ...baseProduct().variety, heroImageUrl: "/media/test.jpg" } }));
+    expect(ld.image).toBe(`${SITE}/media/test.jpg`);
+    const ldDefault = productLd(baseProduct({ variety: { ...baseProduct().variety, heroImageUrl: null } }));
+    expect(ldDefault.image).toBe(`${SITE}/icon.svg`);
   });
 
   it("prefers the full description over the one-line summary", () => {

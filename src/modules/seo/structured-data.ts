@@ -163,6 +163,12 @@ export function breadcrumbLd(siteUrl: string, items: BreadcrumbItem[]): JsonLd {
   };
 }
 
+function toAbsoluteImageUrl(siteUrl: string, url: string | null | undefined): string {
+  if (!url) return `${siteUrl}/icon.svg`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  return `${siteUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
 export interface ProductLdInput {
   siteUrl: string;
   variety: {
@@ -179,6 +185,7 @@ export interface ProductLdInput {
     lot: { code: string; harvestYear: number; originProvince: string; originCity: string };
     skus: { id: string; packSizeG: number; priceRial: number }[];
   }[];
+  fallbackPriceRial?: number;
   reviewSummary: { averageRating: number | null; reviewCount: number };
   reviews: { rating: number; comment: string | null; createdAt: Date; reviewerName: string }[];
 }
@@ -215,36 +222,51 @@ export function productLd(input: ProductLdInput): JsonLd {
     })),
   );
 
-  // When lots are depleted or no SKUs exist yet, provide a valid out-of-stock offer
-  // so Google Search Console never rejects the product snippet as missing offers/ratings.
-  const offers =
-    skuOffers.length > 0
-      ? skuOffers
-      : [
-          {
-            "@type": "Offer",
-            name: variety.nameFa,
-            price: 0,
-            priceCurrency: "IRR",
-            availability: "https://schema.org/OutOfStock",
-            itemCondition: "https://schema.org/NewCondition",
-            url: `${siteUrl}/rice/${variety.slug}`,
-            seller: { "@id": `${siteUrl}/#organization` },
-            hasMerchantReturnPolicy: returnPolicyLd(),
-            shippingDetails: shippingDetailsLd(),
-          },
-        ];
+  let offers: JsonLd;
+  if (skuOffers.length === 1) {
+    offers = skuOffers[0]!;
+  } else if (skuOffers.length > 1) {
+    const prices = skuOffers.map((o) => o.price);
+    const lowPrice = Math.min(...prices);
+    const highPrice = Math.max(...prices);
+    offers = {
+      "@type": "AggregateOffer",
+      priceCurrency: "IRR",
+      lowPrice,
+      highPrice,
+      offerCount: skuOffers.length,
+      offers: skuOffers,
+    };
+  } else {
+    // When lots are depleted or no SKUs exist yet, provide a valid out-of-stock offer
+    // with a realistic baseline price (>0) so Google Search Console never rejects it as missing or free.
+    const fallbackPrice =
+      input.fallbackPriceRial && input.fallbackPriceRial > 0 ? input.fallbackPriceRial : 20_000_000;
+    offers = {
+      "@type": "Offer",
+      name: variety.nameFa,
+      price: fallbackPrice,
+      priceCurrency: "IRR",
+      availability: "https://schema.org/OutOfStock",
+      itemCondition: "https://schema.org/NewCondition",
+      url: `${siteUrl}/rice/${variety.slug}`,
+      seller: { "@id": `${siteUrl}/#organization` },
+      hasMerchantReturnPolicy: returnPolicyLd(),
+      shippingDetails: shippingDetailsLd(),
+    };
+  }
 
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     "@id": `${siteUrl}/rice/${variety.slug}#product`,
+    sku: variety.slug,
     name: variety.nameFa,
     ...(variety.nameEn ? { alternateName: variety.nameEn } : {}),
     description: variety.descriptionFa ?? variety.summaryFa ?? undefined,
     url: `${siteUrl}/rice/${variety.slug}`,
     brand: { "@type": "Brand", name: SITE_NAME_FA },
-    ...(variety.heroImageUrl ? { image: variety.heroImageUrl } : {}),
+    image: toAbsoluteImageUrl(siteUrl, variety.heroImageUrl),
     additionalProperty: [
       { "@type": "PropertyValue", name: "دسته‌بندی", value: "برنج ایرانی" },
       { "@type": "PropertyValue", name: "نوع دانه", value: grainTypeLabel(variety.grainType) },

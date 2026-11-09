@@ -11,7 +11,7 @@ import { JsonLd } from "../../../components/JsonLd";
 import { breadcrumbLd, OPEN_GRAPH_BASE } from "../../../modules/seo/structured-data";
 import { SITE_URL } from "../../../globals/site";
 import { LotMediaGallery } from "../../../components/LotMediaGallery";
-import { isIndexablePassport } from "../../../modules/seo/indexing";
+import { isDemoCatalogCode, isIndexablePassport } from "../../../modules/seo/indexing";
 
 /** A passport is near-immutable once the lot ships; cache it hard. */
 export const revalidate = 3600;
@@ -52,6 +52,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { code } = await params;
   const passport = await getLotPassport(code);
   if (!passport) notFound();
+  if (isDemoCatalogCode(passport.lot.code) && passport.lot.deletedAt) notFound();
 
   const { lot, variety, skus } = passport;
   const title = `شناسنامه محموله ${lot.code}`;
@@ -108,6 +109,7 @@ export default async function LotPassportPage({ params }: PageProps) {
   const { code } = await params;
   const passport = await getLotPassport(code);
   if (!passport) notFound();
+  if (isDemoCatalogCode(passport.lot.code) && passport.lot.deletedAt) notFound();
 
   const { lot, variety, skus, certificates, priceHistory, media } = passport;
   const productPublished = variety.isPublished && !variety.deletedAt;
