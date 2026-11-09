@@ -12,6 +12,8 @@
 import { NextResponse } from "next/server";
 import { getCartSummary, getCurrentCustomer } from "../../lib/session";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(): Promise<NextResponse> {
   const [{ totals }, customer] = await Promise.all([getCartSummary(), getCurrentCustomer()]);
   return NextResponse.json({
