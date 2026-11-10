@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { customers, lots, orderLines, orders, payments, shippingMethods, varieties } from "../../db/schema/index";
 import { DomainError } from "../../globals/errors";
@@ -36,6 +36,131 @@ export interface InvoiceLineItem {
   lineTotalToman: number;
 }
 
+export interface InvoiceFinancialInfo {
+  state: "paid" | "pending" | "cancelled" | "suspended";
+  isSettled: boolean;
+  documentTitleFa: string;
+  documentSubtitleFa: string;
+  headerBadgeFa: string;
+  headerBadgeTone: "success" | "warning" | "danger" | "neutral";
+  paymentStatusFa: string;
+  paymentStatusTone: "success" | "warning" | "danger" | "neutral";
+  settlementBoxTitleFa: string;
+  settlementStatusFa: string;
+  settlementStatusTone: "success" | "warning" | "danger" | "neutral";
+  settlementNoteFa: string;
+  stampTitleFa: string;
+  stampStatusFa: string;
+  stampSubtextFa: string;
+  stampTone: "success" | "warning" | "danger";
+  watermarkText?: string | null;
+}
+
+export interface InvoicePaymentInfo {
+  providerNameFa: string;
+  provider: string;
+  status: string;
+  refId: string | null;
+  authority: string | null;
+  verifiedAt: Date | null;
+  requestedAt: Date | null;
+  failureReason: string | null;
+}
+
+export function computeFinancialInfo(
+  orderStatus: string,
+  paidAt: Date | null,
+  payment: { status?: string; verifiedAt?: Date | null; failureReason?: string | null } | null = null,
+): InvoiceFinancialInfo {
+  if (orderStatus === "cancelled") {
+    return {
+      state: "cancelled",
+      isSettled: false,
+      documentTitleFa: "صورت‌حساب ابطال‌شده",
+      documentSubtitleFa: "(سفارش لغو شده — فاقد اعتبار مالی)",
+      headerBadgeFa: "✕ سفارش لغو شده",
+      headerBadgeTone: "danger",
+      paymentStatusFa: "پرداخت ناموفق / لغوشده",
+      paymentStatusTone: "danger",
+      settlementBoxTitleFa: "وضعیت تسویه و پرداخت بانکی",
+      settlementStatusFa: "پرداخت ناموفق / لغوشده",
+      settlementStatusTone: "danger",
+      settlementNoteFa: "این سفارش لغو گردیده و هیچ‌گونه وجهی بابت آن تسویه نشده است.",
+      stampTitleFa: "سامانه صدور فاکتور",
+      stampStatusFa: "باطل شد — فاقد اعتبار",
+      stampSubtextFa: "سفارش ابطال‌شده",
+      stampTone: "danger",
+      watermarkText: "سفارش لغو شده",
+    };
+  }
+
+  if (orderStatus === "suspended") {
+    return {
+      state: "suspended",
+      isSettled: false,
+      documentTitleFa: "صورت‌حساب معلق",
+      documentSubtitleFa: "(در حال بررسی و تطبیق پشتیبانی)",
+      headerBadgeFa: "⚠️ سفارش معلق",
+      headerBadgeTone: "warning",
+      paymentStatusFa: "معلق — نیازمند بررسی",
+      paymentStatusTone: "warning",
+      settlementBoxTitleFa: "وضعیت تسویه و تطبیق بانکی",
+      settlementStatusFa: "در حال بررسی پشتیبانی",
+      settlementStatusTone: "warning",
+      settlementNoteFa: "این سفارش به دلیل نیاز به هماهنگی در وضعیت معلق قرار دارد.",
+      stampTitleFa: "سامانه صدور فاکتور",
+      stampStatusFa: "معلق — بررسی مالی",
+      stampSubtextFa: "در انتظار بررسی",
+      stampTone: "warning",
+      watermarkText: "معلق",
+    };
+  }
+
+  const isPaid = (orderStatus === "paid" || orderStatus === "fulfilled") && paidAt !== null;
+
+  if (!isPaid) {
+    return {
+      state: "pending",
+      isSettled: false,
+      documentTitleFa: "پیش‌فاکتور فروش کالا",
+      documentSubtitleFa: "(پیش‌فاکتور غیر رسمی — غیر قابل استناد مالی)",
+      headerBadgeFa: "⏳ در انتظار پرداخت بانکی",
+      headerBadgeTone: "warning",
+      paymentStatusFa: "در انتظار پرداخت خریدار (تسویه نشده)",
+      paymentStatusTone: "warning",
+      settlementBoxTitleFa: "وضعیت پرداخت بانکی",
+      settlementStatusFa: "در انتظار پرداخت خریدار (تسویه نشده)",
+      settlementStatusTone: "warning",
+      settlementNoteFa: "این سند پیش‌فاکتور است و پس از تایید نهایی پرداخت از درگاه، فاکتور تسویه‌شده صادر می‌شود.",
+      stampTitleFa: "سامانه صدور پیش‌فاکتور",
+      stampStatusFa: "پیش‌فاکتور — پرداخت‌نشده",
+      stampSubtextFa: "فاقد اعتبار تسویه مالی",
+      stampTone: "warning",
+      watermarkText: "پیش‌فاکتور",
+    };
+  }
+
+  return {
+    state: "paid",
+    isSettled: true,
+    documentTitleFa: "صورت‌حساب فروش کالا",
+    documentSubtitleFa: "(فاکتور فروش غیر رسمی)",
+    headerBadgeFa: "✓ تسویه‌شده و نهایی",
+    headerBadgeTone: "success",
+    paymentStatusFa: "پرداخت موفق",
+    paymentStatusTone: "success",
+    settlementBoxTitleFa: "مشخصات تسویه و پرداخت بانکی",
+    settlementStatusFa: "پرداخت تأییدشده و قطعی",
+    settlementStatusTone: "success",
+    settlementNoteFa: "پرداخت با موفقیت توسط شبکه شتاب تایید گردید و سفارش در چرخه پردازش انبار قرار دارد.",
+    stampTitleFa: "سامانه صدور فاکتور رسمی",
+    stampStatusFa: "تسویه‌شده — تحویل انبار",
+    stampSubtextFa: "مهر دیجیتال فروشگاه",
+    stampTone: "success",
+    watermarkText: null,
+  };
+}
+
 export interface InvoiceData {
   orderId: string;
   orderNumber: string;
@@ -60,13 +185,8 @@ export interface InvoiceData {
   totalToman: number;
   totalTomanInWords: string;
   totalWeightKg: number;
-  payment: {
-    providerNameFa: string;
-    provider: string;
-    refId: string | null;
-    authority: string | null;
-    verifiedAt: Date | null;
-  } | null;
+  payment: InvoicePaymentInfo | null;
+  financial: InvoiceFinancialInfo;
   topProductQr: {
     varietyNameFa: string;
     varietySlug: string;
@@ -200,13 +320,19 @@ export async function getOrderInvoiceData(
     .select()
     .from(payments)
     .where(eq(payments.orderId, order.id))
-    .orderBy(desc(payments.verifiedAt), desc(payments.requestedAt))
+    .orderBy(
+      desc(sql`CASE WHEN ${payments.verifiedAt} IS NOT NULL THEN 1 ELSE 0 END`),
+      desc(payments.verifiedAt),
+      desc(payments.requestedAt),
+    )
     .limit(1);
 
   const subtotalToman = toToman(order.subtotalRial as any);
   const discountToman = toToman(order.discountRial as any);
   const shippingFeeToman = toToman(order.shippingFeeRial as any);
   const totalToman = toToman(order.totalRial as any);
+
+  const financial = computeFinancialInfo(order.status, order.paidAt, payment ?? null);
 
   return {
     orderId: order.id,
@@ -236,11 +362,15 @@ export async function getOrderInvoiceData(
       ? {
           providerNameFa: providerLabelFa(payment.provider),
           provider: payment.provider,
+          status: payment.status,
           refId: payment.refId,
           authority: payment.authority,
           verifiedAt: payment.verifiedAt,
+          requestedAt: payment.requestedAt,
+          failureReason: payment.failureReason,
         }
       : null,
+    financial,
     topProductQr,
   };
 }

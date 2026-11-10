@@ -71,7 +71,29 @@ export default async function InvoicePage({ params }: PageProps) {
       </div>
 
       {/* Invoice Document Card */}
-      <div className="rounded-2xl border border-stone-300 bg-white p-6 sm:p-9 text-stone-900 shadow-sm print:border-none print:p-0 print:shadow-none">
+      <div className="relative overflow-hidden rounded-2xl border border-stone-300 bg-white p-6 sm:p-9 text-stone-900 shadow-sm print:border-none print:p-0 print:shadow-none">
+        {/* Watermark Overlay for Cancelled / Pending */}
+        {invoice.financial.watermarkText && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center select-none overflow-hidden z-10 print:block"
+          >
+            <div
+              className={`transform -rotate-30 border-4 border-dashed rounded-3xl px-8 py-4 sm:px-14 sm:py-8 text-center opacity-15 sm:opacity-20 print:block print:opacity-20 transition-all ${
+                invoice.financial.headerBadgeTone === "danger"
+                  ? "border-red-600 text-red-700"
+                  : invoice.financial.headerBadgeTone === "warning"
+                  ? "border-amber-600 text-amber-800"
+                  : "border-stone-400 text-stone-600"
+              }`}
+            >
+              <span className="text-4xl sm:text-6xl md:text-7xl font-black tracking-widest whitespace-nowrap">
+                {invoice.financial.watermarkText}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Header */}
         <header className="border-b-2 border-stone-800 pb-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -93,17 +115,49 @@ export default async function InvoicePage({ params }: PageProps) {
 
             {/* Center: Document Title */}
             <div className="text-center">
-              <div className="inline-block rounded-lg border-2 border-brand bg-brand/5 px-4 py-1.5">
-                <span className="text-base sm:text-lg font-black text-brand-strong">
-                  صورت‌حساب فروش کالا
+              <div
+                className={`inline-block rounded-lg border-2 px-4 py-1.5 ${
+                  invoice.financial.headerBadgeTone === "danger"
+                    ? "border-red-500 bg-red-50/70"
+                    : invoice.financial.headerBadgeTone === "warning"
+                    ? "border-amber-500 bg-amber-50/70"
+                    : "border-brand bg-brand/5"
+                }`}
+              >
+                <span
+                  className={`text-base sm:text-lg font-black ${
+                    invoice.financial.headerBadgeTone === "danger"
+                      ? "text-red-800"
+                      : invoice.financial.headerBadgeTone === "warning"
+                      ? "text-amber-800"
+                      : "text-brand-strong"
+                  }`}
+                >
+                  {invoice.financial.documentTitleFa}
                 </span>
-                <span className="block text-[11px] font-bold text-stone-600">
-                  (فاکتور فروش غیر رسمی)
+                <span
+                  className={`block text-[11px] font-bold ${
+                    invoice.financial.headerBadgeTone === "danger"
+                      ? "text-red-700"
+                      : invoice.financial.headerBadgeTone === "warning"
+                      ? "text-amber-700"
+                      : "text-stone-600"
+                  }`}
+                >
+                  {invoice.financial.documentSubtitleFa}
                 </span>
               </div>
               <div className="mt-1.5">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-300">
-                  ✓ تسویه‌شده و نهایی
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
+                    invoice.financial.headerBadgeTone === "danger"
+                      ? "bg-red-50 text-red-800 border-red-300"
+                      : invoice.financial.headerBadgeTone === "warning"
+                      ? "bg-amber-50 text-amber-800 border-amber-300"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-300"
+                  }`}
+                >
+                  {invoice.financial.headerBadgeFa}
                 </span>
               </div>
             </div>
@@ -124,7 +178,17 @@ export default async function InvoicePage({ params }: PageProps) {
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-stone-500">وضعیت پرداخت:</span>
-                <span className="font-bold text-emerald-700">پرداخت موفق</span>
+                <span
+                  className={`font-bold ${
+                    invoice.financial.paymentStatusTone === "danger"
+                      ? "text-red-700"
+                      : invoice.financial.paymentStatusTone === "warning"
+                      ? "text-amber-700"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  {invoice.financial.paymentStatusFa}
+                </span>
               </div>
             </div>
           </div>
@@ -334,14 +398,32 @@ export default async function InvoicePage({ params }: PageProps) {
           )}
 
           {/* 2. Payment Settlement Box */}
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5 text-stone-700">
-            <div className="flex items-center gap-1.5 font-bold text-emerald-900 text-xs">
+          <div
+            className={`rounded-xl border p-3.5 space-y-1.5 text-stone-700 ${
+              invoice.financial.settlementStatusTone === "danger"
+                ? "border-red-200 bg-red-50/40"
+                : invoice.financial.settlementStatusTone === "warning"
+                ? "border-amber-200 bg-amber-50/40"
+                : "border-emerald-200 bg-emerald-50/40"
+            }`}
+          >
+            <div
+              className={`flex items-center gap-1.5 font-bold text-xs ${
+                invoice.financial.settlementStatusTone === "danger"
+                  ? "text-red-900"
+                  : invoice.financial.settlementStatusTone === "warning"
+                  ? "text-amber-900"
+                  : "text-emerald-900"
+              }`}
+            >
               <span>💳</span>
-              <span>مشخصات تسویه و پرداخت بانکی</span>
+              <span>{invoice.financial.settlementBoxTitleFa}</span>
             </div>
-            <p className="text-[11px]">
-              درگاه: <strong>{invoice.payment?.providerNameFa || "درگاه آنلاین شاپرک"}</strong>
-            </p>
+            {invoice.payment?.providerNameFa && (
+              <p className="text-[11px]">
+                درگاه: <strong>{invoice.payment.providerNameFa}</strong>
+              </p>
+            )}
             {invoice.payment?.refId && (
               <p className="text-[11px]">
                 شماره مرجع / پیگیری:{" "}
@@ -350,28 +432,110 @@ export default async function InvoicePage({ params }: PageProps) {
                 </strong>
               </p>
             )}
+            {invoice.payment?.authority && (
+              <p className="text-[11px]">
+                شناسه پرداخت / Authority:{" "}
+                <strong className="font-mono text-stone-900 ltr-run">
+                  {invoice.payment.authority}
+                </strong>
+              </p>
+            )}
+            {invoice.payment?.verifiedAt && (
+              <p className="text-[11px]">
+                زمان تأیید تراکنش:{" "}
+                <strong className="font-mono text-stone-900">
+                  {formatJalaliDateTime(invoice.payment.verifiedAt)}
+                </strong>
+              </p>
+            )}
             <p className="text-[11px]">
-              وضعیت: <strong className="text-emerald-700">پرداخت تأییدشده و قطعی</strong>
+              وضعیت:{" "}
+              <strong
+                className={
+                  invoice.financial.settlementStatusTone === "danger"
+                    ? "text-red-700"
+                    : invoice.financial.settlementStatusTone === "warning"
+                    ? "text-amber-700"
+                    : "text-emerald-700"
+                }
+              >
+                {invoice.financial.settlementStatusFa}
+              </strong>
             </p>
+            {invoice.financial.settlementNoteFa && (
+              <p
+                className={`text-[10px] leading-relaxed border-t pt-1.5 mt-1 ${
+                  invoice.financial.settlementStatusTone === "danger"
+                    ? "text-red-700/90 border-red-200/60"
+                    : invoice.financial.settlementStatusTone === "warning"
+                    ? "text-amber-700/90 border-amber-200/60"
+                    : "text-emerald-800/90 border-emerald-200/60"
+                }`}
+              >
+                {invoice.financial.settlementNoteFa}
+              </p>
+            )}
           </div>
 
           {/* 3. Official Digital Stamp */}
           <div className="flex flex-col items-center justify-center p-3 text-center">
-            <div className="w-44 rounded-2xl border-2 border-dashed border-red-700/80 p-2.5 text-red-800 bg-red-50/20 transform -rotate-1">
-              <span className="block text-[10px] font-bold text-red-600 tracking-wider">
-                سامانه صدور فاکتور رسمی
+            <div
+              className={`w-44 rounded-2xl border-2 border-dashed p-2.5 transform -rotate-1 ${
+                invoice.financial.stampTone === "danger"
+                  ? "border-red-700/80 text-red-800 bg-red-50/20"
+                  : invoice.financial.stampTone === "warning"
+                  ? "border-amber-600/80 text-amber-800 bg-amber-50/20"
+                  : "border-emerald-700/80 text-emerald-800 bg-emerald-50/20"
+              }`}
+            >
+              <span
+                className={`block text-[10px] font-bold tracking-wider ${
+                  invoice.financial.stampTone === "danger"
+                    ? "text-red-600"
+                    : invoice.financial.stampTone === "warning"
+                    ? "text-amber-600"
+                    : "text-emerald-600"
+                }`}
+              >
+                {invoice.financial.stampTitleFa}
               </span>
-              <strong className="block text-xs font-black my-0.5">
+              <strong
+                className={`block text-xs font-black my-0.5 ${
+                  invoice.financial.stampTone === "danger"
+                    ? "text-red-900"
+                    : invoice.financial.stampTone === "warning"
+                    ? "text-amber-900"
+                    : "text-emerald-900"
+                }`}
+              >
                 فروشگاه اینترنتی از دست
               </strong>
-              <span className="block text-[10px] text-red-700">
-                تسویه‌شده — تحویل انبار
+              <span
+                className={`block text-[10px] font-bold ${
+                  invoice.financial.stampTone === "danger"
+                    ? "text-red-700"
+                    : invoice.financial.stampTone === "warning"
+                    ? "text-amber-700"
+                    : "text-emerald-700"
+                }`}
+              >
+                {invoice.financial.stampStatusFa}
               </span>
-              <span className="block text-[9px] font-mono text-red-600/70 mt-0.5">
+              <span
+                className={`block text-[9px] font-mono mt-0.5 ${
+                  invoice.financial.stampTone === "danger"
+                    ? "text-red-600/70"
+                    : invoice.financial.stampTone === "warning"
+                    ? "text-amber-600/70"
+                    : "text-emerald-600/70"
+                }`}
+              >
                 azdast.ir
               </span>
             </div>
-            <span className="text-[10px] text-stone-400 mt-1">مهر دیجیتال فروشگاه</span>
+            <span className="text-[10px] text-stone-400 mt-1">
+              {invoice.financial.stampSubtextFa || "مهر دیجیتال فروشگاه"}
+            </span>
           </div>
         </footer>
 
