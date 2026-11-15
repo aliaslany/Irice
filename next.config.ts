@@ -105,7 +105,7 @@ const config: NextConfig = {
         permanent: true,
       },
       {
-        source: "/certificates/DEMO-:slug*",
+        source: "/certificates/:file(DEMO-.*)",
         destination: "/",
         permanent: true,
       },
