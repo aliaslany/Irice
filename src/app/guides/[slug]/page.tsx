@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { JsonLd } from "../../../components/JsonLd";
 import { SITE_URL } from "../../../globals/site";
 import { listGuideArticles, getGuideArticleBySlug } from "../../../modules/help/content";
@@ -12,11 +12,24 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+const LEGACY_GUIDE_REDIRECTS: Record<string, string> = {
+  "shipping-and-delivery": "/guides/shipping-methods-and-pickup",
+  "storing-rice": "/guides/complete-iranian-rice-guide",
+  "cooking-rice": "/guides/complete-iranian-rice-guide",
+  "choosing-rice": "/guides/complete-iranian-rice-guide",
+  "rice-passport": "/guides/complete-iranian-rice-guide",
+  "ordering-and-payment": "/guides/complete-iranian-rice-guide",
+  "returns-and-refunds": "/guides/shipping-methods-and-pickup",
+  "login-and-account": "/support",
+};
+
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
+  const redirectTarget = LEGACY_GUIDE_REDIRECTS[slug];
+  if (redirectTarget) permanentRedirect(redirectTarget);
   const article = await getGuideArticleBySlug(slug);
   if (!article) notFound();
   return {
@@ -29,6 +42,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function GuidePage({ params }: PageProps) {
   const { slug } = await params;
+  const redirectTarget = LEGACY_GUIDE_REDIRECTS[slug];
+  if (redirectTarget) permanentRedirect(redirectTarget);
   const article = await getGuideArticleBySlug(slug);
   if (!article) notFound();
   const [comments, summary] = await Promise.all([
