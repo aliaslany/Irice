@@ -131,8 +131,8 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
       setPassportError("لطفاً کد محموله را وارد نمایید.");
       return;
     }
-    if (!/^[A-Z]{2,4}-\d{4}-\d{1,2}$/.test(clean)) {
-      setPassportError("فرمت کد نامعتبر است (الگوی صحیح: THM-1405-03)");
+    if (!/^[A-Z0-9]{2,5}-\d{4}(-\w+)?$/i.test(clean) && !/^[A-Z0-9]{4,8}$/i.test(clean)) {
+      setPassportError("فرمت کد نامعتبر است (الگوی صحیح: NED-1405-01)");
       return;
     }
     setIsPassportModalOpen(false);
@@ -454,7 +454,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
                     id="passport-code-input"
                     type="text"
                     autoFocus
-                    placeholder="مثلاً THM-1405-03 یا HSH-1405-02"
+                    placeholder="مثلاً NED-1405-01 یا FJR-1405-02"
                     value={passportCode}
                     onChange={(e) => {
                       setPassportCode(toLatinDigits(e.target.value).toUpperCase());
@@ -475,7 +475,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
                   نمونه کدهای فعال شالیزارهای شمال:
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {["THM-1405-03", "HSH-1405-02", "DMS-1405-01", "FJR-1405-05"].map((code) => (
+                  {["NED-1405-01", "FJR-1405-02", "FJR-1405-ND"].map((code) => (
                     <button
                       key={code}
                       type="button"

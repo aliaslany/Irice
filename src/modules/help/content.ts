@@ -1,6 +1,7 @@
 import { toPersianDigits } from "../../globals/digits";
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
 import type { GuideArticleRow } from "../../db/schema/support";
+import { NEW_TEN_GUIDES } from "./guide-data";
 
 export interface GuideArticle {
   slug: string;
@@ -22,6 +23,16 @@ const returnWindowDaysFa = toPersianDigits(String(RETURN_WINDOW_DAYS));
 
 /** Initial editorial copy for explicit setup/migration; public reads use DB. */
 export const GUIDE_ARTICLES: readonly GuideArticle[] = [
+  ...NEW_TEN_GUIDES.map((g) => ({
+    slug: g.slug,
+    title: g.title,
+    summary: g.summary,
+    category: g.category,
+    heroImageUrl: g.heroImageUrl,
+    galleryImageUrls: g.galleryImageUrls,
+    sections: g.sections,
+    relatedSlugs: g.relatedSlugs,
+  })),
   {
     slug: "choosing-rice",
     title: "چطور برنج مناسب انتخاب کنیم؟",
@@ -312,34 +323,26 @@ function articleFromRow(row: GuideArticleRow): GuideArticle {
 }
 
 export async function listGuideArticles(): Promise<GuideArticle[]> {
-  try {
-    const { db } = await import("../../db/client");
-    const { guideArticles } = await import("../../db/schema/support");
-    const { and, asc, eq, isNull } = await import("drizzle-orm");
-    const rows = await db
-      .select()
-      .from(guideArticles)
-      .where(and(eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
-      .orderBy(asc(guideArticles.sortOrder), asc(guideArticles.createdAt));
+  const { db } = await import("../../db/client");
+  const { guideArticles } = await import("../../db/schema/support");
+  const { and, asc, eq, isNull } = await import("drizzle-orm");
+  const rows = await db
+    .select()
+    .from(guideArticles)
+    .where(and(eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+    .orderBy(asc(guideArticles.sortOrder), asc(guideArticles.createdAt));
 
-    return rows.map(articleFromRow);
-  } catch {
-    return GUIDE_ARTICLES.slice();
-  }
+  return rows.map(articleFromRow);
 }
 
 export async function getGuideArticleBySlug(slug: string): Promise<GuideArticle | undefined> {
-  try {
-    const { db } = await import("../../db/client");
-    const { guideArticles } = await import("../../db/schema/support");
-    const { and, eq, isNull } = await import("drizzle-orm");
-    const [row] = await db
-      .select()
-      .from(guideArticles)
-      .where(and(eq(guideArticles.slug, slug), eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
-      .limit(1);
-    return row ? articleFromRow(row) : undefined;
-  } catch {
-    return getGuideArticle(slug);
-  }
+  const { db } = await import("../../db/client");
+  const { guideArticles } = await import("../../db/schema/support");
+  const { and, eq, isNull } = await import("drizzle-orm");
+  const [row] = await db
+    .select()
+    .from(guideArticles)
+    .where(and(eq(guideArticles.slug, slug), eq(guideArticles.isPublished, true), isNull(guideArticles.deletedAt)))
+    .limit(1);
+  return row ? articleFromRow(row) : undefined;
 }
