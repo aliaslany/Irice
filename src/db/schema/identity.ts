@@ -32,6 +32,10 @@ export const customers = pgTable(
     /** Canonical `09xxxxxxxxx` form — see globals/digits.ts normalizeMobile. */
     mobile: varchar("mobile", { length: 11 }).notNull().unique(),
     displayName: varchar("display_name", { length: 128 }),
+    avatarUrl: text("avatar_url"),
+    email: varchar("email", { length: 255 }),
+    nationalCode: varchar("national_code", { length: 10 }),
+    bio: text("bio"),
     totalKgPurchasedCache: integer("total_kg_purchased_cache").notNull().default(0),
     currentStreakMonths: integer("current_streak_months").notNull().default(0),
     longestStreakMonths: integer("longest_streak_months").notNull().default(0),

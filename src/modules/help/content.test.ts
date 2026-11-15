@@ -25,9 +25,13 @@ describe("database-backed editorial content", () => {
     query.read.mockResolvedValue([{
       slug: "choosing-rice", title: "عنوان تغییر داده شده", summary: "خلاصه مدیر",
       category: "راهنمای سفارشی", content: "متن اول\n\nمتن دوم", sections: [], relatedSlugs: ["custom-guide"],
+      heroImageUrl: "/media/images/sample-hero.webp",
+      galleryImageUrls: ["/media/images/sample-hero.webp", "/media/images/sample-gallery-1.webp"],
     }]);
     expect(await getGuideArticleBySlug("choosing-rice")).toMatchObject({
       title: "عنوان تغییر داده شده", summary: "خلاصه مدیر", relatedSlugs: ["custom-guide"],
+      heroImageUrl: "/media/images/sample-hero.webp",
+      galleryImageUrls: ["/media/images/sample-hero.webp", "/media/images/sample-gallery-1.webp"],
       sections: [{ heading: "محتوای راهنما", paragraphs: ["متن اول", "متن دوم"] }],
     });
   });

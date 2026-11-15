@@ -5,19 +5,15 @@ import { SITE_URL } from "../../../globals/site";
 import { listGuideArticles, getGuideArticleBySlug } from "../../../modules/help/content";
 import { breadcrumbLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
 import { listGuideComments, getGuideCommentSummary } from "../../../modules/comments/guide-comments";
+import { ProductGallery } from "../../../components/ProductGallery";
 import { GuideCommentSection } from "./GuideCommentSection";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 export const dynamicParams = true;
-
-export async function generateStaticParams() {
-  const articles = await listGuideArticles();
-  return articles.map(({ slug }) => ({ slug }));
-}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -74,6 +70,14 @@ export default async function GuidePage({ params }: PageProps) {
             <h1 className="text-3xl font-bold">{article.title}</h1>
             <p className="mt-3 text-muted">{article.summary}</p>
           </header>
+
+          {(article.heroImageUrl || (article.galleryImageUrls && article.galleryImageUrls.length > 0)) && (
+            <ProductGallery
+              title={article.title}
+              heroImageUrl={article.heroImageUrl ?? null}
+              galleryImageUrls={article.galleryImageUrls as string[] ?? []}
+            />
+          )}
 
           <div className="space-y-8">
             {article.sections.map((section, index) => (

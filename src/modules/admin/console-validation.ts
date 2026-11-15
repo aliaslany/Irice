@@ -111,6 +111,11 @@ const safeImageUrl = z.string().max(2048).refine((value) => {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
 }, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.").nullable().or(z.literal("")).transform((v) => (v === "" ? null : v));
 
+const safeGalleryImageUrl = z.string().max(2048).refine((value) => {
+  if (value.startsWith("/") && !value.startsWith("//") && !/[\\\u0000-\u0020]/.test(value)) return true;
+  try { return new URL(value).protocol === "https:"; } catch { return false; }
+}, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.");
+
 export const lotMediaItemSchema = z.object({
   id: z.string().uuid().optional(),
   mediaType: z.enum(["image", "video"], {
@@ -145,6 +150,7 @@ const varietyShape = {
   descriptionFa: z.string().max(30_000).nullable(),
   attributes: z.record(z.string().max(80), z.string().max(2000)).refine((v) => Object.keys(v).length <= 40),
   heroImageUrl: safeImageUrl,
+  galleryImageUrls: z.array(safeGalleryImageUrl).default([]),
   sortOrder: z.coerce.number().int().min(-10000).max(10000),
   isPublished: z.boolean(),
 };
@@ -156,6 +162,7 @@ export const createVarietySchema = z.object({
   descriptionFa: varietyShape.descriptionFa.optional(),
   attributes: varietyShape.attributes.optional(),
   heroImageUrl: varietyShape.heroImageUrl.optional(),
+  galleryImageUrls: varietyShape.galleryImageUrls.optional(),
   sortOrder: varietyShape.sortOrder.optional(),
   isPublished: varietyShape.isPublished.optional(),
 }).strict();
@@ -260,6 +267,10 @@ export const updatePaymentSchema = z.object({ failureReason: paymentShape.failur
 export const customerShape = {
   mobile: z.string().trim().regex(/^09[0-9]{9}$/, "شماره موبایل باید ۱۱ رقم با پیش‌شماره ۰۹ باشد."),
   displayName: z.string().trim().max(128).nullable().optional(),
+  avatarUrl: safeImageUrl.nullable().optional(),
+  email: z.string().trim().max(255).nullable().optional(),
+  nationalCode: z.string().trim().regex(/^\d{10}$/, "کد ملی باید ۱۰ رقم باشد.").nullable().optional(),
+  bio: z.string().trim().max(2000).nullable().optional(),
 };
 export const createCustomerSchema = z.object(customerShape).strict();
 export const updateCustomerSchema = z.object(customerShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
@@ -410,6 +421,8 @@ export const guideShape = {
   summary: z.string().trim().min(10, "خلاصه مقاله باید حداقل ۱۰ کاراکتر باشد"),
   category: z.string().trim().min(2, "دسته‌بندی مقاله الزامی است"),
   content: z.string().nullable().optional(),
+  heroImageUrl: safeImageUrl.nullable().optional(),
+  galleryImageUrls: z.array(safeGalleryImageUrl).default([]).optional(),
   sections: z.array(z.object({
     heading: z.string().trim(),
     paragraphs: z.array(z.string().trim()),

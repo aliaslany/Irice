@@ -9,7 +9,7 @@
  * after a successful verify re-runs the checkout page's Server Component so
  * it picks up the now-set session cookie.
  */
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { requestOtpAction, verifyOtpAction } from "../_actions/identity-actions";
 import { toLatinDigits } from "../../globals/digits";
@@ -32,8 +32,60 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
   const [mobile, setMobile] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [webOtpActive, setWebOtpActive] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+
+  // WebOTP API for modern mobile browsers (e.g. Chrome on Android)
+  useEffect(() => {
+    if (step !== "code") return;
+    if (typeof window === "undefined" || !("OTPCredential" in window)) return;
+
+    const ac = new AbortController();
+    setWebOtpActive(true);
+
+    navigator.credentials
+      .get({
+        // @ts-expect-error WebOTP API credential type
+        otp: { transport: ["sms"] },
+        signal: ac.signal,
+      })
+      .then((otpCredential: unknown) => {
+        const otp = otpCredential as { code?: string } | null;
+        if (otp?.code) {
+          const autoCode = toLatinDigits(String(otp.code)).replace(/\D/g, "").slice(0, 5);
+          if (autoCode) {
+            setCode(autoCode);
+            if (autoCode.length === 5) {
+              const normalizedMobile = toLatinDigits(mobile).replace(/[\s\-]/g, "").trim();
+              startTransition(async () => {
+                const result = await verifyOtpAction(normalizedMobile, autoCode);
+                if (!result.ok) {
+                  setError(result.error ?? "کد نامعتبر است.");
+                  return;
+                }
+                if (redirectTo) {
+                  router.push(redirectTo);
+                } else {
+                  router.refresh();
+                }
+              });
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Silent fallback when user cancels, dismisses, or feature unavailable
+      })
+      .finally(() => {
+        setWebOtpActive(false);
+      });
+
+    return () => {
+      ac.abort();
+      setWebOtpActive(false);
+    };
+  }, [step, mobile, redirectTo, router]);
 
   function submitPhone(e: React.FormEvent) {
     e.preventDefault();
@@ -100,16 +152,44 @@ export function OtpLogin({ isDev, redirectTo }: { isDev: boolean; redirectTo?: s
       ) : (
         <form onSubmit={submitCode} className="flex flex-col gap-3">
           <p className="text-sm text-muted">کد ۵ رقمی ارسال‌شده به {mobile} را وارد کنید.</p>
+          {webOtpActive && (
+            <div className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 border border-emerald-200">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+              </span>
+              <span>دریافت خودکار پیامک فعال است...</span>
+            </div>
+          )}
           <input
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={5}
             value={code}
-            onChange={(e) => setCode(toLatinDigits(e.target.value))}
-            className="ltr-run rounded-md border border-line bg-surface-sunken px-3 py-2 text-center text-lg tracking-widest"
+            onChange={(e) => {
+              const val = toLatinDigits(e.target.value).replace(/\D/g, "");
+              setCode(val);
+              if (val.length === 5) {
+                const normalizedMobile = toLatinDigits(mobile).replace(/[\s\-]/g, "").trim();
+                startTransition(async () => {
+                  const result = await verifyOtpAction(normalizedMobile, val);
+                  if (!result.ok) {
+                    setError(result.error ?? "کد نامعتبر است.");
+                    return;
+                  }
+                  if (redirectTo) {
+                    router.push(redirectTo);
+                  } else {
+                    router.refresh();
+                  }
+                });
+              }
+            }}
+            className="ltr-run rounded-md border border-line bg-surface-sunken px-3 py-2 text-center text-lg tracking-widest font-mono"
             dir="ltr"
             required
+            autoFocus
           />
           <button
             type="submit"

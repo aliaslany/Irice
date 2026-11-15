@@ -10,6 +10,7 @@ import {
   useCreate, useGetList, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
 import { ImageUploadInput } from "./ImageUploadInput";
+import { MultiImageUploadInput } from "./MultiImageUploadInput";
 import { MediaUploadInput, useMediaUploadPending } from "./MediaUploadInput";
 import { MoneyInput } from "./MoneyInput";
 import { normalizeBankNumber } from "../../modules/payments/bank-account-details";
@@ -119,8 +120,7 @@ function VarietyForm() {
       <TextInput source="summaryFa" label="خلاصه معرفی" multiline minRows={2} fullWidth />
       <TextInput source="descriptionFa" label="توضیحات کامل" multiline minRows={6} fullWidth />
       <TextInput source="heroImageUrl" label="نشانی تصویر اصلی" helperText="نشانی تصویر آپلودشده یا لینک کامل HTTPS" validate={imageValidator} fullWidth sx={{ "& input": { direction: "ltr" } }} />
-      <ImageUploadInput />
-      <ImageField source="heroImageUrl" label="پیش‌نمایش تصویر فعلی" sx={{ "& img": { maxWidth: "100%", objectFit: "contain" } }} />
+      <MultiImageUploadInput heroSource="heroImageUrl" gallerySource="galleryImageUrls" label="گالری تصاویر محصول (چندتصویری)" />
       <ArrayInput source="attributeRows" label="ویژگی‌ها و راهنمای پخت" defaultValue={attributes} validate={attributeValidator}>
         <SimpleFormIterator inline>
           <TextInput source="key" label="نام ویژگی" helperText="مثلاً زمان پخت" validate={required()} />
@@ -1571,6 +1571,15 @@ function GuideForm() {
         helperText="می‌توانید پاراگراف‌های مقاله را با یک سطر خالی از هم جدا کنید."
         fullWidth
       />
+      <TextInput
+        source="heroImageUrl"
+        label="نشانی تصویر شاخص مقاله"
+        helperText="نشانی تصویر آپلودشده یا لینک کامل HTTPS"
+        validate={imageValidator}
+        fullWidth
+        sx={{ "& input": { direction: "ltr" } }}
+      />
+      <MultiImageUploadInput heroSource="heroImageUrl" gallerySource="galleryImageUrls" label="تصاویر و گالری مقاله (چندتصویری)" />
       <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
       <BooleanInput source="isPublished" label="منتشر شده (قابل مشاهده در سایت)" defaultValue={true} />
     </>
@@ -1611,6 +1620,7 @@ export function GuideShow() {
         <TextField source="category" label="دسته‌بندی" />
         <TextField source="summary" label="خلاصه" />
         <TextField source="content" label="متن کامل" />
+        <ImageField source="heroImageUrl" label="تصویر شاخص" sx={{ "& img": { maxWidth: 300, borderRadius: 2 } }} />
         <NumberField source="sortOrder" label="ترتیب" />
         <BooleanField source="isPublished" label="منتشر شده" />
         <PersianDateField source="createdAt" label="تاریخ ایجاد" />

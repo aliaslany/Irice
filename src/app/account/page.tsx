@@ -11,6 +11,7 @@ import { formatJalali } from "../../globals/date";
 import { toPersianDigits } from "../../globals/digits";
 import { getCurrentCustomer } from "../lib/session";
 import { logoutAction } from "../_actions/identity-actions";
+import { ProfileEditor } from "./ProfileEditor";
 
 export const metadata: Metadata = { title: "پروفایل من", robots: { index: false } };
 
@@ -52,6 +53,8 @@ export default async function AccountPage() {
           </button>
         </form>
       </div>
+
+      <ProfileEditor customer={customer} />
 
       {/* --- Stat row: points, tier, streak --- */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">

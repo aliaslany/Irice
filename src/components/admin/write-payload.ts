@@ -1,12 +1,12 @@
 /** Separate editable form data from the enriched records returned by getOne. */
 const writableFields: Record<string, readonly string[]> = {
   bank_accounts: ["bankName", "accountHolder", "cardNumber", "iban", "instructions", "isActive", "sortOrder"],
-  varieties: ["slug", "nameFa", "nameEn", "grainType", "isImported", "summaryFa", "descriptionFa", "attributes", "heroImageUrl", "sortOrder", "isPublished"],
+  varieties: ["slug", "nameFa", "nameEn", "grainType", "isImported", "summaryFa", "descriptionFa", "attributes", "heroImageUrl", "galleryImageUrls", "sortOrder", "isPublished"],
   lots: ["varietyId", "code", "originProvince", "originCity", "millName", "harvestYear", "cropCycle", "grade", "pricePerKgRial", "costPerKgRial", "quantityOnHandG", "moisturePct", "brokenGrainPct", "status", "notes", "mediaItems"],
   skus: ["lotId", "packSizeG", "priceRial", "packagingFeeRial", "barcode", "isActive"],
   orders: ["shipRecipientName", "shipRecipientMobile", "shipProvince", "shipCity", "shipLine1", "shipPostalCode", "shippingMethod", "shippingTrackingCode"],
   payments: ["failureReason"],
-  customers: ["mobile", "displayName"],
+  customers: ["mobile", "displayName", "avatarUrl", "email", "nationalCode", "bio"],
   reviews: ["isPublished"],
   returns: ["reason", "resolutionNote"],
   users: ["email", "name", "role", "isActive", "password"],
@@ -15,7 +15,7 @@ const writableFields: Record<string, readonly string[]> = {
   product_badges: ["titleFa", "subtitleFa", "iconEmoji", "sortOrder", "isActive"],
   coupons: ["code", "discountType", "discountValue", "maxDiscountToman", "minOrderToman", "usageLimit", "expiresAt", "isActive"],
   pickup_locations: ["titleFa", "addressFa", "city", "province", "phone", "operatingHoursFa", "estimatedReadyTimeFa", "mapUrl", "sortOrder", "isActive", "inventory"],
-  guides: ["slug", "title", "summary", "category", "content", "sections", "relatedSlugs", "sortOrder", "isPublished"],
+  guides: ["slug", "title", "summary", "category", "content", "heroImageUrl", "galleryImageUrls", "sections", "relatedSlugs", "sortOrder", "isPublished"],
   shipping_methods: ["code", "titleFa", "subtitleFa", "badgeFa", "estimatedDays", "extraBaseFeeRial", "extraPerKgRial", "freeShippingThresholdRial", "isFreight", "isActive", "sortOrder"],
   shipping_zones: ["code", "labelFa", "provincesFa", "baseFeeRial", "perKgRial", "isActive", "sortOrder"],
 };

@@ -131,6 +131,8 @@ export const guideArticles = pgTable(
     summary: text("summary").notNull(),
     category: text("category").notNull(),
     content: text("content"),
+    heroImageUrl: text("hero_image_url"),
+    galleryImageUrls: jsonb("gallery_image_urls").$type<string[]>().notNull().default([]),
     sections: jsonb("sections").$type<{
       heading: string;
       paragraphs: string[];

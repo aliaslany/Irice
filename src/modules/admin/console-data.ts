@@ -877,6 +877,8 @@ export async function createConsoleGuide(input: unknown, actor: AdminIdentity) {
         summary: value.summary,
         category: value.category,
         content: value.content ?? null,
+        heroImageUrl: value.heroImageUrl ?? null,
+        galleryImageUrls: value.galleryImageUrls ?? [],
         sections,
         relatedSlugs: value.relatedSlugs ?? [],
         sortOrder: value.sortOrder ?? 0,
