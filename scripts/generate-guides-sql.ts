@@ -2,7 +2,7 @@ import { NEW_TEN_GUIDES } from "../src/modules/help/guide-data";
 import fs from "node:fs";
 import path from "node:path";
 
-let sql = `-- Migration/Seed: Add 10 rich guide articles with hero and gallery images\n\n`;
+let sql = `-- Migration/Seed: Add 10 rich guide articles with hero, gallery images, structured sections, and full text content\n\n`;
 
 // Update existing 4 guides
 sql += `-- Update existing 4 guides with images\n`;
@@ -16,19 +16,21 @@ for (const g of NEW_TEN_GUIDES) {
   const title = g.title.replace(/'/g, "''");
   const summary = g.summary.replace(/'/g, "''");
   const category = g.category.replace(/'/g, "''");
-  const heroImageUrl = g.heroImageUrl.replace(/'/g, "''");
-  const galleryImageUrls = JSON.stringify(g.galleryImageUrls).replace(/'/g, "''");
-  const sections = JSON.stringify(g.sections).replace(/'/g, "''");
-  const relatedSlugs = JSON.stringify(g.relatedSlugs).replace(/'/g, "''");
+  const content = (g.content ?? "").replace(/'/g, "''");
+  const heroImageUrl = (g.heroImageUrl ?? "").replace(/'/g, "''");
+  const galleryImageUrls = JSON.stringify(g.galleryImageUrls ?? []).replace(/'/g, "''");
+  const sections = JSON.stringify(g.sections ?? []).replace(/'/g, "''");
+  const relatedSlugs = JSON.stringify(g.relatedSlugs ?? []).replace(/'/g, "''");
   const sortOrder = g.sortOrder;
 
-  sql += `INSERT INTO guide_articles (id, slug, title, summary, category, hero_image_url, gallery_image_urls, sections, related_slugs, sort_order, is_published, created_at, updated_at)
+  sql += `INSERT INTO guide_articles (id, slug, title, summary, category, content, hero_image_url, gallery_image_urls, sections, related_slugs, sort_order, is_published, created_at, updated_at)
 VALUES (
   gen_random_uuid(),
   '${slug}',
   '${title}',
   '${summary}',
   '${category}',
+  '${content}',
   '${heroImageUrl}',
   '${galleryImageUrls}'::jsonb,
   '${sections}'::jsonb,
@@ -42,6 +44,7 @@ ON CONFLICT (slug) DO UPDATE SET
   title = EXCLUDED.title,
   summary = EXCLUDED.summary,
   category = EXCLUDED.category,
+  content = EXCLUDED.content,
   hero_image_url = EXCLUDED.hero_image_url,
   gallery_image_urls = EXCLUDED.gallery_image_urls,
   sections = EXCLUDED.sections,

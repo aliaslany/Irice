@@ -8,9 +8,9 @@ export interface GuideArticle {
   title: string;
   summary: string;
   category: string;
-  content?: string | null;
-  heroImageUrl?: string | null;
-  galleryImageUrls?: readonly string[];
+  content?: string | null | undefined;
+  heroImageUrl?: string | null | undefined;
+  galleryImageUrls?: readonly string[] | undefined;
   sections: {
     heading: string;
     paragraphs: readonly string[];
@@ -28,7 +28,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     title: g.title,
     summary: g.summary,
     category: g.category,
-    heroImageUrl: g.heroImageUrl,
+    content: g.content ?? null,
+    heroImageUrl: g.heroImageUrl ?? null,
     galleryImageUrls: g.galleryImageUrls,
     sections: g.sections,
     relatedSlugs: g.relatedSlugs,
