@@ -236,6 +236,8 @@ export function productLd(input: ProductLdInput): JsonLd {
       highPrice,
       offerCount: skuOffers.length,
       offers: skuOffers,
+      hasMerchantReturnPolicy: returnPolicyLd(),
+      shippingDetails: shippingDetailsLd(),
     };
   } else {
     // When lots are depleted or no SKUs exist yet, provide a valid out-of-stock offer

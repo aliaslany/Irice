@@ -127,6 +127,8 @@ describe("productLd()", () => {
     expect(offers["lowPrice"]).toBe(29_900_000);
     expect(offers["highPrice"]).toBe(59_000_000);
     expect(offers["offerCount"]).toBe(2);
+    expect(offers["hasMerchantReturnPolicy"]).toEqual(returnPolicyLd());
+    expect(offers["shippingDetails"]).toEqual(shippingDetailsLd());
 
     const nested = offers["offers"] as Record<string, unknown>[];
     expect(nested).toHaveLength(2);
