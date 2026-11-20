@@ -1,0 +1,152 @@
+name: Telegram Order Notification
+
+on:
+  repository_dispatch:
+    types: [new_order, order_paid, receipt_uploaded, return_requested]
+  workflow_dispatch:
+    inputs:
+      event_type:
+        description: 'Type of event to notify'
+        required: true
+        default: 'new_order'
+        type: choice
+        options:
+          - new_order
+          - order_paid
+          - receipt_uploaded
+          - return_requested
+      order_number:
+        description: 'Order Number (e.g. IR-TEST01)'
+        required: true
+        default: 'IR-TEST01'
+      customer_name:
+        description: 'Customer Name'
+        required: false
+        default: 'خریدار تستی'
+      total_amount:
+        description: 'Total Amount (in Tomans)'
+        required: false
+        default: '۱,۵۰۰,۰۰۰'
+      mobile:
+        description: 'Customer Mobile'
+        required: false
+        default: '۰۹۱۲۰۰۰۰۰۰۰'
+      payment_method:
+        description: 'Payment Method'
+        required: false
+        default: 'پرداخت آنلاین شاپرک'
+
+jobs:
+  notify:
+    name: Send Telegram Notification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine Event and Format Message
+        id: format_msg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION_TYPE: ${{ github.event.action }}
+          INPUT_TYPE: ${{ inputs.event_type }}
+          CLIENT_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+          INPUT_ORDER: ${{ inputs.order_number }}
+          INPUT_NAME: ${{ inputs.customer_name }}
+          INPUT_AMOUNT: ${{ inputs.total_amount }}
+          INPUT_MOBILE: ${{ inputs.mobile }}
+          INPUT_METHOD: ${{ inputs.payment_method }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.parse
+
+          event_name = os.environ.get('EVENT_NAME', '')
+          if event_name == 'repository_dispatch':
+              event_type = os.environ.get('ACTION_TYPE', 'new_order')
+              payload_str = os.environ.get('CLIENT_PAYLOAD', '{}')
+              try:
+                  payload = json.loads(payload_str) if payload_str else {}
+              except:
+                  payload = {}
+              order_number = payload.get('order_number', 'IR-UNKNOWN')
+              customer_name = payload.get('customer_name', 'مشتری نامشخص')
+              mobile = payload.get('mobile', '---')
+              total_amount = payload.get('total_amount', '۰')
+              payment_method = payload.get('payment_method', 'پرداخت آنلاین')
+              ref_id = payload.get('ref_id', '---')
+              tracking_code = payload.get('tracking_code', '---')
+              reason = payload.get('reason', '---')
+              date_str = payload.get('date', '')
+          else:
+              event_type = os.environ.get('INPUT_TYPE', 'new_order')
+              order_number = os.environ.get('INPUT_ORDER', 'IR-TEST')
+              customer_name = os.environ.get('INPUT_NAME', 'تست')
+              mobile = os.environ.get('INPUT_MOBILE', '۰۹۱۲۰۰۰۰۰۰۰')
+              total_amount = os.environ.get('INPUT_AMOUNT', '۱,۰۰۰,۰۰۰')
+              payment_method = os.environ.get('INPUT_METHOD', 'آنلاین')
+              ref_id = 'REF-123456'
+              tracking_code = 'TRK-987654'
+              reason = 'تست سیستم مرجوعی'
+              date_str = 'الان'
+
+          if event_type == 'new_order':
+              msg = (
+                  f"🌾 *سفارش جدید در از دست (GitHub Action)*\n\n"
+                  f"📦 *شماره سفارش:* `{order_number}`\n"
+                  f"👤 *مشتری:* {customer_name}\n"
+                  f"📱 *موبایل:* `{mobile}`\n"
+                  f"💰 *مبلغ:* {total_amount} تومان\n"
+                  f"💳 *روش پرداخت:* {payment_method}\n"
+              )
+          elif event_type == 'order_paid':
+              msg = (
+                  f"✅ *پرداخت سفارش تأیید شد (GitHub Action)*\n\n"
+                  f"📦 *شماره سفارش:* `{order_number}`\n"
+                  f"👤 *مشتری:* {customer_name}\n"
+                  f"💳 *کد رهگیری بانکی:* `{ref_id}`\n"
+                  f"💰 *مبلغ:* {total_amount} تومان\n"
+              )
+          elif event_type == 'receipt_uploaded':
+              msg = (
+                  f"📄 *فیش کارت‌به‌کارت دریافت شد (GitHub Action)*\n\n"
+                  f"📦 *شماره سفارش:* `{order_number}`\n"
+                  f"👤 *مشتری:* {customer_name}\n"
+                  f"🔢 *کد پیگیری فیش:* `{tracking_code}`\n"
+                  f"💰 *مبلغ:* {total_amount} تومان\n"
+              )
+          elif event_type == 'return_requested':
+              msg = (
+                  f"⚠️ *درخواست مرجوعی کالا (GitHub Action)*\n\n"
+                  f"📦 *شماره سفارش:* `{order_number}`\n"
+                  f"👤 *مشتری:* {customer_name}\n"
+                  f"📱 *موبایل:* `{mobile}`\n"
+                  f"📝 *علت:* {reason}\n"
+              )
+          else:
+              msg = f"🔔 اعلان جدید سفارش: `{order_number}`"
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write(f"message<<EOF\n{msg}\nEOF\n")
+          EOF
+
+      - name: Send Message to Telegram API
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MESSAGE: ${{ steps.format_msg.outputs.message }}
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
+            echo "::warning ::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set in repository secrets."
+            echo "Notification content was:"
+            echo "$MESSAGE"
+            exit 0
+          fi
+
+          RESPONSE=$(curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "{\"chat_id\": \"${CHAT_ID}\", \"text\": $(echo "$MESSAGE" | jq -Rs .), \"parse_mode\": \"Markdown\"}")
+
+          echo "Telegram Response: $RESPONSE"
+          OK=$(echo "$RESPONSE" | jq -r .ok)
+          if [ "$OK" != "true" ]; then
+            echo "::error ::Failed to send Telegram message: $RESPONSE"
+            exit 1
+          fi
+          echo "Telegram message sent successfully."

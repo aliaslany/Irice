@@ -6,7 +6,7 @@ export { createBankAccountSchema, updateBankAccountSchema } from "../payments/ba
 export const CONSOLE_RESOURCES = [
   "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
   "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
-  "shipping_methods", "shipping_zones", "bank_accounts",
+  "shipping_methods", "shipping_zones", "bank_accounts", "settings",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -18,6 +18,7 @@ export function consoleResource(value: string): ConsoleResource {
 
 export const uuidSchema = z.string().uuid();
 export function consoleId(value: string): string {
+  if (value === "default") return value;
   const parsed = uuidSchema.safeParse(value);
   if (!parsed.success) throw new DomainError("VALIDATION");
   return parsed.data;
@@ -52,6 +53,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
   shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
   bank_accounts: { sorts: ["id", "bankName", "accountHolder", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  settings: { sorts: ["id", "updatedAt"], filters: ["id", "ids", "q"], defaultSort: "id" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -472,6 +474,49 @@ export const homeGallerySchema = z.object(homeGalleryShape);
 export const guideSchema = z.object(guideShape);
 export const shippingMethodSchema = z.object(shippingMethodShape);
 export const shippingZoneSchema = z.object(shippingZoneShape);
+
+export const updateStoreSettingsSchema = z.object({
+  onlinePaymentEnabled: z.boolean().optional(),
+  onlinePaymentTitleFa: z.string().trim().min(1).max(160).optional(),
+  onlinePaymentDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  onlinePaymentMerchantId: z.string().trim().max(128).nullable().optional(),
+  onlinePaymentSandbox: z.boolean().optional(),
+  onlinePaymentMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  onlinePaymentMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+
+  cardToCardEnabled: z.boolean().optional(),
+  cardToCardTitleFa: z.string().trim().min(1).max(160).optional(),
+  cardToCardDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  cardToCardReservationHours: z.coerce.number().int().min(1).max(168).optional(),
+  cardToCardMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  cardToCardMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+
+  installmentsEnabled: z.boolean().optional(),
+  installmentsTitleFa: z.string().trim().min(1).max(160).optional(),
+  installmentsDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  installmentsProvider: z.string().trim().min(1).max(32).optional(),
+  installmentsMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  installmentsMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  digipayClientId: z.string().trim().max(128).nullable().optional(),
+  digipayClientSecret: z.string().trim().max(256).nullable().optional(),
+  digipayUsername: z.string().trim().max(128).nullable().optional(),
+  digipayPassword: z.string().trim().max(128).nullable().optional(),
+  digipaySellerId: z.string().trim().max(128).nullable().optional(),
+  digipaySupplierId: z.string().trim().max(128).nullable().optional(),
+  digipayCategoryId: z.string().trim().max(128).nullable().optional(),
+
+  telegramNotifyEnabled: z.boolean().optional(),
+  telegramBotToken: z.string().trim().max(128).nullable().optional(),
+  telegramChatId: z.string().trim().max(64).nullable().optional(),
+  telegramNotifyOnNewOrder: z.boolean().optional(),
+  telegramNotifyOnPaid: z.boolean().optional(),
+  telegramNotifyOnReceiptUploaded: z.boolean().optional(),
+  telegramNotifyOnReturnRequest: z.boolean().optional(),
+  telegramNewOrderTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramPaidTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramReceiptTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramReturnTemplate: z.string().trim().max(4000).nullable().optional(),
+}).partial();
 
 export class ValidationErrorWithIssues extends DomainError {
   public issues: z.ZodIssue[];

@@ -33,6 +33,7 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     shipping_methods: [...READ, "create", "edit", "delete"],
     shipping_zones: [...READ, "create", "edit", "delete"],
     bank_accounts: [...READ, "create", "edit", "delete"],
+    settings: [...READ, "create", "edit"],
   },
   content: {
     dashboard: READ,

@@ -4,7 +4,7 @@ import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
-  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory,
+  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory, storeSettings,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -20,6 +20,7 @@ import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCanc
 import { grams } from "../../globals/weight";
 import { rial } from "../../globals/money";
 import { derivePrice, roundToDisplayStep } from "../pricing/price";
+import { invalidateSettingsCache } from "../settings/store-settings";
 import {
   validated,
   ValidationErrorWithIssues,
@@ -57,6 +58,7 @@ import {
   updateShippingMethodSchema,
   createShippingZoneSchema,
   updateShippingZoneSchema,
+  updateStoreSettingsSchema,
   paymentVerificationActionSchema, digipayReconciliationSchema, emptyActionSchema,
   validateFilterEnums,
   uniqueViolationToValidationError,
@@ -231,6 +233,13 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         columns: getTableColumns(shippingZones),
         search: [shippingZones.labelFa, shippingZones.code, shippingZones.provincesFa],
       };
+    case "settings":
+      return {
+        table: storeSettings,
+        fields: getTableColumns(storeSettings),
+        columns: getTableColumns(storeSettings),
+        search: [storeSettings.onlinePaymentTitleFa, storeSettings.cardToCardTitleFa],
+      };
   }
 }
 
@@ -277,6 +286,9 @@ function whereFilter(config: ResourceQuery, filter: Record<string, unknown>, act
 }
 
 export async function listConsoleRecords(resource: ConsoleResource, options: ConsoleListOptions, actor?: AdminIdentity) {
+  if (resource === "settings") {
+    await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+  }
   const config = resourceQuery(resource);
   validateFilterEnums(resource, options.filter);
   const where = whereFilter(config, options.filter, actor);
@@ -307,6 +319,9 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
 }
 
 export async function getConsoleRecord(resource: ConsoleResource, id: string, actor?: AdminIdentity): Promise<Record<string, unknown>> {
+  if (resource === "settings") {
+    await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+  }
   const config = resourceQuery(resource);
   const idColumn = config.columns.id;
   if (!idColumn) throw new DomainError("NOT_FOUND");
@@ -1227,6 +1242,18 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const [after] = await tx.update(shippingZones).set(payload).where(eq(shippingZones.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "settings") {
+        const value = validated(updateStoreSettingsSchema, input);
+        await tx.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+        const [before] = await tx.select().from(storeSettings).where(eq(storeSettings.id, "default")).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const payload: Record<string, unknown> = { ...value, updatedAt: new Date() };
+        const [after] = await tx.update(storeSettings).set(payload).where(eq(storeSettings.id, "default")).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        invalidateSettingsCache();
+        await recordAdminAudit(tx, actor, resource, "edit", "default", { changedFields: Object.keys(value) });
         return after;
       }
       throw new DomainError("FORBIDDEN");

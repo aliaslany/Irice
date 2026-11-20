@@ -176,13 +176,14 @@ export async function handleConsoleAction(request: Request, rawResource: string,
     const isAllowedLotAction = resource === "lots" && rawAction === "sync_packaging";
     const isAllowedPaymentAction = resource === "payments" && rawAction === "verify";
     const isAllowedReturnAction = resource === "returns" && (rawAction === "approve" || rawAction === "reject");
+    const isAllowedSettingsAction = resource === "settings" && rawAction === "test_telegram";
 
-    if (!isAllowedOrderAction && !isAllowedLotAction && !isAllowedPaymentAction && !isAllowedReturnAction) {
+    if (!isAllowedOrderAction && !isAllowedLotAction && !isAllowedPaymentAction && !isAllowedReturnAction && !isAllowedSettingsAction) {
       throw new DomainError("NOT_FOUND");
     }
 
     const actionPermission: AdminAction = rawAction === "resend_sms" ? "show"
-      : rawAction === "cancel" || rawAction === "sync_packaging" ? "edit"
+      : rawAction === "cancel" || rawAction === "sync_packaging" || rawAction === "test_telegram" ? "edit"
       : rawAction === "delivered" ? "fulfill" : (rawAction as AdminAction);
     const actor = await requireAdminPermission(resource, actionPermission);
     const id = consoleId(rawId);
@@ -210,6 +211,18 @@ export async function handleConsoleAction(request: Request, rawResource: string,
       data = Object.keys(verification).length > 0
         ? await verifyConsolePayment(id, actor, verification)
         : await verifyConsolePayment(id, actor);
+    } else if (resource === "settings") {
+      validated(emptyActionSchema, input);
+      const { sendTelegramMessage } = await import("../notifications/telegram");
+      const testMsg = "🌾 *تست اتصال به تلگرام از دست*\n\n" +
+        "✅ اتصال ربات تلگرام با پنل مدیریت با موفقیت برقرار شد!\n" +
+        "اعلان‌های سفارشات جدید و پرداخت‌ها به این کانال/چت ارسال خواهند شد.\n\n" +
+        "⏰ زمان: " + new Date().toLocaleString("fa-IR");
+      const result = await sendTelegramMessage(testMsg);
+      if (!result.success) {
+        throw new DomainError("VALIDATION", result.error || "خطا در ارسال پیام به تلگرام");
+      }
+      data = { success: true, message: "پیام تستی با موفقیت به تلگرام ارسال شد." };
     } else {
       const { resolutionNote } = validated(returnActionSchema, input);
       if (rawAction === "reject" && !resolutionNote) throw new DomainError("VALIDATION");

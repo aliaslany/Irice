@@ -27,6 +27,7 @@ import MenuBookIcon from "@mui/icons-material/MenuBook";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+import TuneIcon from "@mui/icons-material/Tune";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -52,6 +53,7 @@ import {
   ShippingMethodCreate, ShippingMethodEdit, ShippingMethodList, ShippingMethodShow,
   ShippingZoneCreate, ShippingZoneEdit, ShippingZoneList, ShippingZoneShow,
   BankAccountCreate, BankAccountEdit, BankAccountList, BankAccountShow,
+  SettingsList, SettingsEdit,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -322,6 +324,8 @@ function resources(role: AdminRole) {
         list={ReviewList} show={ReviewShow} edit={ReviewEdit} create={ReviewCreate} recordRepresentation="varietyNameFa" />,
     ] : []),
     ...(role === "admin" ? [
+      <Resource key="settings" name="settings" options={{ label: "تنظیمات فروشگاه و درگاه‌ها" }} icon={TuneIcon}
+        list={SettingsList} edit={SettingsEdit} recordRepresentation="id" />,
       <Resource key="bank_accounts" name="bank_accounts" options={{ label: "حساب‌های بانکی فروشگاه" }} icon={AccountBalanceIcon}
         list={BankAccountList} show={BankAccountShow} edit={BankAccountEdit} create={BankAccountCreate} recordRepresentation="accountHolder" />,
       <Resource key="users" name="users" options={{ label: "حساب‌های مدیران" }} icon={ManageAccountsIcon}

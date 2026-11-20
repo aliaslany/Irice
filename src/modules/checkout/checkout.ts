@@ -446,6 +446,39 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     paymentMethod: input.paymentMethod || "online",
   });
 
+  // Trigger Telegram notification (non-blocking)
+  try {
+    const { notifyOrderPlacedTelegram, notifyReceiptUploadedTelegram } = await import("../notifications/telegram");
+    const methodFa = input.paymentMethod === "card_to_card"
+      ? "کارت‌به‌کارت و واریز بانکی"
+      : input.paymentMethod === "digipay"
+      ? "خرید اقساطی/اعتباری دیجی‌پی"
+      : "پرداخت آنلاین شاپرک";
+
+    await notifyOrderPlacedTelegram({
+      orderNumber: created.orderNumber,
+      customerName: created.recipientName,
+      mobile: created.recipientMobile || created.customerMobile,
+      totalToman: Math.round(created.totalRial / 10),
+      paymentMethod: methodFa,
+      shippingMethod: input.deliveryMethod === "pickup" ? "تحویل حضوری" : input.shippingMethod,
+    });
+
+    if (input.paymentMethod === "card_to_card" && input.receiptTrackingCode) {
+      await notifyReceiptUploadedTelegram({
+        orderNumber: created.orderNumber,
+        customerName: created.recipientName,
+        trackingCode: input.receiptTrackingCode,
+        cardLastFour: input.cardLastFour,
+        totalToman: Math.round(created.totalRial / 10),
+        receiptNote: input.receiptNote,
+      });
+    }
+  } catch (tgErr) {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send order placed telegram notification:", tgErr);
+  }
+
   // If card_to_card offline payment, record receipt and redirect to order page directly
   const isCardToCard = input.paymentMethod === "card_to_card";
   if (isCardToCard) {
@@ -621,13 +654,28 @@ export async function verifyPayment(
   });
   if (result.success && result.reward) {
     const [order] = await db.select().from(orders).where(eq(orders.id, result.orderId));
-    if (order) await notifyOrderPaid({
-      mobile: order.shipRecipientMobile,
-      recipientName: order.shipRecipientName,
-      orderNumber: order.orderNumber,
-      amountToman: Math.round(payment.amountRial / 10),
-      refId: verifyResult.refId || undefined,
-    });
+    if (order) {
+      await notifyOrderPaid({
+        mobile: order.shipRecipientMobile,
+        recipientName: order.shipRecipientName,
+        orderNumber: order.orderNumber,
+        amountToman: Math.round(payment.amountRial / 10),
+        refId: verifyResult.refId || undefined,
+      });
+
+      try {
+        const { notifyOrderPaidTelegram } = await import("../notifications/telegram");
+        await notifyOrderPaidTelegram({
+          orderNumber: order.orderNumber,
+          customerName: order.shipRecipientName,
+          refId: verifyResult.refId || "ثبت‌شده",
+          totalToman: Math.round(payment.amountRial / 10),
+        });
+      } catch (tgErr) {
+        // eslint-disable-next-line no-console
+        console.warn("Failed to send order paid telegram notification:", tgErr);
+      }
+    }
   }
   return result;
 }

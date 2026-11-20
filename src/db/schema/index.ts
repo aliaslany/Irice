@@ -8,3 +8,4 @@ export * from "./support";
 export * from "./admin";
 export * from "./shipping";
 export * from "./payment-accounts";
+export * from "./settings";
