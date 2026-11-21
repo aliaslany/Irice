@@ -53,7 +53,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
   shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
   bank_accounts: { sorts: ["id", "bankName", "accountHolder", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
-  settings: { sorts: ["id", "updatedAt"], filters: ["id", "ids", "q"], defaultSort: "id" },
+  settings: { sorts: ["id", "updatedAt", "createdAt"], filters: ["id", "ids", "q"], defaultSort: "id" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {

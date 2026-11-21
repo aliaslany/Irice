@@ -11,7 +11,7 @@ import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
-  FormDataConsumer, FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
+  FormDataConsumer, FunctionField, ImageField, List, Navigate, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
   SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout, TabbedForm,
   TextField, TextInput, Toolbar, TopToolbar, email, maxLength, minLength, number, required,
   useCreate, useGetList, useLocation, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
@@ -1958,26 +1958,12 @@ export function BankAccountEdit() {
 }
 
 export function SettingsList() {
-  return (
-    <List title="تنظیمات روش‌های پرداخت" actions={false} pagination={false} exporter={false}>
-      <ResponsiveRows
-        rowClick="edit"
-        primary={(r) => `تنظیمات روش‌های پرداخت فروشگاه از دست`}
-        secondary={(r) => r.onlinePaymentEnabled ? "درگاه پرداخت آنلاین شاپرک: فعال" : "درگاه آنلاین: غیرفعال"}
-      >
-        <BooleanField source="onlinePaymentEnabled" label="درگاه آنلاین شاپرک" />
-        <BooleanField source="cardToCardEnabled" label="کارت‌به‌کارت و واریز" />
-        <BooleanField source="installmentsEnabled" label="خرید اقساطی دیجی‌پی" />
-        <PersianDateField source="updatedAt" label="آخرین به‌روزرسانی" />
-        <EditButton label="ویرایش تنظیمات پرداخت" />
-      </ResponsiveRows>
-    </List>
-  );
+  return <Navigate to="/settings/default" replace />;
 }
 
 export function SettingsEdit() {
   return (
-    <Edit title="تنظیمات روش‌های پرداخت" id="default" mutationMode="pessimistic" actions={false}>
+    <Edit title="تنظیمات روش‌های پرداخت" id="default" mutationMode="pessimistic" actions={false} redirect={false}>
       <TabbedForm syncWithLocation={false} toolbar={<Toolbar><SaveButton label="ذخیره تنظیمات پرداخت" /></Toolbar>}>
         {/* ۱. درگاه پرداخت آنلاین شاپرک */}
         <TabbedForm.Tab label="درگاه آنلاین شاپرک" icon={<PaymentIcon />}>

@@ -26,6 +26,8 @@ export function consoleResponse(body: unknown, status = 200): Response {
 
 /** Expected domain failures expose only translated messages, never SQL/detail. */
 export function consoleError(error: unknown): Response {
+  // eslint-disable-next-line no-console
+  console.error("ADMIN_CONSOLE_ERROR:", error);
   if (error instanceof ValidationErrorWithIssues) {
     const formatted = formatZodErrorsForReactAdmin(error.issues);
     return consoleResponse(

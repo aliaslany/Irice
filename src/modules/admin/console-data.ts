@@ -288,6 +288,8 @@ function whereFilter(config: ResourceQuery, filter: Record<string, unknown>, act
 export async function listConsoleRecords(resource: ConsoleResource, options: ConsoleListOptions, actor?: AdminIdentity) {
   if (resource === "settings") {
     await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+    const records = await db.select(getTableColumns(storeSettings)).from(storeSettings).limit(1);
+    return { data: records, total: records.length };
   }
   const config = resourceQuery(resource);
   validateFilterEnums(resource, options.filter);
@@ -321,6 +323,9 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
 export async function getConsoleRecord(resource: ConsoleResource, id: string, actor?: AdminIdentity): Promise<Record<string, unknown>> {
   if (resource === "settings") {
     await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+    const [record] = await db.select(getTableColumns(storeSettings)).from(storeSettings).where(eq(storeSettings.id, "default")).limit(1);
+    if (!record) throw new DomainError("NOT_FOUND");
+    return record;
   }
   const config = resourceQuery(resource);
   const idColumn = config.columns.id;

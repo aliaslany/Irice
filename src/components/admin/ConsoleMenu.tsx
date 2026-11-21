@@ -15,6 +15,7 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import TuneIcon from "@mui/icons-material/Tune";
 import TelegramIcon from "@mui/icons-material/Telegram";
+import PaymentsIcon from "@mui/icons-material/Payments";
 import {
   Menu, useSidebarState, usePermissions, useLocation, type MenuProps,
 } from "react-admin";
@@ -311,7 +312,11 @@ export function ConsoleMenu(props: MenuProps) {
           badge="سیستم"
           defaultOpen
         >
-          <Menu.ResourceItem name="settings" />
+          <Menu.Item
+            to="/settings/default"
+            primaryText="تنظیمات روش‌های پرداخت"
+            leftIcon={<PaymentsIcon sx={{ fontSize: 19, color: "#10b981" }} />}
+          />
           <Menu.ResourceItem name="bank_accounts" />
           <Menu.ResourceItem name="users" />
           <Menu.Item
