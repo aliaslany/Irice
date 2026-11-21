@@ -14,6 +14,7 @@ import MenuBookIcon from "@mui/icons-material/MenuBook";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import TuneIcon from "@mui/icons-material/Tune";
+import TelegramIcon from "@mui/icons-material/Telegram";
 import {
   Menu, useSidebarState, usePermissions, useLocation, type MenuProps,
 } from "react-admin";
@@ -310,15 +311,16 @@ export function ConsoleMenu(props: MenuProps) {
           badge="سیستم"
           defaultOpen
         >
-          <Menu.Item
-            to="/settings/default"
-            primaryText="تنظیمات پرداخت و تلگرام"
-            leftIcon={<TuneIcon sx={{ fontSize: 19, color: "#e11d48" }} />}
-          />
+          <Menu.ResourceItem name="settings" />
           <Menu.ResourceItem name="bank_accounts" />
+          <Menu.ResourceItem name="users" />
+          <Menu.Item
+            to="/users?tab=telegram"
+            primaryText="ربات و اعلان‌های تلگرام"
+            leftIcon={<TelegramIcon sx={{ fontSize: 19, color: "#0284c7" }} />}
+          />
           <Menu.ResourceItem name="packaging_options" />
           <Menu.ResourceItem name="product_badges" />
-          <Menu.ResourceItem name="users" />
           <Menu.ResourceItem name="auditLogs" />
         </MenuGroup>
       )}

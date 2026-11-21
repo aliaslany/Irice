@@ -324,11 +324,11 @@ function resources(role: AdminRole) {
         list={ReviewList} show={ReviewShow} edit={ReviewEdit} create={ReviewCreate} recordRepresentation="varietyNameFa" />,
     ] : []),
     ...(role === "admin" ? [
-      <Resource key="settings" name="settings" options={{ label: "تنظیمات فروشگاه و درگاه‌ها" }} icon={TuneIcon}
+      <Resource key="settings" name="settings" options={{ label: "تنظیمات روش‌های پرداخت" }} icon={PaymentsIcon}
         list={SettingsList} edit={SettingsEdit} recordRepresentation="id" />,
       <Resource key="bank_accounts" name="bank_accounts" options={{ label: "حساب‌های بانکی فروشگاه" }} icon={AccountBalanceIcon}
         list={BankAccountList} show={BankAccountShow} edit={BankAccountEdit} create={BankAccountCreate} recordRepresentation="accountHolder" />,
-      <Resource key="users" name="users" options={{ label: "حساب‌های مدیران" }} icon={ManageAccountsIcon}
+      <Resource key="users" name="users" options={{ label: "حساب‌های مدیران و ربات تلگرام" }} icon={ManageAccountsIcon}
         list={UserList} show={UserShow} edit={UserEdit} create={UserCreate} recordRepresentation="name" />,
       <Resource key="auditLogs" name="auditLogs" options={{ label: "سابقه تغییرات" }} icon={HistoryIcon}
         list={AuditList} show={AuditShow} recordRepresentation="action" />,

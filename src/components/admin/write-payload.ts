@@ -18,6 +18,19 @@ const writableFields: Record<string, readonly string[]> = {
   guides: ["slug", "title", "summary", "category", "content", "heroImageUrl", "galleryImageUrls", "sections", "relatedSlugs", "sortOrder", "isPublished"],
   shipping_methods: ["code", "titleFa", "subtitleFa", "badgeFa", "estimatedDays", "extraBaseFeeRial", "extraPerKgRial", "freeShippingThresholdRial", "isFreight", "isActive", "sortOrder"],
   shipping_zones: ["code", "labelFa", "provincesFa", "baseFeeRial", "perKgRial", "isActive", "sortOrder"],
+  settings: [
+    "onlinePaymentEnabled", "onlinePaymentTitleFa", "onlinePaymentDescriptionFa", "onlinePaymentMerchantId",
+    "onlinePaymentSandbox", "onlinePaymentMinAmountRial", "onlinePaymentMaxAmountRial",
+    "cardToCardEnabled", "cardToCardTitleFa", "cardToCardDescriptionFa", "cardToCardReservationHours",
+    "cardToCardMinAmountRial", "cardToCardMaxAmountRial",
+    "installmentsEnabled", "installmentsTitleFa", "installmentsDescriptionFa", "installmentsProvider",
+    "installmentsMinAmountRial", "installmentsMaxAmountRial",
+    "digipayClientId", "digipayClientSecret", "digipayUsername", "digipayPassword",
+    "digipaySellerId", "digipaySupplierId", "digipayCategoryId",
+    "telegramNotifyEnabled", "telegramBotToken", "telegramChatId",
+    "telegramNotifyOnNewOrder", "telegramNotifyOnPaid", "telegramNotifyOnReceiptUploaded", "telegramNotifyOnReturnRequest",
+    "telegramNewOrderTemplate", "telegramPaidTemplate", "telegramReceiptTemplate", "telegramReturnTemplate",
+  ],
 };
 
 export function adminUpdatePayload(resource: string, data: Record<string, unknown>): Record<string, unknown> {

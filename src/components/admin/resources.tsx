@@ -1,20 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { Alert, Box, Typography, Button, IconButton, Divider } from "@mui/material";
+import { useState, useEffect } from "react";
+import { Alert, Box, Typography, Button, IconButton, Divider, Tabs, Tab } from "@mui/material";
 import PrintIcon from "@mui/icons-material/Print";
 import PaymentIcon from "@mui/icons-material/Payment";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import CreditScoreIcon from "@mui/icons-material/CreditScore";
 import TelegramIcon from "@mui/icons-material/Telegram";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
   FormDataConsumer, FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
   SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout, TabbedForm,
   TextField, TextInput, Toolbar, TopToolbar, email, maxLength, minLength, number, required,
-  useCreate, useGetList, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
+  useCreate, useGetList, useLocation, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
+import { TelegramAdminSettings } from "./TelegramAdminSettings";
 import { ImageUploadInput } from "./ImageUploadInput";
 import { MultiImageUploadInput } from "./MultiImageUploadInput";
 import { MediaUploadInput, useMediaUploadPending } from "./MediaUploadInput";
@@ -958,18 +960,65 @@ export function CustomerEdit() {
 }
 
 export function UserList() {
-  return <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
-    filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
-    <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
-      <TextField source="name" label="نام" />
-      <TextField source="email" label="ایمیل" sx={mobileStyle} />
-      <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
-      <BooleanField source="isActive" label="فعال" />
-      <PersianDateField source="createdAt" label="تاریخ ایجاد" />
-      <DeletedStatusField />
-      <RowActionButtons />
-    </ResponsiveRows>
-  </List>;
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const isTelegramParam = searchParams.get("tab") === "telegram";
+  const [activeTab, setActiveTab] = useState<"users" | "telegram">(isTelegramParam ? "telegram" : "users");
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("tab") === "telegram") {
+      setActiveTab("telegram");
+    } else {
+      setActiveTab("users");
+    }
+  }, [location.search]);
+
+  return (
+    <Box sx={{ width: "100%" }}>
+      <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2, backgroundColor: "#ffffff", borderRadius: 2.5, px: 2, pt: 1, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+        <Tabs
+          value={activeTab}
+          onChange={(_, val) => setActiveTab(val)}
+          textColor="primary"
+          indicatorColor="primary"
+          aria-label="بخش حساب‌های مدیران و ربات تلگرام"
+        >
+          <Tab
+            value="users"
+            label="حساب‌های مدیران سامانه"
+            icon={<ManageAccountsIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem" }}
+          />
+          <Tab
+            value="telegram"
+            label="تنظیمات ربات و اعلان‌های تلگرام مدیران"
+            icon={<TelegramIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem", color: activeTab === "telegram" ? "#0284c7" : undefined }}
+          />
+        </Tabs>
+      </Box>
+
+      {activeTab === "users" ? (
+        <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
+          filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
+          <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
+            <TextField source="name" label="نام" />
+            <TextField source="email" label="ایمیل" sx={mobileStyle} />
+            <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
+            <BooleanField source="isActive" label="فعال" />
+            <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+            <DeletedStatusField />
+            <RowActionButtons />
+          </ResponsiveRows>
+        </List>
+      ) : (
+        <TelegramAdminSettings />
+      )}
+    </Box>
+  );
 }
 
 export function UserShow() {
@@ -1908,73 +1957,19 @@ export function BankAccountEdit() {
   </Edit>;
 }
 
-function TestTelegramButton() {
-  const [testing, setTesting] = useState(false);
-  const notify = useNotify();
-
-  const handleTest = async () => {
-    setTesting(true);
-    try {
-      const res = await fetch("/api/admin/settings/default/test_telegram", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        notify("پیام آزمایشی با موفقیت به ربات و چت تلگرام شما ارسال شد!", { type: "success" });
-      } else {
-        notify(data?.error?.message || data?.message || "خطا در ارسال پیام به تلگرام. لطفاً توکن ربات یا شناسه چت را بررسی نمایید.", { type: "error" });
-      }
-    } catch (e: any) {
-      notify("خطا در برقراری ارتباط: " + (e?.message || String(e)), { type: "error" });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  return (
-    <Box sx={{ mt: 2, mb: 1.5, p: 2, borderRadius: 2, backgroundColor: "rgba(37, 99, 235, 0.05)", border: "1px dashed #3b82f6" }}>
-      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5, color: "#1d4ed8" }}>
-        تست اتصال و صحه‌گذاری تنظیمات ربات
-      </Typography>
-      <Typography variant="body2" sx={{ color: "#475569", mb: 1.5, fontSize: "0.825rem" }}>
-        پس از ذخیره توکن ربات و شناسه چت، می‌توانید با زدن دکمه زیر یک پیام تستی به تلگرام خود ارسال کنید تا از صحت ارتباط مطمئن شوید.
-      </Typography>
-      <Button
-        variant="contained"
-        onClick={handleTest}
-        disabled={testing}
-        startIcon={<TelegramIcon />}
-        sx={{
-          backgroundColor: "#0284c7",
-          "&:hover": { backgroundColor: "#0369a1" },
-          borderRadius: 2,
-          px: 2.5,
-          py: 0.85,
-          fontWeight: 700,
-          boxShadow: "0 2px 8px rgba(2, 132, 199, 0.25)",
-        }}
-      >
-        {testing ? "در حال ارسال پیام آزمایشی به تلگرام…" : "ارسال پیام تست به تلگرام"}
-      </Button>
-    </Box>
-  );
-}
-
 export function SettingsList() {
   return (
-    <List title="تنظیمات فروشگاه و درگاه‌ها" actions={false} pagination={false} exporter={false}>
+    <List title="تنظیمات روش‌های پرداخت" actions={false} pagination={false} exporter={false}>
       <ResponsiveRows
-        primary={(r) => `تنظیمات جامع فروشگاه از دست`}
+        rowClick="edit"
+        primary={(r) => `تنظیمات روش‌های پرداخت فروشگاه از دست`}
         secondary={(r) => r.onlinePaymentEnabled ? "درگاه پرداخت آنلاین شاپرک: فعال" : "درگاه آنلاین: غیرفعال"}
       >
         <BooleanField source="onlinePaymentEnabled" label="درگاه آنلاین شاپرک" />
         <BooleanField source="cardToCardEnabled" label="کارت‌به‌کارت و واریز" />
         <BooleanField source="installmentsEnabled" label="خرید اقساطی دیجی‌پی" />
-        <BooleanField source="telegramNotifyEnabled" label="اعلان ربات تلگرام" />
         <PersianDateField source="updatedAt" label="آخرین به‌روزرسانی" />
-        <EditButton label="ویرایش تنظیمات" />
+        <EditButton label="ویرایش تنظیمات پرداخت" />
       </ResponsiveRows>
     </List>
   );
@@ -1982,8 +1977,8 @@ export function SettingsList() {
 
 export function SettingsEdit() {
   return (
-    <Edit title="تنظیمات روش‌های پرداخت و ربات تلگرام" id="default" mutationMode="pessimistic">
-      <TabbedForm toolbar={<Toolbar><SaveButton label="ذخیره تنظیمات فروشگاه" /></Toolbar>}>
+    <Edit title="تنظیمات روش‌های پرداخت" id="default" mutationMode="pessimistic" actions={false}>
+      <TabbedForm syncWithLocation={false} toolbar={<Toolbar><SaveButton label="ذخیره تنظیمات پرداخت" /></Toolbar>}>
         {/* ۱. درگاه پرداخت آنلاین شاپرک */}
         <TabbedForm.Tab label="درگاه آنلاین شاپرک" icon={<PaymentIcon />}>
           <Box sx={{ maxWidth: 800, py: 1 }}>
@@ -2049,46 +2044,6 @@ export function SettingsEdit() {
               <TextInput source="digipaySupplierId" label="شناسه تأمین‌کننده (Supplier ID)" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
             </Box>
             <TextInput source="digipayCategoryId" label="شناسه دسته‌بندی کالا (Category ID)" sx={{ mt: 2 }} fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
-          </Box>
-        </TabbedForm.Tab>
-
-        {/* ۴. اطلاع‌رسانی ربات تلگرام */}
-        <TabbedForm.Tab label="ربات تلگرام و اعلان‌ها" icon={<TelegramIcon />}>
-          <Box sx={{ maxWidth: 800, py: 1 }}>
-            <Alert severity="info" sx={{ mb: 3 }}>
-              ارسال خودکار و لحظه‌ای پیام به ربات یا کانال شخصی تلگرام شما به محض ثبت سفارش جدید، پرداخت موفق، بارگذاری فیش کارت‌به‌کارت و درخواست مرجوعی.
-            </Alert>
-            <BooleanInput source="telegramNotifyEnabled" label="فعال‌سازی سیستم اطلاع‌رسانی تلگرام" defaultValue={false} />
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1.2fr 0.8fr" }, gap: 2, mt: 1 }}>
-              <TextInput source="telegramBotToken" label="توکن ربات تلگرام (Bot Token)" helperText="توکن ارائه‌شده توسط @BotFather" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
-              <TextInput source="telegramChatId" label="شناسه چت یا کانال (Chat ID)" helperText="شناسه عددی اکانت یا @channel_id" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
-            </Box>
-
-            <TestTelegramButton />
-
-            <Divider sx={{ my: 3 }} />
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5, color: "#1e3a8a" }}>
-              رویدادهای فعال برای ارسال به تلگرام
-            </Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1 }}>
-              <BooleanInput source="telegramNotifyOnNewOrder" label="ثبت سفارش جدید" defaultValue={true} />
-              <BooleanInput source="telegramNotifyOnPaid" label="پرداخت موفق سفارش" defaultValue={true} />
-              <BooleanInput source="telegramNotifyOnReceiptUploaded" label="بارگذاری فیش کارت‌به‌کارت" defaultValue={true} />
-              <BooleanInput source="telegramNotifyOnReturnRequest" label="ثبت درخواست مرجوعی" defaultValue={true} />
-            </Box>
-
-            <Divider sx={{ my: 3 }} />
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1, color: "#1e3a8a" }}>
-              قالب‌های پیام تلگرام (Templates)
-            </Typography>
-            <Typography variant="caption" sx={{ color: "#64748b", mb: 2, display: "block" }}>
-              متغیرهای مجاز: {"{orderNumber}"}، {"{customerName}"}، {"{mobile}"}، {"{totalAmount}"}، {"{paymentMethod}"}، {"{shippingMethod}"}، {"{destination}"}، {"{itemsSummary}"}، {"{date}"}، {"{refId}"}، {"{trackingCode}"}، {"{cardLastFour}"}، {"{receiptNote}"}، {"{reason}"}
-            </Typography>
-
-            <TextInput source="telegramNewOrderTemplate" label="قالب پیام سفارش جدید" multiline minRows={5} fullWidth />
-            <TextInput source="telegramPaidTemplate" label="قالب پیام پرداخت موفق" multiline minRows={4} fullWidth />
-            <TextInput source="telegramReceiptTemplate" label="قالب پیام ثبت فیش کارت‌به‌کارت" multiline minRows={4} fullWidth />
-            <TextInput source="telegramReturnTemplate" label="قالب پیام درخواست مرجوعی" multiline minRows={3} fullWidth />
           </Box>
         </TabbedForm.Tab>
       </TabbedForm>
