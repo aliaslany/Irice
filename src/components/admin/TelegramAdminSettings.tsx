@@ -25,6 +25,7 @@ interface TelegramSettingsState {
   telegramNotifyEnabled: boolean;
   telegramBotToken: string;
   telegramChatId: string;
+  telegramApiUrl: string;
   telegramNotifyOnNewOrder: boolean;
   telegramNotifyOnPaid: boolean;
   telegramNotifyOnReceiptUploaded: boolean;
@@ -45,6 +46,7 @@ export function TelegramAdminSettings() {
     telegramNotifyEnabled: false,
     telegramBotToken: "",
     telegramChatId: "",
+    telegramApiUrl: "",
     telegramNotifyOnNewOrder: true,
     telegramNotifyOnPaid: true,
     telegramNotifyOnReceiptUploaded: true,
@@ -70,6 +72,7 @@ export function TelegramAdminSettings() {
             telegramNotifyEnabled: Boolean(data.telegramNotifyEnabled),
             telegramBotToken: data.telegramBotToken || "",
             telegramChatId: data.telegramChatId || "",
+            telegramApiUrl: data.telegramApiUrl || "",
             telegramNotifyOnNewOrder: data.telegramNotifyOnNewOrder !== false,
             telegramNotifyOnPaid: data.telegramNotifyOnPaid !== false,
             telegramNotifyOnReceiptUploaded: data.telegramNotifyOnReceiptUploaded !== false,
@@ -102,6 +105,7 @@ export function TelegramAdminSettings() {
           telegramNotifyEnabled: state.telegramNotifyEnabled,
           telegramBotToken: state.telegramBotToken.trim() || null,
           telegramChatId: state.telegramChatId.trim() || null,
+          telegramApiUrl: state.telegramApiUrl.trim() || null,
           telegramNotifyOnNewOrder: state.telegramNotifyOnNewOrder,
           telegramNotifyOnPaid: state.telegramNotifyOnPaid,
           telegramNotifyOnReceiptUploaded: state.telegramNotifyOnReceiptUploaded,
@@ -133,7 +137,11 @@ export function TelegramAdminSettings() {
       const res = await fetch("/api/admin/settings/default/test_telegram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          botToken: state.telegramBotToken.trim() || undefined,
+          chatId: state.telegramChatId.trim() || undefined,
+          telegramApiUrl: state.telegramApiUrl.trim() || undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -223,6 +231,18 @@ export function TelegramAdminSettings() {
               helperText="شناسه عددی کاربری (مثلاً 987654321) یا آیدی کانال با @ (مثلاً @irice_orders)"
               value={state.telegramChatId}
               onChange={(e) => setState((prev) => ({ ...prev, telegramChatId: e.target.value }))}
+              slotProps={{ htmlInput: { dir: "ltr" } }}
+              size="small"
+            />
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <TextField
+              fullWidth
+              label="آدرس پروکسی معکوس تلگرام (Telegram API Base URL) - اختیاری مخصوص سرور ایران"
+              placeholder="https://api.telegram.org یا آدرس Cloudflare Worker"
+              helperText="در صورتی که سرور در داخل ایران باشد و api.telegram.org مسدود باشد، می‌توانید آدرس یک ورکر کلودفلر یا Reverse Proxy (مثلاً https://tg.example.workers.dev) را در اینجا وارد نمایید. در صورت خالی بودن، به طور پیش‌فرض https://api.telegram.org استفاده می‌شود."
+              value={state.telegramApiUrl}
+              onChange={(e) => setState((prev) => ({ ...prev, telegramApiUrl: e.target.value }))}
               slotProps={{ htmlInput: { dir: "ltr" } }}
               size="small"
             />

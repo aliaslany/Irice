@@ -6,7 +6,7 @@ import { createAdminAccount, updateAdminAccount } from "./accounts";
 import type { AdminAction } from "./access";
 import {
   consoleResource, consoleId, consoleBody, listOptions, validated, emptyActionSchema, returnActionSchema,
-  fulfillOrderActionSchema, resendSmsActionSchema, paymentVerificationActionSchema,
+  fulfillOrderActionSchema, resendSmsActionSchema, paymentVerificationActionSchema, testTelegramActionSchema,
   ValidationErrorWithIssues, formatZodErrorsForReactAdmin,
 } from "./console-validation";
 import {
@@ -214,15 +214,19 @@ export async function handleConsoleAction(request: Request, rawResource: string,
         ? await verifyConsolePayment(id, actor, verification)
         : await verifyConsolePayment(id, actor);
     } else if (resource === "settings") {
-      validated(emptyActionSchema, input);
+      const actionPayload = validated(testTelegramActionSchema, input);
       const { sendTelegramMessage } = await import("../notifications/telegram");
       const testMsg = "🌾 *تست اتصال به تلگرام از دست*\n\n" +
         "✅ اتصال ربات تلگرام با پنل مدیریت با موفقیت برقرار شد!\n" +
-        "اعلان‌های سفارشات جدید و پرداخت‌ها به این کانال/چت ارسال خواهند شد.\n\n" +
+        "اعلان‌های سفارشات جدید و پرداخت‌ها به این شناسه ارسال خواهند شد.\n\n" +
         "⏰ زمان: " + new Date().toLocaleString("fa-IR");
-      const result = await sendTelegramMessage(testMsg);
+      const result = await sendTelegramMessage(testMsg, {
+        botToken: actionPayload.botToken,
+        chatId: actionPayload.chatId,
+        telegramApiUrl: actionPayload.telegramApiUrl,
+      });
       if (!result.success) {
-        throw new DomainError("VALIDATION", result.error || "خطا در ارسال پیام به تلگرام");
+        throw new DomainError("VALIDATION", result.error || "خطا در ارسال پیام به تلگرام", {}, result.error);
       }
       data = { success: true, message: "پیام تستی با موفقیت به تلگرام ارسال شد." };
     } else {

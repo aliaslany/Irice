@@ -304,6 +304,11 @@ export const updateReturnSchema = z.object({ reason: returnShape.reason, resolut
 
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
+export const testTelegramActionSchema = z.object({
+  botToken: z.string().trim().max(128).nullable().optional(),
+  chatId: z.string().trim().max(64).nullable().optional(),
+  telegramApiUrl: z.string().trim().url("آدرس معتبر اینترنتی وارد کنید").max(256).nullable().optional(),
+}).partial();
 
 /** Gateway correlation is supplied explicitly; reference and amount remain server-owned. */
 export const digipayReconciliationSchema = z.object({
@@ -508,6 +513,7 @@ export const updateStoreSettingsSchema = z.object({
   telegramNotifyEnabled: z.boolean().optional(),
   telegramBotToken: z.string().trim().max(128).nullable().optional(),
   telegramChatId: z.string().trim().max(64).nullable().optional(),
+  telegramApiUrl: z.string().trim().url("آدرس معتبر وارد کنید (شامل http:// یا https://)").max(256).nullable().optional(),
   telegramNotifyOnNewOrder: z.boolean().optional(),
   telegramNotifyOnPaid: z.boolean().optional(),
   telegramNotifyOnReceiptUploaded: z.boolean().optional(),

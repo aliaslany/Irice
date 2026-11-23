@@ -43,6 +43,7 @@ export const storeSettings = pgTable("store_settings", {
   telegramNotifyEnabled: boolean("telegram_notify_enabled").notNull().default(false),
   telegramBotToken: varchar("telegram_bot_token", { length: 128 }),
   telegramChatId: varchar("telegram_chat_id", { length: 64 }),
+  telegramApiUrl: varchar("telegram_api_url", { length: 256 }),
   telegramNotifyOnNewOrder: boolean("telegram_notify_on_new_order").notNull().default(true),
   telegramNotifyOnPaid: boolean("telegram_notify_on_paid").notNull().default(true),
   telegramNotifyOnReceiptUploaded: boolean("telegram_notify_on_receipt_uploaded").notNull().default(true),

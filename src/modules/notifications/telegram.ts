@@ -61,18 +61,23 @@ function renderTemplate(template: string, vars: Record<string, string>): string 
 
 export async function sendTelegramMessage(
   text: string,
-  overrideConfig?: { botToken?: string | null; chatId?: string | null },
+  overrideConfig?: { botToken?: string | null | undefined; chatId?: string | null | undefined; telegramApiUrl?: string | null | undefined },
 ): Promise<{ success: boolean; error?: string }> {
+  let baseUrl = "https://api.telegram.org";
   try {
     const settings = await getStoreSettings();
     const token = overrideConfig?.botToken || settings.telegramBotToken;
     const chatId = overrideConfig?.chatId || settings.telegramChatId;
+    const rawUrl = overrideConfig?.telegramApiUrl || settings.telegramApiUrl;
+    if (rawUrl && rawUrl.trim().length > 0) {
+      baseUrl = rawUrl.trim().replace(/\/+$/, "");
+    }
 
     if (!token || !chatId) {
       return { success: false, error: "توکن ربات یا شناسه چت تنظیم نشده است." };
     }
 
-    const endpoint = `https://api.telegram.org/bot${token.trim()}/sendMessage`;
+    const endpoint = `${baseUrl}/bot${token.trim()}/sendMessage`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -95,7 +100,13 @@ export async function sendTelegramMessage(
     return { success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { success: false, error: `عدم امکان برقراری ارتباط با تلگرام: ${message}` };
+    const isTimeoutOrAborted = message.includes("abort") || message.includes("timeout") || message.includes("ETIMEDOUT") || message.includes("ECONNREFUSED");
+    const isConnectionFailure = isTimeoutOrAborted || message.includes("fetch failed");
+    let errorDetail = `عدم امکان برقراری ارتباط با تلگرام: ${message}`;
+    if (isConnectionFailure && baseUrl.includes("api.telegram.org")) {
+      errorDetail += " (علت احتمالی: سرور در ایران قرار دارد و api.telegram.org فیلتر است. لطفاً در فیلد «آدرس پروکسی معکوس»، یک آدرس Cloudflare Worker یا پروکسی ثبت کنید).";
+    }
+    return { success: false, error: errorDetail };
   }
 }
 

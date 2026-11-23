@@ -56,6 +56,32 @@ describe("telegram notifications", () => {
     );
   });
 
+  it("uses custom telegramApiUrl when provided in override or settings", async () => {
+    vi.spyOn(storeSettingsModule, "getStoreSettings").mockResolvedValueOnce({
+      telegramBotToken: null,
+      telegramChatId: null,
+      telegramNotifyEnabled: true,
+    } as any);
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await sendTelegramMessage("test message", {
+      botToken: "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
+      chatId: "987654321",
+      telegramApiUrl: "https://my-proxy.workers.dev",
+    });
+
+    expect(result.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://my-proxy.workers.dev/bot123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11/sendMessage",
+      expect.anything()
+    );
+  });
+
   it("formats order placed message with template placeholders", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,

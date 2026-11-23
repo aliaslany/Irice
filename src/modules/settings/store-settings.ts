@@ -87,6 +87,7 @@ export async function getStoreSettings(): Promise<StoreSettings> {
     telegramNotifyEnabled: false,
     telegramBotToken: null,
     telegramChatId: null,
+    telegramApiUrl: null,
     telegramNotifyOnNewOrder: true,
     telegramNotifyOnPaid: true,
     telegramNotifyOnReceiptUploaded: true,

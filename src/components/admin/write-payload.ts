@@ -27,7 +27,7 @@ const writableFields: Record<string, readonly string[]> = {
     "installmentsMinAmountRial", "installmentsMaxAmountRial",
     "digipayClientId", "digipayClientSecret", "digipayUsername", "digipayPassword",
     "digipaySellerId", "digipaySupplierId", "digipayCategoryId",
-    "telegramNotifyEnabled", "telegramBotToken", "telegramChatId",
+    "telegramNotifyEnabled", "telegramBotToken", "telegramChatId", "telegramApiUrl",
     "telegramNotifyOnNewOrder", "telegramNotifyOnPaid", "telegramNotifyOnReceiptUploaded", "telegramNotifyOnReturnRequest",
     "telegramNewOrderTemplate", "telegramPaidTemplate", "telegramReceiptTemplate", "telegramReturnTemplate",
   ],
