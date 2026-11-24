@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Single-SSH-connection deployment script for Irice updates:
+# 1. Packages all updated files + remote_apply.sh as tar.gz
+# 2. Streams directly over SSH stdin to extract & execute remote_apply.sh
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+echo "=== [1/2] Packaging & streaming updated files to VPS via single SSH session ==="
+tar -C "$REPO_DIR" -czf - \
+  package.json \
+  pnpm-lock.yaml \
+  drizzle/0021_telegram_api_url.sql \
+  drizzle/0022_admin_corporate_mail.sql \
+  deploy/setup-mail.sh \
+  deploy/deploy_patch.sh \
+  deploy/remote_apply.sh \
+  src/globals/config.ts \
+  src/globals/errors.ts \
+  src/db/schema/index.ts \
+  src/db/schema/mail.ts \
+  src/db/schema/settings.ts \
+  src/modules/analytics \
+  src/modules/mail \
+  src/modules/admin/access.ts \
+  src/modules/admin/console-api.ts \
+  src/modules/admin/console-data.ts \
+  src/modules/admin/console-validation.ts \
+  src/modules/catalog/queries.ts \
+  src/modules/notifications/telegram.ts \
+  src/modules/notifications/telegram.test.ts \
+  src/modules/settings/store-settings.ts \
+  src/modules/shipping/queries.ts \
+  src/components/AddToCartButton.tsx \
+  src/components/AnalyticsTracker.tsx \
+  src/components/admin/AdminConsole.tsx \
+  src/components/admin/ConsoleMenu.tsx \
+  src/components/admin/TelegramAdminSettings.tsx \
+  src/components/admin/resources.tsx \
+  src/components/admin/write-payload.ts \
+  src/app/layout.tsx \
+  src/app/page.tsx \
+  src/app/cart \
+  "src/app/rice/[slug]/page.tsx" \
+  src/app/checkout/OtpLogin.tsx \
+  src/app/checkout/CheckoutForm.tsx \
+  "src/app/orders/[id]/page.tsx" \
+  src/app/admin/AdminNav.tsx \
+  src/app/admin/mail \
+  src/app/api/admin/mail \
+  src/app/api/mail | ssh -o BatchMode=yes -o ConnectTimeout=20 myvps "tar -xzf - -C /opt/irice/app && bash /opt/irice/app/deploy/remote_apply.sh"

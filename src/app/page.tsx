@@ -9,6 +9,15 @@ import { HomeGallerySection } from "../components/HomeGallerySection";
 
 export const revalidate = 300;
 
+async function safePaymentSettings() {
+  try {
+    const { getStorePaymentSettings } = await import("../modules/settings/store-settings");
+    return await getStorePaymentSettings();
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   const names = (await listVarietyCards()).map(({ variety }) => variety.nameFa);
   const listed = names.length > 0 ? `${names.join("، ")} — ` : "";
@@ -30,9 +39,10 @@ interface HomePageProps {
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = searchParams ? await searchParams : {};
-  const [allCards, galleryItems] = await Promise.all([
+  const [allCards, galleryItems, paymentSettings] = await Promise.all([
     listVarietyCards(),
     getPublishedHomeGallery(),
+    safePaymentSettings(),
   ]);
 
   // Filter based on search query or category tabs
@@ -102,7 +112,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </div>
       ) : (
         <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map(({ variety, fromPricePerKgRial, minPackPriceRial, availablePackSizesG, latestHarvestYear, inStock }) => (
+          {cards.map(({ variety, fromPricePerKgRial, minPackPriceRial, maxPackPriceRial, availablePackSizesG, latestHarvestYear, inStock }) => {
+            const inst = paymentSettings?.installments;
+            const referencePackPrice = maxPackPriceRial ?? minPackPriceRial;
+            const qualifiesInstallment = Boolean(
+              inst?.enabled &&
+              inStock &&
+              referencePackPrice !== null &&
+              (inst.minAmountRial == null || referencePackPrice >= inst.minAmountRial) &&
+              (inst.maxAmountRial == null || referencePackPrice <= inst.maxAmountRial)
+            );
+            return (
             <li key={variety.id} className="h-full">
               <a
                 href={`/rice/${variety.slug}`}
@@ -188,6 +208,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                           <span className="block text-[10px] text-muted">
                             هر کیلو <Price amountRial={fromPricePerKgRial} />
                           </span>
+                          {qualifiesInstallment && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 border border-sky-200/80">
+                              💳 اقساطی ۴ قسطه
+                            </span>
+                          )}
                         </>
                       ) : (
                         <span className="text-xs font-semibold text-danger">اتمام موجودی</span>
@@ -202,7 +227,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 </div>
               </a>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 

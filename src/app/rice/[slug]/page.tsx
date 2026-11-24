@@ -17,9 +17,21 @@ import {
   withinMetaLength,
 } from "../../../modules/seo/structured-data";
 import { JsonLd } from "../../../components/JsonLd";
+import { AnalyticsTracker } from "../../../components/AnalyticsTracker";
+import { pointsForOrder } from "../../../modules/loyalty/points";
+import { rial } from "../../../globals/money";
 import { getCurrentCustomer } from "../../lib/session";
 import { ReviewForm } from "./ReviewForm";
 import { SITE_URL } from "../../../globals/site";
+
+async function safePaymentSettings() {
+  try {
+    const { getStorePaymentSettings } = await import("../../../modules/settings/store-settings");
+    return await getStorePaymentSettings();
+  } catch {
+    return null;
+  }
+}
 
 export const revalidate = 300;
 
@@ -109,13 +121,15 @@ export default async function VarietyPage({ params }: PageProps) {
   }).sort((a, b) => a.packSizeG - b.packSizeG);
   const sampleSku = availableSkus.find((sku) => sku.packSizeG < 1000);
 
-  const [reviewSummary, reviewList, customer, badges] = await Promise.all([
+  const [reviewSummary, reviewList, customer, badges, paymentSettings] = await Promise.all([
     getVarietyReviewSummary(variety.id),
     listVarietyReviews(variety.id),
     getCurrentCustomer(),
     getActiveProductBadges(),
+    safePaymentSettings(),
   ]);
   const canSubmitReview = customer ? await canReview(customer.id, variety.id) : false;
+  const minSkuPriceRial = availableSkus.length > 0 ? Math.min(...availableSkus.map((s) => s.priceRial)) : null;
 
   const attributes = Object.entries(variety.attributes ?? {});
   const descriptionParagraphs = (variety.descriptionFa ?? "")
@@ -125,6 +139,17 @@ export default async function VarietyPage({ params }: PageProps) {
 
   return (
     <>
+      <AnalyticsTracker
+        type="view_item"
+        item={{
+          item_id: variety.slug,
+          item_name: variety.nameFa,
+          item_category: "برنج ایرانی",
+          price: minSkuPriceRial ?? undefined,
+          quantity: 1,
+        }}
+        valueRial={minSkuPriceRial}
+      />
       <JsonLd data={productLd({ siteUrl: SITE_URL, variety, lots, reviewSummary, reviews: reviewList })} />
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
@@ -184,6 +209,14 @@ export default async function VarietyPage({ params }: PageProps) {
                 const isSample = sku.packSizeG < 1000;
                 const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
                 const isFamilyValue = sku.packSizeG >= 10000;
+                const earnPoints = pointsForOrder(rial(sku.priceRial));
+                const inst = paymentSettings?.installments;
+                const qualifiesInstallment = Boolean(
+                  inst?.enabled &&
+                  (inst.minAmountRial == null || sku.priceRial >= inst.minAmountRial) &&
+                  (inst.maxAmountRial == null || sku.priceRial <= inst.maxAmountRial),
+                );
+                const quarterlyRial = qualifiesInstallment ? rial(Math.ceil(sku.priceRial / 4)) : null;
 
                 return (
                   <li
@@ -217,10 +250,22 @@ export default async function VarietyPage({ params }: PageProps) {
                         <Price amountRial={sku.priceRial} className="text-xl font-extrabold text-brand-strong" />
                       </div>
 
-                      <div className="text-xs text-muted mb-3 flex items-center justify-center gap-1">
+                      <div className="text-xs text-muted mb-2 flex items-center justify-center gap-1">
                         <span>نرخ هر کیلوگرم:</span>
                         <Price amountRial={perKg} className="font-semibold text-ink" />
                       </div>
+
+                      {quarterlyRial !== null && (
+                        <div className="mb-2 rounded-lg border border-sky-200 bg-sky-50/70 px-2 py-1 text-[10px] font-semibold text-sky-900">
+                          💳 یا ۴ قسط ماهانه <Price amountRial={quarterlyRial} />
+                        </div>
+                      )}
+
+                      {earnPoints > 0 && (
+                        <div className="mb-2 text-[10px] font-medium text-brand">
+                          +{toPersianDigits(String(earnPoints))} امتیاز باشگاه مشتریان
+                        </div>
+                      )}
 
                       {isSample && (
                         <p className="mb-3 text-[11px] text-accent font-medium leading-tight">
@@ -234,6 +279,8 @@ export default async function VarietyPage({ params }: PageProps) {
                         varietyId={variety.id}
                         varietyName={variety.nameFa}
                         packSizeG={sku.packSizeG}
+                        unitPriceRial={sku.priceRial}
+                        varietySlug={variety.slug}
                       />
                     </div>
                   </li>

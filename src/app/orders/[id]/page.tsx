@@ -13,6 +13,7 @@ import { checkReturnEligibility } from "../../../modules/returns/eligibility";
 import { getReturnRequestForOrder } from "../../../modules/returns/returns";
 import { ReturnRequestForm } from "./ReturnRequestForm";
 import { RetryPaymentButton } from "./RetryPaymentButton";
+import { AnalyticsTracker } from "../../../components/AnalyticsTracker";
 
 export const metadata: Metadata = { title: "جزئیات سفارش", robots: { index: false } };
 
@@ -78,6 +79,23 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {order.paidAt && (
+        <AnalyticsTracker
+          type="purchase"
+          transactionId={order.id}
+          orderNumber={order.orderNumber}
+          valueRial={order.totalRial}
+          shippingRial={order.shippingFeeRial}
+          items={lines.map((line) => ({
+            item_id: line.varietyId,
+            item_name: `برنج ایرانی ${line.packSizeG / 1000}kg`,
+            item_category: "برنج ایرانی",
+            item_variant: `${line.packSizeG}g`,
+            price: line.unitPriceRial,
+            quantity: line.packs,
+          }))}
+        />
+      )}
       {(payment === "start_failed" || payment === "verification_failed")
         && (order.status === "pending_payment" || order.status === "payment_failed") && (
         <div role="alert" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-stone-800">

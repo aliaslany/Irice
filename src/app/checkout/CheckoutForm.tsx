@@ -13,6 +13,7 @@ import type { PublicBankAccount } from "../../modules/payments/bank-accounts";
 import type { StorePaymentSettingsSummary } from "../../modules/settings/store-settings";
 import { SUPPORT_CONTACTS } from "../../modules/support/contacts";
 import { toLatinDigits } from "../../globals/digits";
+import { trackAddPaymentInfo, trackBeginCheckout } from "../../modules/analytics/gtag";
 
 export interface CheckoutAddress {
   id: string;
@@ -122,6 +123,7 @@ export function CheckoutForm({
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const couponRequest = useRef(0);
+  const trackedBeginCheckoutForCart = useRef<string | null>(null);
 
   const isPickup = deliveryMethod === "pickup";
   const itemsKey = `${cartId}:${deliveryMethod}:${isPickup ? selectedPickupLocationId : ""}`;
@@ -132,6 +134,23 @@ export function CheckoutForm({
   const maxDiscountRial = itemsQuote?.maxDiscountRial ?? 0;
   const shippingKey = `${itemsKey}:${addressId}:${shippingMethod}:${subtotalRial}:${totalWeightG}`;
   const shipping = shippingForKey === shippingKey ? shippingResult : null;
+
+  useEffect(() => {
+    if (!itemsQuote || trackedBeginCheckoutForCart.current === cartId) return;
+    trackedBeginCheckoutForCart.current = cartId;
+    trackBeginCheckout(
+      itemsQuote.lines.map((line) => ({
+        item_id: line.lotCode,
+        item_name: line.varietyNameFa,
+        item_category: "برنج ایرانی",
+        item_variant: `${line.packSizeG}g`,
+        price: line.unitPriceRial,
+        quantity: line.packs,
+      })),
+      subtotalRial,
+      appliedCoupon?.code,
+    );
+  }, [cartId, itemsQuote, subtotalRial, appliedCoupon?.code]);
 
   // Payment method and offline card-to-card state
   const initialPaymentMethod: "online" | "digipay" | "card_to_card" = isOnlineActive
@@ -286,6 +305,21 @@ export function CheckoutForm({
   async function handleSubmit(formData: FormData) {
     if (!canSubmit) return;
     setError(null);
+    if (itemsQuote) {
+      trackAddPaymentInfo(
+        paymentMethod,
+        totalRial,
+        itemsQuote.lines.map((line) => ({
+          item_id: line.lotCode,
+          item_name: line.varietyNameFa,
+          item_category: "برنج ایرانی",
+          item_variant: `${line.packSizeG}g`,
+          price: line.unitPriceRial,
+          quantity: line.packs,
+        })),
+        appliedCoupon?.code,
+      );
+    }
     setIsNavigatingToGateway(true);
     try {
       const result = await placeOrderAction(formData);

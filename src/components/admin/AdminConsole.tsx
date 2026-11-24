@@ -28,6 +28,7 @@ import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import TuneIcon from "@mui/icons-material/Tune";
+import EmailIcon from "@mui/icons-material/Email";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -229,6 +230,24 @@ function ConsoleAppBar(props: AppBarProps) {
   return (
     <AppBar {...props} sx={{ backgroundColor: "#1c3822" }}>
       <TitlePortal />
+      <Button
+        color="inherit"
+        href="/admin/mail"
+        startIcon={<EmailIcon sx={{ fontSize: 18 }} />}
+        sx={{
+          flexShrink: 0,
+          mx: 0.5,
+          borderRadius: 2,
+          border: "1px solid rgba(194, 136, 52, 0.55)",
+          px: 1.5,
+          py: 0.5,
+          fontSize: "0.8rem",
+          backgroundColor: "rgba(194, 136, 52, 0.18)",
+          "&:hover": { backgroundColor: "rgba(194, 136, 52, 0.32)" },
+        }}
+      >
+        <span>ایمیل سازمانی</span>
+      </Button>
       <Button
         color="inherit"
         href="/"

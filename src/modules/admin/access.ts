@@ -13,6 +13,7 @@ const READ: readonly AdminAction[] = ["list", "show"];
 const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   admin: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     varieties: [...READ, "create", "edit", "delete"],
     lots: [...READ, "create", "edit", "delete"],
     skus: [...READ, "create", "edit", "delete"],
@@ -37,6 +38,7 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   },
   content: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     varieties: [...READ, "create", "edit"],
     lots: [...READ, "create", "edit"],
     skus: [...READ, "create", "edit"],
@@ -50,6 +52,7 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   },
   orders: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     orders: [...READ, "create", "edit", "fulfill"],
     returns: [...READ, "create", "edit", "approve", "reject"],
     customers: [...READ, "create", "edit"],
@@ -61,6 +64,7 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   },
   finance: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     orders: [...READ, "create", "edit"],
     payments: [...READ, "create", "edit", "verify"],
     customers: READ,

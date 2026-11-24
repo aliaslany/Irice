@@ -47,6 +47,8 @@ export interface VarietyCard {
   fromPricePerKgRial: number | null;
   /** Starting price for the smallest sellable pack, or null if none. */
   minPackPriceRial: number | null;
+  /** Highest price among sellable packs (used for installment eligibility display), or null if none. */
+  maxPackPriceRial?: number | null | undefined;
   /** Available pack sizes in grams (e.g. [5000, 10000]). */
   availablePackSizesG: number[];
   /** Newest harvest year in stock — the freshness signal on the card. */
@@ -61,6 +63,7 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
       variety: varieties,
       fromPricePerKgRial: sql<string | null>`min(${lots.pricePerKgRial}) filter (where ${skus.id} is not null)`,
       minPackPriceRial: sql<string | null>`min(${skus.priceRial})`,
+      maxPackPriceRial: sql<string | null>`max(${skus.priceRial})`,
       packSizesAgg: sql<string | null>`string_agg(distinct ${skus.packSizeG}::text, ',')`,
       latestHarvestYear: sql<string | null>`max(${lots.harvestYear})`,
       sellableSkus: sql<string>`count(distinct ${skus.id})`,
@@ -77,6 +80,7 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
     // Postgres returns bigint aggregates as strings; coerce at the boundary.
     fromPricePerKgRial: row.fromPricePerKgRial === null ? null : Number(row.fromPricePerKgRial),
     minPackPriceRial: row.minPackPriceRial === null ? null : Number(row.minPackPriceRial),
+    maxPackPriceRial: row.maxPackPriceRial === null ? null : Number(row.maxPackPriceRial),
     availablePackSizesG: row.packSizesAgg
       ? row.packSizesAgg
           .split(",")

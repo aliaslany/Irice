@@ -16,6 +16,7 @@ import FactCheckIcon from "@mui/icons-material/FactCheck";
 import TuneIcon from "@mui/icons-material/Tune";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import PaymentsIcon from "@mui/icons-material/Payments";
+import EmailIcon from "@mui/icons-material/Email";
 import {
   Menu, useSidebarState, usePermissions, useLocation, type MenuProps,
 } from "react-admin";
@@ -199,7 +200,7 @@ export function ConsoleMenu(props: MenuProps) {
 
   return (
     <Menu {...props} sx={{ py: 1.25, px: 0.5 }}>
-      {/* 1. داشبورد کلان */}
+      {/* 1. داشبورد کلان و ایمیل سازمانی */}
       <Box sx={{ mx: 1, mb: 0.5 }}>
         <Menu.DashboardItem
           primaryText="داشبورد و آمار"
@@ -219,6 +220,31 @@ export function ConsoleMenu(props: MenuProps) {
             },
           }}
         />
+        <ListItemButton
+          component="a"
+          href="/admin/mail"
+          sx={{
+            borderRadius: 2.5,
+            py: 0.85,
+            px: 1.25,
+            mt: 0.35,
+            color: "#1c3822",
+            backgroundColor: "rgba(194, 136, 52, 0.1)",
+            border: "1px solid rgba(194, 136, 52, 0.25)",
+            "&:hover": { backgroundColor: "rgba(194, 136, 52, 0.2)" },
+          }}
+        >
+          <ListItemIcon sx={{ minWidth: 36, color: "#9c6b1c" }}>
+            <EmailIcon sx={{ fontSize: 20 }} />
+          </ListItemIcon>
+          <ListItemText
+            primary={
+              <Typography component="span" sx={{ fontSize: "0.82rem", fontWeight: 750 }}>
+                ایمیل سازمانی (@azdast.ir)
+              </Typography>
+            }
+          />
+        </ListItemButton>
       </Box>
 
       <Divider sx={{ my: 0.75, mx: 1.5, borderColor: "#e4dfd4" }} />

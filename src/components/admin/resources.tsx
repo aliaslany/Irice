@@ -1002,7 +1002,25 @@ export function UserList() {
       </Box>
 
       {activeTab === "users" ? (
-        <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
+        <Box>
+          <Alert
+            severity="info"
+            sx={{ mb: 2, borderRadius: 2.5, alignItems: "center" }}
+            action={
+              <Button
+                href="/admin/mail"
+                variant="contained"
+                size="small"
+                color="primary"
+                sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+              >
+                ورود به صندوق ایمیل سازمانی (@azdast.ir)
+              </Button>
+            }
+          >
+            برای ساخت ایمیل سازمانی مدیران (<code dir="ltr">something@azdast.ir</code>)، مشاهده پیام‌های ورودی/خروجی و دریافت تنظیمات IMAP/SMTP موبایل و کامپیوتر وارد بخش ایمیل سازمانی شوید.
+          </Alert>
+          <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
           filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
           <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
             <TextField source="name" label="نام" />
@@ -1014,6 +1032,7 @@ export function UserList() {
             <RowActionButtons />
           </ResponsiveRows>
         </List>
+        </Box>
       ) : (
         <TelegramAdminSettings />
       )}
