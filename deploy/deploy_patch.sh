@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 echo "=== [1/2] Packaging & streaming updated files to VPS via single SSH session ==="
-tar -C "$REPO_DIR" -czf - \
+COPYFILE_DISABLE=1 tar -C "$REPO_DIR" -czf - \
   package.json \
   pnpm-lock.yaml \
   drizzle/0021_telegram_api_url.sql \
@@ -49,4 +49,4 @@ tar -C "$REPO_DIR" -czf - \
   src/app/admin/AdminNav.tsx \
   src/app/admin/mail \
   src/app/api/admin/mail \
-  src/app/api/mail | ssh -o BatchMode=yes -o ConnectTimeout=20 myvps "tar -xzf - -C /opt/irice/app && bash /opt/irice/app/deploy/remote_apply.sh"
+  src/app/api/mail | ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=6 myvps "tar -xzf - -C /opt/irice/app && bash /opt/irice/app/deploy/remote_apply.sh"
