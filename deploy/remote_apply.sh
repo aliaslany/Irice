@@ -40,7 +40,9 @@ systemctl restart irice.service
 sleep 3
 systemctl status irice.service --no-pager | head -n 15
 curl -s -o /dev/null -w "Home HTTP: %{http_code}\n" http://127.0.0.1:3000/
+curl -s -o /dev/null -w "Category Domsiah HTTP: %{http_code}\n" http://127.0.0.1:3000/category/domsiah
 curl -s -o /dev/null -w "Cart HTTP: %{http_code}\n" http://127.0.0.1:3000/cart
+curl -s -o /dev/null -w "Sitemap HTTP: %{http_code}\n" http://127.0.0.1:3000/sitemap.xml
 curl -s -o /dev/null -w "Admin Mail HTTP: %{http_code}\n" http://127.0.0.1:3000/admin/mail
 echo "=== ALL_DEPLOY_FINISHED at $(date -Is) ==="
 EOF

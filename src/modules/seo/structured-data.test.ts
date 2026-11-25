@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
 import {
   breadcrumbLd,
+  collectionItemListLd,
+  faqPageLd,
   graphLd,
   organizationLd,
   productLd,
@@ -213,5 +215,56 @@ describe("withinMetaLength()", () => {
     expect(withinMetaLength("کوتاه", "جزئیات")).toBe("کوتاه جزئیات");
     const long = "ب".repeat(150);
     expect(withinMetaLength(long, "جزئیات بیشتر از ده حرف")).toBe(long);
+  });
+});
+
+describe("faqPageLd() and collectionItemListLd()", () => {
+  it("returns null for empty FAQs and emits schema.org FAQPage when items exist", () => {
+    expect(faqPageLd([])).toBeNull();
+    expect(faqPageLd([{ question: " ", answer: "x" }])).toBeNull();
+
+    const ld = faqPageLd([
+      { question: "آیا برنج دمسیاه معطر است؟", answer: "بله، عطر اصیل طبیعی دارد." },
+    ]);
+    expect(ld).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "آیا برنج دمسیاه معطر است؟",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "بله، عطر اصیل طبیعی دارد.",
+          },
+        },
+      ],
+    });
+  });
+
+  it("builds CollectionPage with ordered ItemList entries", () => {
+    const ld = collectionItemListLd({
+      siteUrl: SITE,
+      name: "خرید برنج دمسیاه",
+      description: "توضیحات دسته",
+      path: "/category/domsiah",
+      items: [{ name: "دمسیاه", path: "/rice/domsiah", imageUrl: "/media/domsiah.webp" }],
+    });
+    expect(ld).toMatchObject({
+      "@type": "CollectionPage",
+      url: `${SITE}/category/domsiah`,
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: 1,
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            url: `${SITE}/rice/domsiah`,
+            image: `${SITE}/media/domsiah.webp`,
+          },
+        ],
+      },
+    });
   });
 });

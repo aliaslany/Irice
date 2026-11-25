@@ -327,3 +327,67 @@ export function withinMetaLength(base: string, detail: string): string {
   const combined = `${base} ${detail}`;
   return combined.length <= META_DESCRIPTION_MAX ? combined : base;
 }
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+/**
+ * FAQPage structured data. Callers must render the identical Q&A pairs visibly
+ * on the page to satisfy Google's structured-data policy. Returns null when empty.
+ */
+export function faqPageLd(faqs: ReadonlyArray<FaqItem>): JsonLd | null {
+  const valid = faqs.filter((f) => f.question.trim().length > 0 && f.answer.trim().length > 0);
+  if (valid.length === 0) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: valid.map((f) => ({
+      "@type": "Question",
+      name: f.question.trim(),
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: f.answer.trim(),
+      },
+    })),
+  };
+}
+
+export interface CollectionItemEntry {
+  name: string;
+  path: string;
+  imageUrl?: string | null | undefined;
+}
+
+/** CollectionPage + ItemList structured data for category landing pages. */
+export function collectionItemListLd(params: {
+  siteUrl: string;
+  name: string;
+  description: string;
+  path: string;
+  items: ReadonlyArray<CollectionItemEntry>;
+}): JsonLd {
+  const url = `${params.siteUrl}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${url}#collection`,
+    name: params.name,
+    description: params.description,
+    url,
+    inLanguage: "fa-IR",
+    isPartOf: { "@id": `${params.siteUrl}/#website` },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: params.items.length,
+      itemListElement: params.items.map((item, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        url: `${params.siteUrl}${item.path}`,
+        name: item.name,
+        ...(item.imageUrl ? { image: toAbsoluteImageUrl(params.siteUrl, item.imageUrl) } : {}),
+      })),
+    },
+  };
+}

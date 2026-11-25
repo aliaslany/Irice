@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { JsonLd } from "../../../components/JsonLd";
+import { FaqAccordion } from "../../../components/FaqAccordion";
+import { VarietyCardGrid } from "../../../components/VarietyCardGrid";
 import { SITE_URL } from "../../../globals/site";
 import { listGuideArticles, getGuideArticleBySlug } from "../../../modules/help/content";
-import { breadcrumbLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
+import { buildGuideFaqs, matchVarietiesForGuide } from "../../../modules/help/product-bridge";
+import { listVarietyCards } from "../../../modules/catalog/queries";
+import { breadcrumbLd, faqPageLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
 import { listGuideComments, getGuideCommentSummary } from "../../../modules/comments/guide-comments";
 import { ProductGallery } from "../../../components/ProductGallery";
 import { GuideCommentSection } from "./GuideCommentSection";
@@ -46,11 +50,17 @@ export default async function GuidePage({ params }: PageProps) {
   if (redirectTarget) permanentRedirect(redirectTarget);
   const article = await getGuideArticleBySlug(slug);
   if (!article) notFound();
-  const [comments, summary] = await Promise.all([
+  const [comments, summary, allCards] = await Promise.all([
     listGuideComments(article.slug),
     getGuideCommentSummary(article.slug),
+    listVarietyCards().catch(() => []),
   ]);
   const related = (await Promise.all(article.relatedSlugs.map(getGuideArticleBySlug))).filter((item): item is NonNullable<typeof item> => item !== undefined);
+
+  const recommendedCards = matchVarietiesForGuide(article, allCards, 3);
+  const topRecommendation = recommendedCards[0];
+  const guideFaqs = buildGuideFaqs(article);
+  const guideFaqLd = faqPageLd(guideFaqs);
 
   return (
     <div>
@@ -69,6 +79,7 @@ export default async function GuidePage({ params }: PageProps) {
         mainEntityOfPage: `${SITE_URL}/guides/${article.slug}`,
         publisher: { "@type": "Organization", name: SITE_NAME_FA, url: SITE_URL },
       }} />
+      {guideFaqLd && <JsonLd data={guideFaqLd} />}
 
       <nav aria-label="مسیر صفحه" className="mb-6 flex flex-wrap gap-2 text-sm text-muted">
         <a href="/" className="text-brand hover:underline">از دست</a>
@@ -110,6 +121,29 @@ export default async function GuidePage({ params }: PageProps) {
             ))}
           </div>
 
+          {/* Content -> Commerce Bridge */}
+          {recommendedCards.length > 0 && (
+            <section className="mt-12 rounded-2xl border border-brand/25 bg-brand/5 p-6 sm:p-7">
+              <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-ink">
+                    🌾 برنج‌های اصیل پیشنهادی متناسب با این راهنما
+                  </h2>
+                  <p className="mt-1 text-xs text-muted">
+                    عرضه مستقیم از شالیکوبی با شناسنامه محموله، امکان خرید بسته نمونه آزمایشی و ۱۰ روز ضمانت بازگشت پخت
+                  </p>
+                </div>
+                <a href="/" className="text-xs font-bold text-brand hover:underline">
+                  مشاهده تمام ارقام ←
+                </a>
+              </div>
+              <VarietyCardGrid cards={recommendedCards} />
+            </section>
+          )}
+
+          {/* Visible FAQ matching FAQPage JSON-LD */}
+          <FaqAccordion title="پرسش‌های متداول این راهنما" faqs={guideFaqs} className="mt-10" />
+
           <GuideCommentSection
             slug={article.slug}
             guideTitle={article.title}
@@ -127,6 +161,23 @@ export default async function GuidePage({ params }: PageProps) {
               ))}
             </ul>
           </nav>
+
+          {topRecommendation && (
+            <div className="rounded-xl border border-accent/40 bg-surface p-5 shadow-2xs">
+              <p className="text-[11px] font-bold text-accent mb-1">پیشنهاد ویژه از دست</p>
+              <h2 className="text-sm font-bold text-ink">{topRecommendation.variety.nameFa}</h2>
+              {topRecommendation.variety.summaryFa && (
+                <p className="mt-1.5 line-clamp-2 text-xs text-muted">{topRecommendation.variety.summaryFa}</p>
+              )}
+              <a
+                href={`/rice/${topRecommendation.variety.slug}`}
+                className="btn-press mt-3 inline-flex w-full items-center justify-center rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white hover:bg-brand-strong"
+              >
+                مشاهده قیمت و سفارش ←
+              </a>
+            </div>
+          )}
+
           <div className="rounded-lg border border-line bg-surface-sunken p-5">
             <h2 className="font-semibold">پرسشی درباره سفارش دارید؟</h2>
             <a href="/support" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">مراجعه به پشتیبانی ←</a>

@@ -17,12 +17,15 @@ import {
   withinMetaLength,
 } from "../../../modules/seo/structured-data";
 import { JsonLd } from "../../../components/JsonLd";
+import { FaqAccordion } from "../../../components/FaqAccordion";
 import { AnalyticsTracker } from "../../../components/AnalyticsTracker";
 import { pointsForOrder } from "../../../modules/loyalty/points";
+import { RETURN_WINDOW_DAYS } from "../../../modules/returns/eligibility";
 import { rial } from "../../../globals/money";
 import { getCurrentCustomer } from "../../lib/session";
 import { ReviewForm } from "./ReviewForm";
 import { SITE_URL } from "../../../globals/site";
+import { faqPageLd, type FaqItem } from "../../../modules/seo/structured-data";
 
 async function safePaymentSettings() {
   try {
@@ -131,6 +134,35 @@ export default async function VarietyPage({ params }: PageProps) {
   const canSubmitReview = customer ? await canReview(customer.id, variety.id) : false;
   const minSkuPriceRial = availableSkus.length > 0 ? Math.min(...availableSkus.map((s) => s.priceRial)) : null;
 
+  const packLabelsFa = availableSkus.map((s) =>
+    s.packSizeG < 1000
+      ? `${toPersianDigits(String(s.packSizeG))} گرم`
+      : `${toPersianDigits(String(s.packSizeG / 1000))} کیلوگرم`,
+  );
+  const productFaqs: FaqItem[] = [
+    ...(lead
+      ? [
+          {
+            question: `خاستگاه و سال برداشت برنج ${variety.nameFa} چیست؟`,
+            answer: `محموله فعال این محصول (${lead.lot.code}) از ${lead.lot.originCity} در استان ${lead.lot.originProvince} با سال برداشت ${toPersianDigits(String(lead.lot.harvestYear))} و درجه کیفیت ${gradeLabel(lead.lot.grade)} تهیه شده است.`,
+          },
+        ]
+      : []),
+    ...(packLabelsFa.length > 0
+      ? [
+          {
+            question: `برنج ${variety.nameFa} در چه وزن‌هایی عرضه می‌شود؟`,
+            answer: `این محصول هم‌اکنون در بسته‌های ${packLabelsFa.join("، ")} قابل سفارش است.${sampleSku ? ` همچنین بسته کوچک ${toPersianDigits(String(sampleSku.packSizeG))} گرمی برای تست پخت خانگی موجود است.` : ""}`,
+          },
+        ]
+      : []),
+    {
+      question: `آیا برنج ${variety.nameFa} شامل ضمانت مرجوعی می‌شود؟`,
+      answer: `بله، پس از تحویل سفارش تا ${toPersianDigits(String(RETURN_WINDOW_DAYS))} روز امکان ثبت درخواست مرجوعی در صفحه سفارش برای شما فعال است.`,
+    },
+  ];
+  const productFaqJsonLd = faqPageLd(productFaqs);
+
   const attributes = Object.entries(variety.attributes ?? {});
   const descriptionParagraphs = (variety.descriptionFa ?? "")
     .split(/\n\s*\n/)
@@ -151,6 +183,7 @@ export default async function VarietyPage({ params }: PageProps) {
         valueRial={minSkuPriceRial}
       />
       <JsonLd data={productLd({ siteUrl: SITE_URL, variety, lots, reviewSummary, reviews: reviewList })} />
+      {productFaqJsonLd && <JsonLd data={productFaqJsonLd} />}
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
@@ -374,6 +407,12 @@ export default async function VarietyPage({ params }: PageProps) {
           </section>
         ))
       )}
+
+      <FaqAccordion
+        title={`پرسش‌های متداول درباره برنج ${variety.nameFa}`}
+        faqs={productFaqs}
+        className="mb-8"
+      />
 
       <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

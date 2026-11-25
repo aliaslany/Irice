@@ -23,17 +23,23 @@ COPYFILE_DISABLE=1 tar -C "$REPO_DIR" -czf - \
   src/db/schema/settings.ts \
   src/modules/analytics \
   src/modules/mail \
+  src/modules/seo/structured-data.ts \
+  src/modules/help/product-bridge.ts \
   src/modules/admin/access.ts \
   src/modules/admin/console-api.ts \
   src/modules/admin/console-data.ts \
   src/modules/admin/console-validation.ts \
   src/modules/catalog/queries.ts \
+  src/modules/catalog/categories.ts \
   src/modules/notifications/telegram.ts \
   src/modules/notifications/telegram.test.ts \
   src/modules/settings/store-settings.ts \
   src/modules/shipping/queries.ts \
   src/components/AddToCartButton.tsx \
   src/components/AnalyticsTracker.tsx \
+  src/components/FaqAccordion.tsx \
+  src/components/HeaderClient.tsx \
+  src/components/VarietyCardGrid.tsx \
   src/components/admin/AdminConsole.tsx \
   src/components/admin/ConsoleMenu.tsx \
   src/components/admin/TelegramAdminSettings.tsx \
@@ -41,7 +47,10 @@ COPYFILE_DISABLE=1 tar -C "$REPO_DIR" -czf - \
   src/components/admin/write-payload.ts \
   src/app/layout.tsx \
   src/app/page.tsx \
+  src/app/sitemap.ts \
   src/app/cart \
+  src/app/category \
+  "src/app/guides/[slug]/page.tsx" \
   "src/app/rice/[slug]/page.tsx" \
   src/app/checkout/OtpLogin.tsx \
   src/app/checkout/CheckoutForm.tsx \
