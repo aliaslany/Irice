@@ -71,9 +71,11 @@ echo "==> [3/6] Obtaining/verifying TLS certificate for ${MAIL_HOST}"
 CERT_FILE="/etc/letsencrypt/live/${MAIL_HOST}/fullchain.pem"
 KEY_FILE="/etc/letsencrypt/live/${MAIL_HOST}/privkey.pem"
 if [ ! -f "$CERT_FILE" ]; then
-  # Stop Caddy briefly if port 80 is needed for HTTP-01 challenge, then restart immediately
-  systemctl stop caddy || true
-  certbot certonly --standalone -d "${MAIL_HOST}" --non-interactive --agree-tos -m "admin@${DOMAIN}" || true
+  # Issue cert for mail host with pre/post/deploy hooks saved in certbot renewal config
+  certbot certonly --standalone -d "${MAIL_HOST}" --non-interactive --agree-tos -m "admin@${DOMAIN}" \
+    --pre-hook "systemctl stop caddy || true" \
+    --post-hook "systemctl start caddy || true" \
+    --deploy-hook "systemctl reload postfix dovecot || true" || true
   systemctl start caddy || true
 fi
 if [ ! -f "$CERT_FILE" ]; then
@@ -168,14 +170,17 @@ ${DOMAIN}
 ${MAIL_HOST}
 EOF
 
-grep -q "^Socket.*inet:8891@localhost" /etc/opendkim.conf || cat >>/etc/opendkim.conf <<EOF
+sed -i -E '/^(Socket|Domain|Selector|KeyTable|SigningTable|ExternalIgnoreList|InternalHosts|Mode|SubDomains)[[:space:]]/d' /etc/opendkim.conf
+cat >>/etc/opendkim.conf <<EOF
+Mode sv
+SubDomains no
 Domain ${DOMAIN}
 Selector mail
 KeyTable /etc/opendkim/key.table
 SigningTable refile:/etc/opendkim/signing.table
 ExternalIgnoreList refile:/etc/opendkim/trusted.hosts
 InternalHosts refile:/etc/opendkim/trusted.hosts
-Socket inet:8891@localhost
+Socket inet:8891@127.0.0.1
 EOF
 
 cat >/etc/postfix/pgsql-virtual-mailbox-maps.cf <<EOF
@@ -191,27 +196,30 @@ chmod 640 /etc/postfix/pgsql-virtual-mailbox-maps.cf
 postconf -e "myhostname = ${MAIL_HOST}"
 postconf -e "mydomain = ${DOMAIN}"
 postconf -e "myorigin = ${DOMAIN}"
+postconf -e "mydestination = \$myhostname, localhost.\$mydomain, localhost"
 postconf -e "inet_interfaces = all"
 postconf -e "inet_protocols = ipv4"
 postconf -e "virtual_mailbox_domains = ${DOMAIN}"
-postconf -e "virtual_mailbox_maps = pgsql:/etc/postfix/pgsql-virtual-mailbox-maps.cf"
+postconf -e "virtual_mailbox_maps = proxy:pgsql:/etc/postfix/pgsql-virtual-mailbox-maps.cf"
 postconf -e "virtual_transport = lmtp:unix:private/dovecot-lmtp"
 postconf -e "smtpd_tls_cert_file = ${CERT_FILE}"
 postconf -e "smtpd_tls_key_file = ${KEY_FILE}"
 postconf -e "smtpd_tls_security_level = may"
+postconf -e "smtpd_tls_auth_only = yes"
 postconf -e "smtp_tls_security_level = may"
 postconf -e "smtpd_sasl_type = dovecot"
 postconf -e "smtpd_sasl_path = private/auth"
 postconf -e "smtpd_sasl_auth_enable = yes"
+postconf -e "broken_sasl_auth_clients = yes"
 postconf -e "smtpd_recipient_restrictions = permit_sasl_authenticated, permit_mynetworks, reject_unauth_destination"
 postconf -e "milter_default_action = accept"
 postconf -e "milter_protocol = 6"
-postconf -e "smtpd_milters = inet:localhost:8891"
-postconf -e "non_smtpd_milters = inet:localhost:8891"
+postconf -e "smtpd_milters = inet:127.0.0.1:8891"
+postconf -e "non_smtpd_milters = inet:127.0.0.1:8891"
 
-# Ensure submission (587) & smtps (465) are enabled in master.cf
-postconf -M submission/inet="submission inet n - y - - smtpd -o syslog_name=postfix/submission -o smtpd_tls_security_level=encrypt -o smtpd_sasl_auth_enable=yes"
-postconf -M smtps/inet="smtps inet n - y - - smtpd -o syslog_name=postfix/smtps -o smtpd_tls_wrappermode=yes -o smtpd_sasl_auth_enable=yes"
+# Ensure submission (587) & smtps (465) are enabled cleanly in master.cf
+postconf -M submission/inet="submission inet n - y - - smtpd -o syslog_name=postfix/submission -o smtpd_tls_security_level=encrypt -o smtpd_sasl_auth_enable=yes -o smtpd_client_restrictions=permit_sasl_authenticated,reject -o smtpd_recipient_restrictions=permit_sasl_authenticated,reject -o milter_macro_daemon_name=ORIGINATING"
+postconf -M smtps/inet="smtps inet n - y - - smtpd -o syslog_name=postfix/smtps -o smtpd_tls_wrappermode=yes -o smtpd_sasl_auth_enable=yes -o smtpd_client_restrictions=permit_sasl_authenticated,reject -o smtpd_recipient_restrictions=permit_sasl_authenticated,reject -o milter_macro_daemon_name=ORIGINATING"
 
 echo "==> [6/6] Updating environment variables, firewall ports & starting services"
 grep -q "^MAIL_DOMAIN=" "$ENV_FILE" || echo "MAIL_DOMAIN=${DOMAIN}" >> "$ENV_FILE"
@@ -232,8 +240,12 @@ if command -v ufw >/dev/null; then
 fi
 
 systemctl enable --now opendkim dovecot postfix
-systemctl restart opendkim dovecot postfix
-systemctl restart irice || true
+systemctl restart opendkim
+sleep 1
+systemctl restart dovecot
+sleep 1
+systemctl restart postfix
+systemctl restart irice.service || true
 
 echo ""
 echo "================================================================="
