@@ -3,6 +3,8 @@ import { listVarietyCards, getPublishedHomeGallery } from "../modules/catalog/qu
 import { categorySlugFromQuery, getRiceCategoryBySlug, RICE_CATEGORIES } from "../modules/catalog/categories";
 import { JsonLd } from "../components/JsonLd";
 import { VarietyCardGrid } from "../components/VarietyCardGrid";
+import { WholesaleSection } from "../components/WholesaleSection";
+import { SUPPORT_CONTACTS } from "../modules/support/contacts";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
 import { HomeGallerySection } from "../components/HomeGallerySection";
@@ -129,6 +131,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ) : (
         <VarietyCardGrid cards={cards} paymentSettings={paymentSettings} />
       )}
+
+      <WholesaleSection
+        varieties={allCards.map((c) => ({ slug: c.variety.slug, nameFa: c.variety.nameFa }))}
+        supportPhoneFa={SUPPORT_CONTACTS.phonePrimaryFa}
+        supportPhoneTel={SUPPORT_CONTACTS.phonePrimaryTel}
+        supportEmail={SUPPORT_CONTACTS.email}
+      />
 
       {galleryItems && galleryItems.length > 0 && (
         <div className="-mx-4 -mb-12 mt-16 sm:-mx-6 lg:-mx-8">

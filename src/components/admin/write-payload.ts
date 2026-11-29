@@ -5,6 +5,7 @@ const writableFields: Record<string, readonly string[]> = {
   lots: ["varietyId", "code", "originProvince", "originCity", "millName", "harvestYear", "cropCycle", "grade", "pricePerKgRial", "costPerKgRial", "quantityOnHandG", "moisturePct", "brokenGrainPct", "status", "notes", "mediaItems"],
   skus: ["lotId", "packSizeG", "priceRial", "packagingFeeRial", "barcode", "isActive"],
   orders: ["shipRecipientName", "shipRecipientMobile", "shipProvince", "shipCity", "shipLine1", "shipPostalCode", "shippingMethod", "shippingTrackingCode"],
+  wholesale_inquiries: ["status", "adminNote"],
   payments: ["failureReason"],
   customers: ["mobile", "displayName", "avatarUrl", "email", "nationalCode", "bio"],
   reviews: ["isPublished"],

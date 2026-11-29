@@ -4,7 +4,7 @@ import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 export { createBankAccountSchema, updateBankAccountSchema } from "../payments/bank-account-details";
 
 export const CONSOLE_RESOURCES = [
-  "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
+  "varieties", "lots", "skus", "orders", "wholesale_inquiries", "payments", "customers", "reviews", "returns", "users", "auditLogs",
   "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
   "shipping_methods", "shipping_zones", "bank_accounts", "settings",
 ] as const;
@@ -38,6 +38,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   lots: { sorts: ["id", "code", "harvestYear", "pricePerKgRial", "quantityOnHandG", "quantityReservedG", "status", "createdAt"], filters: ["id", "ids", "q", "status", "varietyId", "isDeleted"], defaultSort: "createdAt" },
   skus: { sorts: ["id", "packSizeG", "priceRial", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "lotId", "isDeleted"], defaultSort: "createdAt" },
   orders: { sorts: ["id", "orderNumber", "status", "totalRial", "createdAt", "paidAt", "fulfilledAt"], filters: ["id", "ids", "q", "status", "customerId", "isDeleted"], defaultSort: "createdAt" },
+  wholesale_inquiries: { sorts: ["id", "varietyName", "weightKg", "contactName", "mobile", "status", "createdAt"], filters: ["id", "ids", "q", "status", "isDeleted"], defaultSort: "createdAt" },
   payments: { sorts: ["id", "status", "provider", "amountRial", "requestedAt", "verifiedAt"], filters: ["id", "ids", "q", "status", "provider", "orderId", "isDeleted"], defaultSort: "requestedAt" },
   customers: { sorts: ["id", "mobile", "displayName", "createdAt"], filters: ["id", "ids", "q", "isDeleted"], defaultSort: "createdAt" },
   reviews: { sorts: ["id", "rating", "isPublished", "createdAt"], filters: ["id", "ids", "q", "isPublished", "varietyId", "isDeleted"], defaultSort: "createdAt" },
@@ -97,6 +98,7 @@ const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly strin
   varieties: { grainType: ["long", "medium", "short", "nim_daneh", "laasheh", "sar_laasheh", "makhloot"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
+  wholesale_inquiries: { status: ["new", "contacted", "quoted", "closed"] },
   payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
   returns: { status: ["requested", "approved", "rejected", "completed"] },
   users: { role: ["admin", "content", "orders", "finance"] },
@@ -479,6 +481,12 @@ export const homeGallerySchema = z.object(homeGalleryShape);
 export const guideSchema = z.object(guideShape);
 export const shippingMethodSchema = z.object(shippingMethodShape);
 export const shippingZoneSchema = z.object(shippingZoneShape);
+
+export const updateWholesaleInquirySchema = z.object({
+  status: z.enum(["new", "contacted", "quoted", "closed"]).optional(),
+  adminNote: z.string().trim().max(1000).nullable().optional(),
+  restore: z.boolean().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0);
 
 export const updateStoreSettingsSchema = z.object({
   onlinePaymentEnabled: z.boolean().optional(),

@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   smallint,
@@ -159,4 +160,34 @@ export type GuideComment = typeof guideComments.$inferSelect;
 export type NewGuideComment = typeof guideComments.$inferInsert;
 export type GuideArticleRow = typeof guideArticles.$inferSelect;
 export type NewGuideArticleRow = typeof guideArticles.$inferInsert;
+
+/**
+ * Wholesale & B2B bulk rice inquiries (>= 100 kg).
+ */
+export const wholesaleInquiries = pgTable(
+  "wholesale_inquiries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    varietyName: text("variety_name").notNull(),
+    varietySlug: text("variety_slug"),
+    weightKg: integer("weight_kg").notNull(),
+    contactName: text("contact_name").notNull(),
+    mobile: text("mobile").notNull(),
+    city: text("city"),
+    notes: text("notes"),
+    status: text("status").notNull().default("new"),
+    adminNote: text("admin_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("wholesale_inquiries_status_created_idx").on(table.status, table.createdAt),
+    check("wholesale_inquiries_weight_min", sql`${table.weightKg} >= 100`),
+    check("wholesale_inquiries_status_check", sql`${table.status} IN ('new', 'contacted', 'quoted', 'closed')`),
+  ],
+);
+
+export type WholesaleInquiry = typeof wholesaleInquiries.$inferSelect;
+export type NewWholesaleInquiry = typeof wholesaleInquiries.$inferInsert;
 

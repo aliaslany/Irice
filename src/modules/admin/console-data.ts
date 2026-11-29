@@ -4,7 +4,7 @@ import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
-  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory, storeSettings,
+  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory, storeSettings, wholesaleInquiries,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -58,6 +58,7 @@ import {
   updateShippingMethodSchema,
   createShippingZoneSchema,
   updateShippingZoneSchema,
+  updateWholesaleInquirySchema,
   updateStoreSettingsSchema,
   paymentVerificationActionSchema, digipayReconciliationSchema, emptyActionSchema,
   validateFilterEnums,
@@ -116,6 +117,13 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         columns: getTableColumns(orders),
         search: [orders.orderNumber, orders.shipRecipientName, orders.shipRecipientMobile],
         join: { table: customers, on: eq(orders.customerId, customers.id) },
+      };
+    case "wholesale_inquiries":
+      return {
+        table: wholesaleInquiries,
+        fields: getTableColumns(wholesaleInquiries),
+        columns: getTableColumns(wholesaleInquiries),
+        search: [wholesaleInquiries.varietyName, wholesaleInquiries.contactName, wholesaleInquiries.mobile, wholesaleInquiries.city],
       };
     case "payments": {
       const { failureReason: _gatewayPayload, ...fields } = getTableColumns(payments);
@@ -1247,6 +1255,18 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         const [after] = await tx.update(shippingZones).set(payload).where(eq(shippingZones.id, id)).returning();
         if (!after) throw new DomainError("NOT_FOUND");
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
+        return after;
+      }
+      if (resource === "wholesale_inquiries") {
+        const value = validated(updateWholesaleInquirySchema, input);
+        const [before] = await tx.select().from(wholesaleInquiries).where(eq(wholesaleInquiries.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...fields } = value;
+        const payload: Record<string, unknown> = { ...fields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(wholesaleInquiries).set(payload).where(eq(wholesaleInquiries.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value), status: after.status });
         return after;
       }
       if (resource === "settings") {

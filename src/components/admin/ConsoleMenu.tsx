@@ -254,7 +254,7 @@ export function ConsoleMenu(props: MenuProps) {
         <MenuGroup
           label="فروش و مشتریان"
           icon={<ShoppingBagIcon sx={{ fontSize: 19 }} />}
-          activeRoutes={["/orders", "/payments", "/returns", "/customers", "/coupons"]}
+          activeRoutes={["/orders", "/wholesale_inquiries", "/payments", "/returns", "/customers", "/coupons"]}
           accentColor="#059669"
           iconBg="rgba(5, 150, 105, 0.1)"
           borderColor="#10b981"
@@ -262,6 +262,7 @@ export function ConsoleMenu(props: MenuProps) {
           defaultOpen
         >
           <Menu.ResourceItem name="orders" />
+          {isOrders && <Menu.ResourceItem name="wholesale_inquiries" />}
           {isFinance && <Menu.ResourceItem name="payments" />}
           {isOrders && <Menu.ResourceItem name="returns" />}
           {isOrders && <Menu.ResourceItem name="customers" />}

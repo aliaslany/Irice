@@ -13,7 +13,24 @@ export function VarietyCardGrid({
 }) {
   return (
     <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map(({ variety, fromPricePerKgRial, minPackPriceRial, maxPackPriceRial, availablePackSizesG, latestHarvestYear, inStock }) => {
+      {cards.map(({
+        variety,
+        fromPricePerKgRial,
+        minPackPriceRial,
+        maxPackPriceRial,
+        samplePackSizeG,
+        samplePackPriceRial,
+        minStandardPackSizeG,
+        minStandardPackPriceRial,
+        maxStandardPackSizeG,
+        bestStandardPerKgRial,
+        maxStandardPerKgRial,
+        largestPackSizeG,
+        largestPackPerKgRial,
+        availablePackSizesG,
+        latestHarvestYear,
+        inStock,
+      }) => {
         const inst = paymentSettings?.installments;
         const referencePackPrice = maxPackPriceRial ?? minPackPriceRial;
         const qualifiesInstallment = Boolean(
@@ -22,6 +39,29 @@ export function VarietyCardGrid({
             referencePackPrice !== null &&
             (inst.minAmountRial == null || referencePackPrice >= inst.minAmountRial) &&
             (inst.maxAmountRial == null || referencePackPrice <= inst.maxAmountRial),
+        );
+
+        const resolvedSampleSizeG =
+          samplePackSizeG !== undefined
+            ? samplePackSizeG
+            : (availablePackSizesG.find((g) => g < 1000) ?? null);
+        const resolvedSamplePriceRial =
+          samplePackPriceRial !== undefined
+            ? samplePackPriceRial
+            : (resolvedSampleSizeG !== null ? minPackPriceRial : null);
+        const standardSizes = availablePackSizesG.filter((g) => g >= 1000);
+        const hasStandardPacks = standardSizes.length > 0;
+        const resolvedLargestSizeG =
+          largestPackSizeG ??
+          maxStandardPackSizeG ??
+          (standardSizes.length > 0 ? Math.max(...standardSizes) : null);
+        const displayPerKgRial = largestPackPerKgRial ?? bestStandardPerKgRial ?? fromPricePerKgRial;
+        const singleStandardPriceRial = minStandardPackPriceRial ?? minPackPriceRial;
+        const hasBulkDiscount = Boolean(
+          displayPerKgRial != null &&
+            maxStandardPerKgRial != null &&
+            displayPerKgRial < maxStandardPerKgRial &&
+            resolvedLargestSizeG != null,
         );
 
         return (
@@ -84,7 +124,7 @@ export function VarietyCardGrid({
                               : "border-line/70 bg-surface-sunken/80 font-medium text-ink"
                           }`}
                         >
-                          {isSample && "نمونه "}
+                          {isSample && "پک تست "}
                           <Weight valueG={sizeG} />
                         </span>
                       );
@@ -92,24 +132,45 @@ export function VarietyCardGrid({
                   </div>
                 )}
 
+                {/* Home Cooking Test Pack Highlight (separated clearly from per-kg price) */}
+                {inStock && hasStandardPacks && resolvedSampleSizeG !== null && (
+                  <div className="mt-3 mb-3 rounded-xl border border-accent/35 bg-accent/8 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-accent">
+                      <span>
+                        ✨ پک تست پخت خانگی (<Weight valueG={resolvedSampleSizeG} />)
+                      </span>
+                      {resolvedSamplePriceRial !== null && (
+                        <Price amountRial={resolvedSamplePriceRial} className="font-extrabold text-brand-strong" />
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[10px] leading-snug text-muted">
+                      تست عطر و پخت در منزل · ارسال پستی با هزینه اندک
+                    </p>
+                  </div>
+                )}
+
                 {/* Price & Action Link */}
                 <div className="mt-auto border-t border-line/50 pt-4 flex items-center justify-between">
                   <div>
-                    {inStock && fromPricePerKgRial !== null ? (
+                    {inStock && hasStandardPacks && displayPerKgRial !== null ? (
                       <>
-                        {minPackPriceRial !== null && availablePackSizesG && availablePackSizesG.length > 0 ? (
-                          <div className="flex items-baseline gap-1">
-                            <span className="text-[10px] text-muted">شروع از:</span>
-                            <Price amountRial={minPackPriceRial} className="text-base font-extrabold text-brand-strong" />
-                          </div>
-                        ) : (
-                          <Price
-                            amountRial={fromPricePerKgRial}
-                            className="text-base font-extrabold text-brand-strong"
-                          />
-                        )}
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-[10px] text-muted">هر کیلو:</span>
+                          <Price amountRial={displayPerKgRial} className="text-base font-extrabold text-brand-strong" />
+                        </div>
                         <span className="block text-[10px] text-muted">
-                          هر کیلو <Price amountRial={fromPricePerKgRial} />
+                          {standardSizes.length === 1 && resolvedSampleSizeG === null && singleStandardPriceRial !== null && resolvedLargestSizeG !== null ? (
+                            <>
+                              بسته <Weight valueG={resolvedLargestSizeG} /> (<Price amountRial={singleStandardPriceRial} />)
+                            </>
+                          ) : resolvedLargestSizeG !== null ? (
+                            <>
+                              بر اساس کیسه <Weight valueG={resolvedLargestSizeG} />
+                              {hasBulkDiscount ? " (اقتصادی‌ترین)" : ""}
+                            </>
+                          ) : (
+                            "ضمانت ۱۰ روزه بازگشت پخت"
+                          )}
                         </span>
                         {qualifiesInstallment && (
                           <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 border border-sky-200/80">
@@ -117,6 +178,23 @@ export function VarietyCardGrid({
                           </span>
                         )}
                       </>
+                    ) : inStock && !hasStandardPacks && resolvedSampleSizeG !== null && resolvedSamplePriceRial !== null ? (
+                      <>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-[10px] text-muted">
+                            پک تست (<Weight valueG={resolvedSampleSizeG} />):
+                          </span>
+                          <Price amountRial={resolvedSamplePriceRial} className="text-base font-extrabold text-brand-strong" />
+                        </div>
+                        <span className="block text-[10px] text-muted">
+                          تست پخت خانگی · ارسال پستی با هزینه اندک
+                        </span>
+                      </>
+                    ) : inStock && displayPerKgRial !== null ? (
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-[10px] text-muted">هر کیلو:</span>
+                        <Price amountRial={displayPerKgRial} className="text-base font-extrabold text-brand-strong" />
+                      </div>
                     ) : (
                       <span className="text-xs font-semibold text-danger">اتمام موجودی</span>
                     )}

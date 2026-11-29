@@ -14,7 +14,7 @@ vi.mock("../reviews/reviews", () => ({
 vi.mock("../../app/lib/session", () => ({ getCurrentCustomer: async () => null }));
 vi.mock("../../components/AddToCartButton", () => ({ AddToCartButton: () => "purchase-button" }));
 import HomePage from "../../app/page";
-import VarietyPage from "../../app/rice/[slug]/page";
+import VarietyPage, { generateMetadata as generateVarietyMetadata } from "../../app/rice/[slug]/page";
 import LotPassportPage from "../../app/lot/[code]/page";
 
 const timestamp = new Date("2026-10-25T00:00:00Z");
@@ -57,8 +57,89 @@ describe("storefront evidence and available packaging", () => {
     const html = renderToStaticMarkup(await VarietyPage({ params: Promise.resolve({ slug: variety.slug }) }));
     expect(html).toContain("۱٫۵ کیلوگرم");
     expect(html).not.toContain("امکان سفارش بسته نمونه آزمایشی");
+    expect(html).not.toContain("پک تست پخت خانگی");
     expect(html).not.toContain("۳۵۰ گرمی");
     expect(html).toContain("purchase-button");
+  });
+
+  it("frames the home cooking test pack cleanly without misleading starting-price or inflated sample per-kg rates", async () => {
+    const sampleSku: Sku = {
+      id: "sku-500", lotId: lot.id, packSizeG: 500, priceRial: 2_550_000, packagingFeeRial: 450_000,
+      barcode: null, isActive: true, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    const oneKgSku: Sku = {
+      id: "sku-1000", lotId: lot.id, packSizeG: 1000, priceRial: 4_650_000, packagingFeeRial: 450_000,
+      barcode: null, isActive: true, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    const tenKgSku: Sku = {
+      id: "sku-10000", lotId: lot.id, packSizeG: 10000, priceRial: 42_000_000, packagingFeeRial: 0,
+      barcode: null, isActive: true, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+
+    reads.listVarietyCards.mockResolvedValue([{
+      variety,
+      fromPricePerKgRial: 4_200_000,
+      minPackPriceRial: 2_550_000,
+      maxPackPriceRial: 42_000_000,
+      samplePackSizeG: 500,
+      samplePackPriceRial: 2_550_000,
+      minStandardPackSizeG: 1000,
+      minStandardPackPriceRial: 4_650_000,
+      maxStandardPackSizeG: 10000,
+      bestStandardPerKgRial: 4_200_000,
+      maxStandardPerKgRial: 4_650_000,
+      largestPackSizeG: 10000,
+      largestPackPerKgRial: 4_200_000,
+      availablePackSizesG: [500, 1000, 10000],
+      latestHarvestYear: 1405,
+      inStock: true,
+    }] satisfies VarietyCard[]);
+
+    const homeHtml = renderToStaticMarkup(await HomePage({}));
+    expect(homeHtml).toContain("پک تست پخت خانگی");
+    expect(homeHtml).toContain("۲۵۵٬۰۰۰ تومان");
+    expect(homeHtml).toContain("۴۲۰٬۰۰۰ تومان");
+    expect(homeHtml).toContain("بر اساس کیسه");
+    expect(homeHtml).toContain("۱۰ کیلوگرم");
+    expect(homeHtml).toContain("ارسال پستی با هزینه اندک");
+    expect(homeHtml).not.toContain("شروع از:");
+    expect(homeHtml).toContain("فروش عمده و سازمانی (بالای ۱۰۰ کیلوگرم)");
+    expect(homeHtml).toContain("tg://resolve?domain=aliaslanik&amp;text=");
+
+    reads.getVarietyBySlug.mockResolvedValue({
+      variety,
+      lots: [{ lot: { ...lot, pricePerKgRial: 4_200_000 }, skus: [sampleSku, oneKgSku, tenKgSku] }],
+    } satisfies VarietyDetail);
+
+    const productHtml = renderToStaticMarkup(
+      await VarietyPage({
+        params: Promise.resolve({ slug: variety.slug }),
+        searchParams: Promise.resolve({ pack: "10000" }),
+      }),
+    );
+    expect(productHtml).toContain("پک تست پخت خانگی");
+    expect(productHtml).toContain("شامل برنج خالص + بسته‌بندی بهداشتی تست");
+    expect(productHtml).not.toContain("۵۱۰٬۰۰۰ تومان");
+    expect(productHtml).toContain("اقتصادی‌ترین");
+    expect(productHtml).toContain("صرفه‌جویی");
+    expect(productHtml).toContain("۴۵٬۰۰۰ تومان");
+    expect(productHtml).toContain("قیمت اصلی (بر اساس کیسه");
+    expect(productHtml).toContain("۱۰ کیلوگرم");
+    expect(productHtml).toContain("وزن انتخاب‌شده");
+    expect(productHtml).toContain("درخواست عمده در تلگرام (@aliaslanik)");
+    expect(productHtml).toContain("tg://resolve?domain=aliaslanik&amp;text=");
+
+    const meta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: variety.slug }),
+      searchParams: Promise.resolve({ pack: "10000" }),
+    });
+    expect(meta.other).toMatchObject({
+      product_id: `${variety.id}-10000`,
+      product_name: `${variety.nameFa} (کیسه ۱۰ کیلوگرم)`,
+      product_price: "4200000",
+      availability: "instock",
+    });
+    expect(meta.alternates?.canonical).toBe(`/rice/${variety.slug}`);
   });
 
   it("discloses absent public certificates and sends buyers to the product instead of promising this lot", async () => {

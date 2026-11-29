@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listVarietyCards, type VarietyCard } from "../../../../modules/catalog/queries";
+import { listTorobProducts, type TorobOfferEntry } from "../../../../modules/catalog/queries";
+import {
+  formatTorobProductTitle,
+  parsePackSizeParam,
+  torobPackUniqueId,
+} from "../../../../modules/catalog/torob-pack";
 import { grainTypeLabel } from "../../../../modules/seo/structured-data";
+import { formatWeight, grams } from "../../../../globals/weight";
 import { SITE_URL } from "../../../../globals/site";
 
 export const revalidate = 60;
@@ -17,7 +23,9 @@ function toAbsoluteUrl(url: string | null | undefined): string {
 function normalizeUrl(urlStr: string): string {
   try {
     const parsed = new URL(urlStr, SITE_URL);
-    return parsed.pathname.replace(/\/+$/, "").toLowerCase();
+    const path = parsed.pathname.replace(/\/+$/, "").toLowerCase();
+    const pack = parsePackSizeParam(parsed.searchParams.get("pack"));
+    return pack !== null ? `${path}?pack=${pack}` : path;
   } catch {
     return urlStr.trim().replace(/\?.*$/, "").replace(/\/+$/, "").toLowerCase();
   }
@@ -26,6 +34,7 @@ function normalizeUrl(urlStr: string): string {
 interface TorobProduct {
   product_id: string;
   page_unique: string;
+  product_group_id: string;
   title: string;
   subtitle: string;
   current_price: number;
@@ -43,11 +52,21 @@ interface TorobProduct {
   date_updated: string;
 }
 
-function formatProduct(card: VarietyCard): TorobProduct {
-  const { variety, minPackPriceRial, inStock, latestHarvestYear } = card;
+function formatProduct(entry: TorobOfferEntry): TorobProduct {
+  const { variety, lot, sku } = entry;
+  const inStock = sku !== null && lot !== null;
 
-  const priceToman = inStock && minPackPriceRial ? Math.round(minPackPriceRial / 10) : 0;
-  const pageUrl = `${SITE_URL}/rice/${variety.slug}`;
+  const priceToman = inStock ? Math.round(sku.priceRial / 10) : 0;
+  const pageUnique = inStock ? torobPackUniqueId(variety.id, sku.packSizeG) : String(variety.id);
+  const pageUrl = inStock
+    ? `${SITE_URL}/rice/${variety.slug}?pack=${sku.packSizeG}`
+    : `${SITE_URL}/rice/${variety.slug}`;
+
+  const title = inStock ? formatTorobProductTitle(variety.nameFa, sku.packSizeG) : variety.nameFa;
+  const packEn = inStock ? (sku.packSizeG < 1000 ? `${sku.packSizeG}g` : `${sku.packSizeG / 1000}kg`) : "";
+  const subtitle = variety.nameEn
+    ? (packEn ? `${variety.nameEn} - ${packEn}` : variety.nameEn)
+    : packEn;
 
   const heroImage = variety.heroImageUrl ? toAbsoluteUrl(variety.heroImageUrl) : null;
   const galleryImages = (variety.galleryImageUrls ?? []).map(toAbsoluteUrl);
@@ -60,8 +79,11 @@ function formatProduct(card: VarietyCard): TorobProduct {
   const spec: Record<string, string> = {
     "نوع دانه": grainTypeLabel(variety.grainType),
   };
-  if (latestHarvestYear) {
-    spec["سال برداشت"] = String(latestHarvestYear);
+  if (inStock) {
+    spec["وزن بسته"] = formatWeight(grams(sku.packSizeG));
+    spec["سال برداشت"] = String(lot.harvestYear);
+    spec["خاستگاه"] = `${lot.originCity}، ${lot.originProvince}`;
+    spec["کد محموله"] = lot.code;
   }
   if (variety.attributes && typeof variety.attributes === "object") {
     for (const [k, v] of Object.entries(variety.attributes)) {
@@ -72,10 +94,11 @@ function formatProduct(card: VarietyCard): TorobProduct {
   }
 
   return {
-    product_id: String(variety.id),
-    page_unique: String(variety.id),
-    title: variety.nameFa,
-    subtitle: variety.nameEn ?? "",
+    product_id: pageUnique,
+    page_unique: pageUnique,
+    product_group_id: String(variety.id),
+    title,
+    subtitle,
     current_price: priceToman,
     price: priceToman,
     old_price: priceToman,
@@ -171,41 +194,49 @@ async function extractParams(request: NextRequest): Promise<RequestParams> {
 async function handleTorobRequest(request: NextRequest): Promise<NextResponse> {
   const { page, sort, pageUniques, pageUrls } = await extractParams(request);
 
-  const cards = await listVarietyCards();
+  const entries = await listTorobProducts();
 
-  // Filter if page_unique or page_url specified
-  let matchedCards = cards;
+  let matchedEntries = entries;
 
   if (pageUniques.length > 0 || pageUrls.length > 0) {
     const uniqueSet = new Set(pageUniques.map((u) => u.trim().toLowerCase()));
     const normalizedUrls = new Set(pageUrls.map(normalizeUrl));
 
-    matchedCards = cards.filter((c) => {
-      const vid = String(c.variety.id).toLowerCase();
-      const slug = c.variety.slug.toLowerCase();
-      if (uniqueSet.has(vid) || uniqueSet.has(slug)) return true;
+    matchedEntries = entries.filter((entry) => {
+      const vid = String(entry.variety.id).toLowerCase();
+      const slug = entry.variety.slug.toLowerCase();
+      const packUnique = entry.sku
+        ? torobPackUniqueId(entry.variety.id, entry.sku.packSizeG).toLowerCase()
+        : vid;
+
+      if (uniqueSet.has(packUnique) || uniqueSet.has(vid) || uniqueSet.has(slug)) return true;
 
       const path = `/rice/${slug}`;
-      if (normalizedUrls.has(path) || normalizedUrls.has(slug)) return true;
+      const packPath = entry.sku ? `${path}?pack=${entry.sku.packSizeG}` : path;
+      if (normalizedUrls.has(packPath) || normalizedUrls.has(path) || normalizedUrls.has(slug)) {
+        return true;
+      }
 
       return false;
     });
   }
 
-  // Sort
   if (sort === "date_updated_desc") {
-    matchedCards.sort((a, b) => b.variety.updatedAt.getTime() - a.variety.updatedAt.getTime());
+    matchedEntries.sort((a, b) => b.variety.updatedAt.getTime() - a.variety.updatedAt.getTime());
   } else if (sort === "product_id_desc") {
-    matchedCards.sort((a, b) => String(b.variety.id).localeCompare(String(a.variety.id)));
+    matchedEntries.sort((a, b) => {
+      const idA = a.sku ? torobPackUniqueId(a.variety.id, a.sku.packSizeG) : String(a.variety.id);
+      const idB = b.sku ? torobPackUniqueId(b.variety.id, b.sku.packSizeG) : String(b.variety.id);
+      return idB.localeCompare(idA);
+    });
   } else {
-    // Default: date_added_desc (newest products first)
-    matchedCards.sort((a, b) => b.variety.createdAt.getTime() - a.variety.createdAt.getTime());
+    matchedEntries.sort((a, b) => b.variety.createdAt.getTime() - a.variety.createdAt.getTime());
   }
 
-  const total = matchedCards.length;
+  const total = matchedEntries.length;
   const maxPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const startIndex = (page - 1) * PAGE_SIZE;
-  const paginated = matchedCards.slice(startIndex, startIndex + PAGE_SIZE);
+  const paginated = matchedEntries.slice(startIndex, startIndex + PAGE_SIZE);
 
   const products = paginated.map(formatProduct);
 

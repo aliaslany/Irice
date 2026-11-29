@@ -49,6 +49,24 @@ export interface VarietyCard {
   minPackPriceRial: number | null;
   /** Highest price among sellable packs (used for installment eligibility display), or null if none. */
   maxPackPriceRial?: number | null | undefined;
+  /** Smallest trial/sample pack size (< 1000g), or null if no sample pack exists. */
+  samplePackSizeG?: number | null | undefined;
+  /** Price of the smallest trial/sample pack (< 1000g), or null if none. */
+  samplePackPriceRial?: number | null | undefined;
+  /** Smallest standard pack size (>= 1000g), or null if none. */
+  minStandardPackSizeG?: number | null | undefined;
+  /** Price of the smallest standard pack (>= 1000g), or null if none. */
+  minStandardPackPriceRial?: number | null | undefined;
+  /** Largest standard pack size (>= 1000g), or null if none. */
+  maxStandardPackSizeG?: number | null | undefined;
+  /** Lowest effective rial-per-kg among standard packs (>= 1000g), or null if none. */
+  bestStandardPerKgRial?: number | null | undefined;
+  /** Highest effective rial-per-kg among standard packs (>= 1000g), or null if none. */
+  maxStandardPerKgRial?: number | null | undefined;
+  /** Largest active sellable pack size in grams across all packs, or null if none. */
+  largestPackSizeG?: number | null | undefined;
+  /** Effective rial-per-kg of the largest active sellable pack, or null if none. */
+  largestPackPerKgRial?: number | null | undefined;
   /** Available pack sizes in grams (e.g. [5000, 10000]). */
   availablePackSizesG: number[];
   /** Newest harvest year in stock — the freshness signal on the card. */
@@ -64,6 +82,15 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
       fromPricePerKgRial: sql<string | null>`min(${lots.pricePerKgRial}) filter (where ${skus.id} is not null)`,
       minPackPriceRial: sql<string | null>`min(${skus.priceRial})`,
       maxPackPriceRial: sql<string | null>`max(${skus.priceRial})`,
+      samplePackSizeG: sql<string | null>`min(${skus.packSizeG}) filter (where ${skus.packSizeG} < 1000)`,
+      samplePackPriceRial: sql<string | null>`min(${skus.priceRial}) filter (where ${skus.packSizeG} < 1000)`,
+      minStandardPackSizeG: sql<string | null>`min(${skus.packSizeG}) filter (where ${skus.packSizeG} >= 1000)`,
+      minStandardPackPriceRial: sql<string | null>`min(${skus.priceRial}) filter (where ${skus.packSizeG} >= 1000)`,
+      maxStandardPackSizeG: sql<string | null>`max(${skus.packSizeG}) filter (where ${skus.packSizeG} >= 1000)`,
+      bestStandardPerKgRial: sql<string | null>`min(ceil((${skus.priceRial}::numeric * 1000) / ${skus.packSizeG})::bigint) filter (where ${skus.packSizeG} >= 1000)`,
+      maxStandardPerKgRial: sql<string | null>`max(ceil((${skus.priceRial}::numeric * 1000) / ${skus.packSizeG})::bigint) filter (where ${skus.packSizeG} >= 1000)`,
+      largestPackSizeG: sql<string | null>`max(${skus.packSizeG})`,
+      largestPackPerKgRial: sql<string | null>`(array_agg(ceil((${skus.priceRial}::numeric * 1000) / ${skus.packSizeG})::bigint order by ${skus.packSizeG} desc, ${skus.priceRial} asc) filter (where ${skus.id} is not null))[1]`,
       packSizesAgg: sql<string | null>`string_agg(distinct ${skus.packSizeG}::text, ',')`,
       latestHarvestYear: sql<string | null>`max(${lots.harvestYear})`,
       sellableSkus: sql<string>`count(distinct ${skus.id})`,
@@ -81,6 +108,15 @@ export async function listVarietyCards(): Promise<VarietyCard[]> {
     fromPricePerKgRial: row.fromPricePerKgRial === null ? null : Number(row.fromPricePerKgRial),
     minPackPriceRial: row.minPackPriceRial === null ? null : Number(row.minPackPriceRial),
     maxPackPriceRial: row.maxPackPriceRial === null ? null : Number(row.maxPackPriceRial),
+    samplePackSizeG: row.samplePackSizeG === null ? null : Number(row.samplePackSizeG),
+    samplePackPriceRial: row.samplePackPriceRial === null ? null : Number(row.samplePackPriceRial),
+    minStandardPackSizeG: row.minStandardPackSizeG === null ? null : Number(row.minStandardPackSizeG),
+    minStandardPackPriceRial: row.minStandardPackPriceRial === null ? null : Number(row.minStandardPackPriceRial),
+    maxStandardPackSizeG: row.maxStandardPackSizeG === null ? null : Number(row.maxStandardPackSizeG),
+    bestStandardPerKgRial: row.bestStandardPerKgRial === null ? null : Number(row.bestStandardPerKgRial),
+    maxStandardPerKgRial: row.maxStandardPerKgRial === null ? null : Number(row.maxStandardPerKgRial),
+    largestPackSizeG: row.largestPackSizeG === null ? null : Number(row.largestPackSizeG),
+    largestPackPerKgRial: row.largestPackPerKgRial === null ? null : Number(row.largestPackPerKgRial),
     availablePackSizesG: row.packSizesAgg
       ? row.packSizesAgg
           .split(",")
@@ -263,4 +299,84 @@ export async function listPublicRoutes(): Promise<{
       .where(and(sql`${lots.status} <> 'incoming'`, sql`${lots.code} !~* '^demo-'`)),
   ]);
   return { varieties: varietyRows, lotCodes: lotRows };
+}
+
+export interface TorobOfferEntry {
+  variety: Variety;
+  lot: Lot | null;
+  sku: Sku | null;
+}
+
+/**
+ * List one entry per active sellable pack weight (FEFO-matched) for each published variety,
+ * plus a single out-of-stock entry when a variety has no sellable packs.
+ */
+export async function listTorobProducts(): Promise<TorobOfferEntry[]> {
+  const publishedVarieties = await db
+    .select()
+    .from(varieties)
+    .where(and(isPublishedVariety, sql`${varieties.slug} !~* '^demo-'`))
+    .orderBy(asc(varieties.sortOrder), asc(varieties.nameFa));
+
+  if (publishedVarieties.length === 0) return [];
+
+  const sellableLots = await db
+    .select()
+    .from(lots)
+    .where(
+      and(
+        isSellableLot,
+        inArray(
+          lots.varietyId,
+          publishedVarieties.map((v) => v.id),
+        ),
+      ),
+    )
+    .orderBy(asc(lots.harvestYear), asc(lots.code));
+
+  const activeSkus =
+    sellableLots.length > 0
+      ? await db
+          .select()
+          .from(skus)
+          .where(
+            and(
+              eq(skus.isActive, true),
+              isNull(skus.deletedAt),
+              inArray(
+                skus.lotId,
+                sellableLots.map((l) => l.id),
+              ),
+            ),
+          )
+          .orderBy(asc(skus.packSizeG))
+      : [];
+
+  const entries: TorobOfferEntry[] = [];
+  for (const variety of publishedVarieties) {
+    const vLots = sellableLots.filter((l) => l.varietyId === variety.id);
+    const seenWeights = new Set<number>();
+    const perVarietySkus: Array<{ lot: Lot; sku: Sku }> = [];
+
+    for (const lot of vLots) {
+      const freeG = lot.quantityOnHandG - lot.quantityReservedG;
+      for (const sku of activeSkus) {
+        if (sku.lotId !== lot.id || sku.packSizeG > freeG) continue;
+        if (seenWeights.has(sku.packSizeG)) continue;
+        seenWeights.add(sku.packSizeG);
+        perVarietySkus.push({ lot, sku });
+      }
+    }
+
+    if (perVarietySkus.length === 0) {
+      entries.push({ variety, lot: null, sku: null });
+    } else {
+      perVarietySkus.sort((a, b) => a.sku.packSizeG - b.sku.packSizeG);
+      for (const { lot, sku } of perVarietySkus) {
+        entries.push({ variety, lot, sku });
+      }
+    }
+  }
+
+  return entries;
 }

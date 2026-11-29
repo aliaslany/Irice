@@ -1976,6 +1976,88 @@ export function BankAccountEdit() {
   </Edit>;
 }
 
+const wholesaleInquiryStatuses = [
+  { id: "new", name: "جدید (در انتظار بررسی)" },
+  { id: "contacted", name: "تماس گرفته شد" },
+  { id: "quoted", name: "پیش‌فاکتور ارسال شد" },
+  { id: "closed", name: "بسته‌شده / نهایی" },
+];
+
+export function WholesaleInquiryList() {
+  return (
+    <List
+      title="درخواست‌های خرید عمده (بالای ۱۰۰ کیلوگرم)"
+      sort={{ field: "createdAt", order: "DESC" }}
+      exporter={false}
+      filters={[
+        search("جست‌وجو بر اساس محصول، نام، موبایل یا شهر"),
+        <SelectInput key="status" source="status" label="وضعیت" choices={wholesaleInquiryStatuses} />,
+        isDeletedFilter,
+      ]}
+    >
+      <ResponsiveRows
+        rowClick="show"
+        primary={(record) => `${record.varietyName} (${record.weightKg} کیلو)`}
+        secondary={(record) => `${record.contactName} — ${record.mobile}`}
+      >
+        <TextField source="varietyName" label="محصول" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => `${formatKg(Number(r.weightKg) * 1000)}`} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="موبایل" sx={mobileStyle} />
+        <TextField source="city" label="شهر مقصد" emptyText="—" />
+        <FunctionField
+          source="status"
+          label="وضعیت"
+          render={(r) => wholesaleInquiryStatuses.find((s) => s.id === r.status)?.name ?? r.status}
+        />
+        <PersianDateField source="createdAt" label="زمان ثبت" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function WholesaleInquiryShow() {
+  return (
+    <Show title="جزئیات درخواست خرید عمده" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="varietyName" label="محصول درخواستی" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => formatKg(Number(r.weightKg) * 1000)} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="شماره موبایل" sx={mobileStyle} />
+        <TextField source="city" label="شهر مقصد" emptyText="ثبت نشده" />
+        <TextField source="notes" label="توضیحات خریدار" emptyText="بدون توضیح" sx={{ whiteSpace: "pre-wrap" }} />
+        <FunctionField
+          source="status"
+          label="وضعیت پیگیری"
+          render={(r) => wholesaleInquiryStatuses.find((s) => s.id === r.status)?.name ?? r.status}
+        />
+        <TextField source="adminNote" label="یادداشت کارشناس فروش" emptyText="ثبت نشده" sx={{ whiteSpace: "pre-wrap" }} />
+        <PersianDateField source="createdAt" label="زمان ثبت" />
+        <PersianDateField source="updatedAt" label="آخرین به‌روزرسانی" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function WholesaleInquiryEdit() {
+  return (
+    <Edit title="پیگیری درخواست خرید عمده" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <DeletedRecordBanner />
+        <TextField source="varietyName" label="محصول درخواستی" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => formatKg(Number(r.weightKg) * 1000)} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="شماره موبایل" sx={mobileStyle} />
+        <SelectInput source="status" label="وضعیت پیگیری" choices={wholesaleInquiryStatuses} validate={required()} fullWidth />
+        <TextInput source="adminNote" label="یادداشت کارشناس فروش (قیمت اعلام‌شده / نتیجه تماس)" multiline minRows={3} fullWidth />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
 export function SettingsList() {
   return <Navigate to="/settings/default" replace />;
 }

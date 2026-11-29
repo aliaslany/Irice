@@ -63,7 +63,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
       // Show toast
       if (detail?.varietyName) {
         if (detail.packSizeG < 1000) {
-          setToastMessage(`بسته نمونه آزمایشی (${detail.packSizeG} گرمی) ${detail.varietyName} به سبد افزوده شد.`);
+          setToastMessage(`پک تست پخت خانگی (${detail.packSizeG} گرمی) ${detail.varietyName} به سبد افزوده شد.`);
         } else {
           const kg = Math.round(detail.packSizeG / 1000);
           setToastMessage(`کیسه ${kg} کیلویی ${detail.varietyName} به سبد افزوده شد.`);

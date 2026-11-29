@@ -54,6 +54,7 @@ import {
   ShippingMethodCreate, ShippingMethodEdit, ShippingMethodList, ShippingMethodShow,
   ShippingZoneCreate, ShippingZoneEdit, ShippingZoneList, ShippingZoneShow,
   BankAccountCreate, BankAccountEdit, BankAccountList, BankAccountShow,
+  WholesaleInquiryList, WholesaleInquiryShow, WholesaleInquiryEdit,
   SettingsList, SettingsEdit,
 } from "./resources";
 
@@ -319,6 +320,8 @@ function resources(role: AdminRole) {
         list={CouponList} show={CouponShow} edit={CouponEdit} create={CouponCreate} recordRepresentation="code" />,
       <Resource key="orders" name="orders" options={{ label: "سفارش‌ها" }} icon={ReceiptLongIcon}
         list={OrderList} show={OrderShow} edit={OrderEdit} create={OrderCreate} recordRepresentation="orderNumber" />,
+      <Resource key="wholesale_inquiries" name="wholesale_inquiries" options={{ label: "درخواست‌های عمده" }} icon={WarehouseIcon}
+        list={WholesaleInquiryList} show={WholesaleInquiryShow} edit={WholesaleInquiryEdit} recordRepresentation="contactName" />,
     ] : []),
     ...(finance ? [
       <Resource key="payments" name="payments" options={{ label: "تراکنش‌ها" }} icon={PaymentsIcon}

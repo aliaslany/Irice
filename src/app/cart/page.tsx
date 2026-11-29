@@ -110,7 +110,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
                         <p className="text-xs text-muted mt-0.5">
                           {line.packSizeG < 1000 ? (
                             <span className="font-semibold text-accent">
-                              بسته نمونه آزمایشی پخت (<Weight valueG={line.packSizeG} />)
+                              پک تست پخت خانگی (<Weight valueG={line.packSizeG} />)
                             </span>
                           ) : (
                             <span>کیسه <Weight valueG={line.packSizeG} /></span>
