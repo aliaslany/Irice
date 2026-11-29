@@ -10,22 +10,12 @@ import { listVarietyCards } from "../../../modules/catalog/queries";
 import { breadcrumbLd, faqPageLd, OPEN_GRAPH_BASE, SITE_NAME_FA } from "../../../modules/seo/structured-data";
 import { listGuideComments, getGuideCommentSummary } from "../../../modules/comments/guide-comments";
 import { ProductGallery } from "../../../components/ProductGallery";
+import { LEGACY_GUIDE_REDIRECTS } from "../../../modules/seo/redirects";
 import { GuideCommentSection } from "./GuideCommentSection";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
-
-const LEGACY_GUIDE_REDIRECTS: Record<string, string> = {
-  "shipping-and-delivery": "/guides/shipping-methods-and-pickup",
-  "storing-rice": "/guides/complete-iranian-rice-guide",
-  "cooking-rice": "/guides/complete-iranian-rice-guide",
-  "choosing-rice": "/guides/complete-iranian-rice-guide",
-  "rice-passport": "/guides/complete-iranian-rice-guide",
-  "ordering-and-payment": "/guides/complete-iranian-rice-guide",
-  "returns-and-refunds": "/guides/shipping-methods-and-pickup",
-  "login-and-account": "/support",
-};
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -130,7 +120,7 @@ export default async function GuidePage({ params }: PageProps) {
                     🌾 برنج‌های اصیل پیشنهادی متناسب با این راهنما
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    عرضه مستقیم از شالیکوبی با شناسنامه محموله، امکان خرید بسته نمونه آزمایشی و ۱۰ روز ضمانت بازگشت پخت
+                    عرضه مستقیم از شالیکوبی با شناسنامه محموله، امکان خرید پک تست پخت خانگی و ۱۰ روز ضمانت بازگشت پخت
                   </p>
                 </div>
                 <a href="/" className="text-xs font-bold text-brand hover:underline">

@@ -3,6 +3,7 @@ import { listPublicRoutes } from "../modules/catalog/queries";
 import { RICE_CATEGORIES } from "../modules/catalog/categories";
 import { SITE_URL } from "../globals/site";
 import { listGuideArticles } from "../modules/help/content";
+import { isRedirectedGuideSlug, isRedirectedVarietySlug } from "../modules/seo/redirects";
 
 export const revalidate = 3600;
 
@@ -39,15 +40,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const [{ varieties, lotCodes }, articles] = await Promise.all([listPublicRoutes(), listGuideArticles()]);
+    const indexableArticles = articles.filter((article) => !isRedirectedGuideSlug(article.slug));
+    const indexableVarieties = varieties.filter((v) => !isRedirectedVarietySlug(v.slug));
 
     return [
       ...staticEntries,
-      ...articles.map((article) => ({
+      ...indexableArticles.map((article) => ({
         url: `${SITE_URL}/guides/${article.slug}`,
         changeFrequency: "monthly" as const,
         priority: 0.6,
       })),
-      ...varieties.map((v) => ({
+      ...indexableVarieties.map((v) => ({
         url: `${SITE_URL}/rice/${v.slug}`,
         lastModified: v.updatedAt,
         changeFrequency: "daily" as const,
