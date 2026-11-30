@@ -90,7 +90,9 @@ export function CheckoutForm({
 }) {
   const isOnlineActive = paymentSettings ? paymentSettings.online.enabled : true;
   const isCardToCardActive = (paymentSettings ? paymentSettings.cardToCard.enabled : true) && bankAccount !== null;
-  const isDigipayActive = (paymentSettings ? paymentSettings.installments.enabled : true) && digipayAvailable;
+  const effectiveDigipayAvailable = digipayAvailable || Boolean(paymentSettings?.installments.isConfigured);
+  const effectiveDigipayInstallments = digipayInstallmentsAvailable || Boolean(paymentSettings?.installments.supportsInstallments);
+  const isDigipayActive = (paymentSettings ? paymentSettings.installments.enabled : true) && effectiveDigipayAvailable;
 
   const activeMethods = (availableShippingMethods ?? []).filter((m) => m.isActive !== false);
   const methodsToDisplay = activeMethods.filter((m) => m.code !== "in_person");
@@ -697,10 +699,10 @@ export function CheckoutForm({
             />
             <div>
               <span className="font-bold text-sm text-ink block">
-                {paymentSettings?.installments.title || `🔷 پرداخت با دیجی‌پی${digipayInstallmentsAvailable ? " (اقساطی و اعتباری)" : ""}`}
+                {paymentSettings?.installments.title || `🔷 پرداخت با دیجی‌پی${effectiveDigipayInstallments ? " (اقساطی و اعتباری)" : ""}`}
               </span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                {paymentSettings?.installments.description || (!digipayAvailable ? "پرداخت با دیجی‌پی در حال حاضر در دسترس نیست؛ روش دیگری را انتخاب کنید." : digipayInstallmentsAvailable ? "پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی" : "پرداخت از طریق درگاه دیجی‌پی")}
+                {paymentSettings?.installments.description || (!effectiveDigipayAvailable ? "پرداخت با دیجی‌پی در حال حاضر در دسترس نیست؛ روش دیگری را انتخاب کنید." : effectiveDigipayInstallments ? "پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی" : "پرداخت از طریق درگاه دیجی‌پی")}
               </p>
             </div>
           </label>
@@ -737,10 +739,10 @@ export function CheckoutForm({
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs sm:text-sm text-blue-950">
             <div className="flex items-center gap-2 font-bold text-blue-950 mb-2">
               <span className="text-base">✨</span>
-              <span>{digipayInstallmentsAvailable ? "پرداخت اقساطی و اعتباری دیجی‌پی:" : "پرداخت با دیجی‌پی:"}</span>
+              <span>{effectiveDigipayInstallments ? "پرداخت اقساطی و اعتباری دیجی‌پی:" : "پرداخت با دیجی‌پی:"}</span>
             </div>
             <ul className="space-y-1.5 text-xs text-blue-900 list-disc list-inside">
-              {digipayInstallmentsAvailable && <li>امکان پرداخت اقساطی مطابق اعتبار و شرایط نمایش‌داده‌شده در دیجی‌پی</li>}
+              {effectiveDigipayInstallments && <li>امکان پرداخت اقساطی مطابق اعتبار و شرایط نمایش‌داده‌شده در دیجی‌پی</li>}
               <li>روش‌های پرداخت قابل استفاده و شرایط آن‌ها را در درگاه دیجی‌پی مشاهده می‌کنید.</li>
               <li>پس از تأیید سفارش، مستقیماً به درگاه پرداخت هوشمند دیجی‌پی منتقل خواهید شد.</li>
             </ul>
@@ -818,7 +820,7 @@ export function CheckoutForm({
             <dt className="text-muted">روش انتخابی پرداخت</dt>
             <dd className="font-medium text-ink">
               {paymentMethod === "digipay"
-                ? (digipayInstallmentsAvailable ? "درگاه دیجی‌پی (اقساطی و اعتباری)" : "درگاه دیجی‌پی")
+                ? (effectiveDigipayInstallments ? "درگاه دیجی‌پی (اقساطی و اعتباری)" : "درگاه دیجی‌پی")
                 : paymentMethod === "online"
                 ? "درگاه پرداخت آنلاین شتاب"
                 : "کارت‌به‌کارت (ثبت فیش واریزی)"}
@@ -875,7 +877,7 @@ export function CheckoutForm({
                   {paymentMethod === "digipay" ? (
                     <>
                       <span className="text-lg">🔷</span>
-                      <span>پرداخت با دیجی‌پی{digipayInstallmentsAvailable ? " (اقساطی / اعتباری)" : ""}</span>
+                      <span>پرداخت با دیجی‌پی{effectiveDigipayInstallments ? " (اقساطی / اعتباری)" : ""}</span>
                     </>
                   ) : (
                     <>

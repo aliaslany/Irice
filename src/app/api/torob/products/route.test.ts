@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { SITE_URL } from "../../../../globals/site";
 
 const state = vi.hoisted(() => ({
   mockEntries: [] as any[],
@@ -88,7 +89,7 @@ describe("Torob Products API endpoint", () => {
     expect(hashemiSample.title).toBe("برنج هاشمی (پک تست ۵۰۰ گرم)");
     expect(hashemiSample.product_group_id).toBe("var-1111");
     expect(hashemiSample.current_price).toBe(310000);
-    expect(hashemiSample.page_url).toBe("https://azdast.ir/rice/hashemi?pack=500");
+    expect(hashemiSample.page_url).toBe(`${SITE_URL}/rice/hashemi?pack=500`);
     expect(hashemiSample.spec["وزن بسته"]).toBe("۵۰۰ گرم");
 
     const hashemi10kg = data.products.find((p: any) => p.page_unique === "var-1111-10000");
@@ -100,8 +101,8 @@ describe("Torob Products API endpoint", () => {
     expect(hashemi10kg.old_price).toBe(5800000);
     expect(hashemi10kg.availability).toBe("instock");
     expect(hashemi10kg.category_name).toBe("برنج ایرانی");
-    expect(hashemi10kg.image_link).toBe("https://azdast.ir/media/images/hashemi.jpg");
-    expect(hashemi10kg.page_url).toBe("https://azdast.ir/rice/hashemi?pack=10000");
+    expect(hashemi10kg.image_link).toBe(`${SITE_URL}/media/images/hashemi.jpg`);
+    expect(hashemi10kg.page_url).toBe(`${SITE_URL}/rice/hashemi?pack=10000`);
     expect(hashemi10kg.guarantee).toBe("۱۰ روز ضمانت بازگشت و پخت آزدست");
     expect(hashemi10kg.spec["وزن بسته"]).toBe("۱۰ کیلوگرم");
     expect(hashemi10kg.spec["نوع دانه"]).toBe("دانه بلند");
@@ -112,7 +113,7 @@ describe("Torob Products API endpoint", () => {
     expect(domsiah).toBeDefined();
     expect(domsiah.current_price).toBe(0);
     expect(domsiah.availability).toBe("outofstock");
-    expect(domsiah.image_link).toBe("https://azdast.ir/icon.svg");
+    expect(domsiah.image_link).toBe(`${SITE_URL}/icon.svg`);
   });
 
   it("filters exact pack by page_unique parameter in GET", async () => {

@@ -12,9 +12,15 @@ export function invalidateSettingsCache(): void {
   cacheExpiresAt = 0;
 }
 
+function nonEmpty(value: string | null | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export async function getStoreSettings(): Promise<StoreSettings> {
   const now = Date.now();
-  if (cachedSettings && now < cacheExpiresAt) {
+  if (process.env.NODE_ENV !== "test" && cachedSettings && now < cacheExpiresAt) {
     return cachedSettings;
   }
 
@@ -158,6 +164,7 @@ export interface StorePaymentSettingsSummary {
     minAmountRial: number | null;
     maxAmountRial: number | null;
     isConfigured: boolean;
+    supportsInstallments?: boolean;
   };
 }
 
@@ -165,13 +172,25 @@ export async function getStorePaymentSettings(): Promise<StorePaymentSettingsSum
   const settings = await getStoreSettings();
   const env = loadEnv();
 
-  const effectiveDigipayClientId = settings.digipayClientId || env.DIGIPAY_CLIENT_ID;
-  const effectiveDigipaySecret = settings.digipayClientSecret || env.DIGIPAY_CLIENT_SECRET;
-  const effectiveDigipayUser = settings.digipayUsername || env.DIGIPAY_USERNAME;
-  const effectiveDigipayPass = settings.digipayPassword || env.DIGIPAY_PASSWORD;
+  const dbMerchantId = nonEmpty(settings.onlinePaymentMerchantId);
+  const effectiveMerchantId = dbMerchantId ?? nonEmpty(env.ZARINPAL_MERCHANT_ID) ?? null;
+  const effectiveSandbox = dbMerchantId !== undefined
+    ? settings.onlinePaymentSandbox
+    : (settings.onlinePaymentSandbox || env.ZARINPAL_SANDBOX);
+
+  const effectiveDigipayClientId = nonEmpty(settings.digipayClientId) ?? nonEmpty(env.DIGIPAY_CLIENT_ID);
+  const effectiveDigipaySecret = nonEmpty(settings.digipayClientSecret) ?? nonEmpty(env.DIGIPAY_CLIENT_SECRET);
+  const effectiveDigipayUser = nonEmpty(settings.digipayUsername) ?? nonEmpty(env.DIGIPAY_USERNAME);
+  const effectiveDigipayPass = nonEmpty(settings.digipayPassword) ?? nonEmpty(env.DIGIPAY_PASSWORD);
+  const effectiveDigipaySellerId = nonEmpty(settings.digipaySellerId) ?? nonEmpty(env.DIGIPAY_SELLER_ID);
+  const effectiveDigipaySupplierId = nonEmpty(settings.digipaySupplierId) ?? nonEmpty(env.DIGIPAY_SUPPLIER_ID);
+  const effectiveDigipayCategoryId = nonEmpty(settings.digipayCategoryId) ?? nonEmpty(env.DIGIPAY_CATEGORY_ID);
 
   const isDigipayConfiguredBool = Boolean(
     effectiveDigipayClientId && effectiveDigipaySecret && effectiveDigipayUser && effectiveDigipayPass,
+  );
+  const digipaySupportsInstallmentsBool = Boolean(
+    isDigipayConfiguredBool && effectiveDigipaySellerId && effectiveDigipaySupplierId && effectiveDigipayCategoryId,
   );
 
   return {
@@ -179,8 +198,8 @@ export async function getStorePaymentSettings(): Promise<StorePaymentSettingsSum
       enabled: settings.onlinePaymentEnabled,
       title: settings.onlinePaymentTitleFa,
       description: settings.onlinePaymentDescriptionFa ?? "",
-      merchantId: settings.onlinePaymentMerchantId || env.ZARINPAL_MERCHANT_ID || null,
-      sandbox: settings.onlinePaymentSandbox,
+      merchantId: effectiveMerchantId,
+      sandbox: effectiveSandbox,
       minAmountRial: settings.onlinePaymentMinAmountRial,
       maxAmountRial: settings.onlinePaymentMaxAmountRial,
     },
@@ -200,6 +219,7 @@ export async function getStorePaymentSettings(): Promise<StorePaymentSettingsSum
       minAmountRial: settings.installmentsMinAmountRial,
       maxAmountRial: settings.installmentsMaxAmountRial,
       isConfigured: isDigipayConfiguredBool,
+      supportsInstallments: digipaySupportsInstallmentsBool,
     },
   };
 }

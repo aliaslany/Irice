@@ -151,4 +151,44 @@ describe("Checkout payment availability and account details", () => {
     expect(html).toContain("انتقال وجه کارت به کارت");
     expect(html).toContain("واریز به حساب سپه");
   });
+
+  it("enables DigiPay from DB paymentSettings.installments.isConfigured even without digipayAvailable prop", () => {
+    const html = renderToStaticMarkup(
+      createElement(CheckoutForm, {
+        ...base,
+        availableShippingMethods: [method],
+        paymentSettings: {
+          online: {
+            enabled: true,
+            title: "پرداخت آنلاین",
+            description: "توضیح",
+            merchantId: null,
+            sandbox: false,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          cardToCard: {
+            enabled: true,
+            title: "کارت به کارت",
+            description: "توضیح",
+            reservationHours: 4,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          installments: {
+            enabled: true,
+            title: "",
+            description: "",
+            provider: "digipay",
+            minAmountRial: null,
+            maxAmountRial: null,
+            isConfigured: true,
+            supportsInstallments: true,
+          },
+        },
+      })
+    );
+    expect(paymentInput(html, "digipay")).not.toContain('disabled=""');
+    expect(html).toContain("پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی");
+  });
 });

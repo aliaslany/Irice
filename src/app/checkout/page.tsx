@@ -19,7 +19,6 @@ import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { addAddressAction } from "../_actions/identity-actions";
 import { getActivePickupLocations } from "../../modules/catalog/queries";
 import { getActiveBankAccount } from "../../modules/payments/bank-accounts";
-import { isDigipayConfigured, digipaySupportsInstallments } from "../../modules/payments";
 import { getStorePaymentSettings } from "../../modules/settings/store-settings";
 import { CheckoutForm } from "./CheckoutForm";
 import { OtpLogin } from "./OtpLogin";
@@ -164,8 +163,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           pickupLocations={pickupLocations}
           availableShippingMethods={activeShippingMethods}
           bankAccount={bankAccount}
-          digipayAvailable={isDigipayConfigured()}
-          digipayInstallmentsAvailable={digipaySupportsInstallments()}
+          digipayAvailable={paymentSettings.installments.isConfigured}
+          digipayInstallmentsAvailable={Boolean(paymentSettings.installments.supportsInstallments)}
           paymentSettings={paymentSettings}
         />
       </div>

@@ -1,4 +1,4 @@
-CREATE TABLE "store_settings" (
+CREATE TABLE IF NOT EXISTS "store_settings" (
 	"id" varchar(32) PRIMARY KEY DEFAULT 'default' NOT NULL,
 	"online_payment_enabled" boolean DEFAULT true NOT NULL,
 	"online_payment_title_fa" varchar(160) DEFAULT 'پرداخت آنلاین شاپرک (درگاه بانکی)' NOT NULL,
