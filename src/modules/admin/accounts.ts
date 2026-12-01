@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { adminAuditLogs, adminLoginAttempts, adminUsers } from "../../db/schema/admin";
 import type { Transaction } from "../../db/client";
@@ -45,8 +45,9 @@ const accountInput = z.object({
   isActive: z.boolean().optional(),
 }).strict();
 export type CreateAdminAccountInput = z.infer<typeof accountInput>;
-export type UpdateAdminAccountInput = Partial<CreateAdminAccountInput>;
-const updateInput = accountInput.partial().refine((input) => Object.keys(input).length > 0);
+export type UpdateAdminAccountInput = Partial<CreateAdminAccountInput> & { restore?: boolean | undefined };
+const updateInput = accountInput.partial().extend({ restore: z.boolean().optional() }).strict()
+  .refine((input) => Object.keys(input).length > 0);
 
 function derivePassword(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -95,7 +96,7 @@ export function parseAccountSessionSubject(subject: string): { id: string; sessi
 export async function resolveAccountSession(id: string, sessionVersion: number): Promise<AdminIdentity | null> {
   const { db } = await import("../../db/client");
   const [account] = await db.select({ id: adminUsers.id, name: adminUsers.name, role: adminUsers.role })
-    .from(adminUsers).where(and(eq(adminUsers.id, id), eq(adminUsers.isActive, true), eq(adminUsers.sessionVersion, sessionVersion)));
+    .from(adminUsers).where(and(eq(adminUsers.id, id), eq(adminUsers.isActive, true), isNull(adminUsers.deletedAt), eq(adminUsers.sessionVersion, sessionVersion)));
   return account ?? null;
 }
 
@@ -138,7 +139,7 @@ export async function loginAdminAccount(email: string, password: string): Promis
   return attemptLogin(`account:${normalized}`, async (tx) => {
     const [account] = await tx.select().from(adminUsers).where(eq(adminUsers.email, normalized));
     const valid = await verifyAdminPassword(password, account?.passwordHash ?? DUMMY_HASH);
-    if (!valid || !account?.isActive) return null;
+    if (!valid || !account?.isActive || account.deletedAt) return null;
     await tx.insert(adminAuditLogs).values({ actorId: account.id, actorName: account.name,
       action: "login", resource: "session", recordId: account.id });
     return { ...safeAccount(account), sessionVersion: account.sessionVersion };
@@ -202,15 +203,16 @@ export async function updateAdminAccount(id: string, input: UpdateAdminAccountIn
       if (!current) throw new DomainError("NOT_FOUND");
       const nextRole = parsed.data.role ?? current.role;
       const nextActive = parsed.data.isActive ?? current.isActive;
-      if (current.role === "admin" && current.isActive && (nextRole !== "admin" || !nextActive)) {
+      if (current.role === "admin" && current.isActive && !current.deletedAt && (nextRole !== "admin" || !nextActive)) {
         const [count] = await tx.select({ total: sql<number>`count(*)::int` }).from(adminUsers)
-          .where(and(eq(adminUsers.role, "admin"), eq(adminUsers.isActive, true)));
+          .where(and(eq(adminUsers.role, "admin"), eq(adminUsers.isActive, true), isNull(adminUsers.deletedAt)));
         if ((count?.total ?? 0) <= 1) throw new DomainError("CONFLICT", "the last active administrator cannot be disabled or demoted");
       }
-      const { password: _password, ...fields } = parsed.data;
+      const { password: _password, restore, ...fields } = parsed.data;
       const revoke = passwordHash !== undefined || parsed.data.isActive !== undefined || parsed.data.role !== undefined;
       const [updated] = await tx.update(adminUsers).set({ ...fields,
         ...(passwordHash ? { passwordHash } : {}),
+        ...(restore ? { deletedAt: null } : {}),
         sessionVersion: revoke ? current.sessionVersion + 1 : current.sessionVersion,
         updatedAt: new Date(),
       }).where(eq(adminUsers.id, id)).returning();

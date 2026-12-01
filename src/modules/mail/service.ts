@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import nodemailer from "nodemailer";
 import { db } from "../../db/client";
 import { adminMailboxes, adminUsers, mailMessages, type AdminMailbox, type MailAttachmentMeta, type MailMessage } from "../../db/schema/index";
 import { loadEnv } from "../../globals/config";
-import { DomainError } from "../../globals/errors";
+import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import type { AdminIdentity } from "../admin/access";
+import { recordAdminAudit } from "../admin/audit";
 import {
   buildCorporateAddress,
   decryptMailboxSecret,
@@ -21,9 +22,18 @@ import {
 
 export type MailFolder = "inbox" | "sent" | "trash";
 
+export interface AdminOwnerSummary {
+  name: string;
+  email: string;
+  role: string;
+}
+
 export interface PublicMailbox {
   id: string;
   adminUserId: string | null;
+  adminUserName: string | null;
+  adminUserEmail: string | null;
+  adminUserRole: string | null;
   localPart: string;
   address: string;
   displayName: string;
@@ -35,10 +45,18 @@ export interface PublicMailbox {
   smtpHost: string;
   smtpPort: number;
   smtpSecure: boolean;
+  customImapHost: string | null;
+  customImapPort: number | null;
+  customImapSecure: boolean | null;
+  customSmtpHost: string | null;
+  customSmtpPort: number | null;
+  customSmtpSecure: boolean | null;
   unreadCount: number;
+  totalMessages: number;
   lastSyncedAt: Date | null;
   lastSyncError: string | null;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface MailboxClientSetup {
@@ -96,12 +114,19 @@ function resolveTransportConfig(mailbox: AdminMailbox) {
   };
 }
 
-function toPublicMailbox(row: AdminMailbox, unreadCount = 0): PublicMailbox {
+function toPublicMailbox(
+  row: AdminMailbox,
+  counts: { unreadCount?: number; totalMessages?: number } = {},
+  owner: AdminOwnerSummary | null = null,
+): PublicMailbox {
   const env = loadEnv();
   const cfg = resolveTransportConfig(row);
   return {
     id: row.id,
     adminUserId: row.adminUserId,
+    adminUserName: owner?.name ?? null,
+    adminUserEmail: owner?.email ?? null,
+    adminUserRole: owner?.role ?? null,
     localPart: row.localPart,
     address: row.address,
     displayName: row.displayName,
@@ -113,10 +138,18 @@ function toPublicMailbox(row: AdminMailbox, unreadCount = 0): PublicMailbox {
     smtpHost: row.smtpHost?.trim() || env.MAIL_PUBLIC_HOST,
     smtpPort: row.smtpPort ?? 465,
     smtpSecure: row.smtpSecure ?? true,
-    unreadCount,
+    customImapHost: row.imapHost,
+    customImapPort: row.imapPort,
+    customImapSecure: row.imapSecure,
+    customSmtpHost: row.smtpHost,
+    customSmtpPort: row.smtpPort,
+    customSmtpSecure: row.smtpSecure,
+    unreadCount: counts.unreadCount ?? 0,
+    totalMessages: counts.totalMessages ?? 0,
     lastSyncedAt: row.lastSyncedAt,
     lastSyncError: row.lastSyncError,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -177,59 +210,139 @@ async function assertMailboxAccess(actor: AdminIdentity, mailboxId: string): Pro
   return mailbox;
 }
 
-export async function listAccessibleMailboxes(actor: AdminIdentity): Promise<{
+async function findAdminOwner(
+  txOrDb: Pick<typeof db, "select">,
+  adminUserId: string | null | undefined,
+): Promise<AdminOwnerSummary | null> {
+  if (!adminUserId) return null;
+  const [owner] = await txOrDb
+    .select({ name: adminUsers.name, email: adminUsers.email, role: adminUsers.role })
+    .from(adminUsers)
+    .where(and(eq(adminUsers.id, adminUserId), isNull(adminUsers.deletedAt)))
+    .limit(1);
+  if (!owner) {
+    throw new DomainError("NOT_FOUND", "Target manager not found", { adminUserId }, "حساب مدیر انتخاب‌شده یافت نشد.");
+  }
+  return owner;
+}
+
+async function getMailboxCounts(mailboxIds: string[]): Promise<Map<string, { unreadCount: number; totalMessages: number }>> {
+  const countsMap = new Map<string, { unreadCount: number; totalMessages: number }>();
+  if (mailboxIds.length === 0) return countsMap;
+  const rows = await db
+    .select({
+      mailboxId: mailMessages.mailboxId,
+      total: sql<number>`count(*)::int`,
+      unread: sql<number>`count(*) filter (where ${mailMessages.folder} = 'inbox' and ${mailMessages.isRead} = false)::int`,
+    })
+    .from(mailMessages)
+    .where(inArray(mailMessages.mailboxId, mailboxIds))
+    .groupBy(mailMessages.mailboxId);
+  for (const r of rows) {
+    countsMap.set(r.mailboxId, { unreadCount: r.unread, totalMessages: r.total });
+  }
+  return countsMap;
+}
+
+export async function listAccessibleMailboxes(
+  actor: AdminIdentity,
+  options: { adminUserId?: string | undefined } = {},
+): Promise<{
   mailboxes: PublicMailbox[];
-  admins: Array<{ id: string; name: string; email: string; role: string; hasMailbox: boolean }>;
+  admins: Array<{ id: string; name: string; email: string; role: string; isActive: boolean; hasMailbox: boolean; mailboxCount: number }>;
   domain: string;
   publicHost: string;
 }> {
+  if (actor.role !== "admin" && options.adminUserId && options.adminUserId !== actor.id) {
+    throw new DomainError("FORBIDDEN", "Access to other manager mailboxes denied");
+  }
   const env = loadEnv();
   const rows =
     actor.role === "admin"
-      ? await db.select().from(adminMailboxes).orderBy(adminMailboxes.address)
+      ? await db
+          .select()
+          .from(adminMailboxes)
+          .where(options.adminUserId ? eq(adminMailboxes.adminUserId, options.adminUserId) : undefined)
+          .orderBy(adminMailboxes.address)
       : await db
           .select()
           .from(adminMailboxes)
           .where(and(eq(adminMailboxes.adminUserId, actor.id), eq(adminMailboxes.isActive, true)))
           .orderBy(adminMailboxes.address);
 
-  const mailboxIds = rows.map((r) => r.id);
-  const unreadMap = new Map<string, number>();
-  if (mailboxIds.length > 0) {
-    const unreadRows = await db
-      .select({
-        mailboxId: mailMessages.mailboxId,
-        cnt: sql<number>`count(*)::int`,
-      })
-      .from(mailMessages)
-      .where(
-        and(
-          inArray(mailMessages.mailboxId, mailboxIds),
-          eq(mailMessages.folder, "inbox"),
-          eq(mailMessages.isRead, false),
-        ),
-      )
-      .groupBy(mailMessages.mailboxId);
-    for (const u of unreadRows) {
-      unreadMap.set(u.mailboxId, u.cnt);
-    }
-  }
+  const countsMap = await getMailboxCounts(rows.map((r) => r.id));
 
-  let admins: Array<{ id: string; name: string; email: string; role: string; hasMailbox: boolean }> = [];
+  let admins: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    isActive: boolean;
+    hasMailbox: boolean;
+    mailboxCount: number;
+  }> = [];
+  const ownerMap = new Map<string, AdminOwnerSummary>();
+
   if (actor.role === "admin") {
-    const allAdmins = await db
-      .select({ id: adminUsers.id, name: adminUsers.name, email: adminUsers.email, role: adminUsers.role })
-      .from(adminUsers)
-      .where(and(eq(adminUsers.isActive, true), isNull(adminUsers.deletedAt)));
-    const assignedIds = new Set(rows.map((r) => r.adminUserId).filter(Boolean));
-    admins = allAdmins.map((a) => ({
-      ...a,
-      hasMailbox: assignedIds.has(a.id),
-    }));
+    const [allAdmins, assignmentCounts] = await Promise.all([
+      db
+        .select({
+          id: adminUsers.id,
+          name: adminUsers.name,
+          email: adminUsers.email,
+          role: adminUsers.role,
+          isActive: adminUsers.isActive,
+        })
+        .from(adminUsers)
+        .where(isNull(adminUsers.deletedAt))
+        .orderBy(asc(adminUsers.createdAt)),
+      options.adminUserId
+        ? db
+            .select({
+              adminUserId: adminMailboxes.adminUserId,
+              cnt: sql<number>`count(*)::int`,
+            })
+            .from(adminMailboxes)
+            .groupBy(adminMailboxes.adminUserId)
+        : Promise.resolve(null),
+    ]);
+
+    const mailboxCountByAdmin = new Map<string, number>();
+    if (assignmentCounts) {
+      for (const item of assignmentCounts) {
+        if (item.adminUserId) mailboxCountByAdmin.set(item.adminUserId, item.cnt);
+      }
+    } else {
+      for (const box of rows) {
+        if (box.adminUserId) {
+          mailboxCountByAdmin.set(box.adminUserId, (mailboxCountByAdmin.get(box.adminUserId) ?? 0) + 1);
+        }
+      }
+    }
+
+    for (const a of allAdmins) {
+      ownerMap.set(a.id, { name: a.name, email: a.email, role: a.role });
+    }
+    admins = allAdmins.map((a) => {
+      const cnt = mailboxCountByAdmin.get(a.id) ?? 0;
+      return {
+        ...a,
+        hasMailbox: cnt > 0,
+        mailboxCount: cnt,
+      };
+    });
+  } else {
+    ownerMap.set(actor.id, { name: actor.name, email: "", role: actor.role });
   }
 
   return {
-    mailboxes: rows.map((row) => toPublicMailbox(row, unreadMap.get(row.id) ?? 0)),
+    mailboxes: rows.map((row) =>
+      toPublicMailbox(
+        row,
+        countsMap.get(row.id) ?? { unreadCount: 0, totalMessages: 0 },
+        row.adminUserId ? ownerMap.get(row.adminUserId) ?? null : null,
+      ),
+    ),
     admins,
     domain: env.MAIL_DOMAIN,
     publicHost: env.MAIL_PUBLIC_HOST,
@@ -266,6 +379,7 @@ export async function createMailbox(
     displayName: string;
     adminUserId?: string | null | undefined;
     password?: string | undefined;
+    isActive?: boolean | undefined;
     imapHost?: string | null | undefined;
     imapPort?: number | null | undefined;
     imapSecure?: boolean | null | undefined;
@@ -286,32 +400,50 @@ export async function createMailbox(
   const passwordCrypt = dovecotSsha256Hash(plainPassword);
   const encryptedAppPassword = encryptMailboxSecret(plainPassword, mailEncryptionKey());
 
-  const [existing] = await db.select().from(adminMailboxes).where(eq(adminMailboxes.address, address));
-  if (existing) {
-    throw new DomainError("CONFLICT", "Mailbox address already exists", { address }, `ایمیل سازمانی ${address} قبلاً ثبت شده است.`);
+  try {
+    return await db.transaction(async (tx) => {
+      const owner = await findAdminOwner(tx, input.adminUserId);
+      const [existing] = await tx.select().from(adminMailboxes).where(eq(adminMailboxes.address, address));
+      if (existing) {
+        throw new DomainError("CONFLICT", "Mailbox address already exists", { address }, `ایمیل سازمانی ${address} قبلاً ثبت شده است.`);
+      }
+
+      const [created] = await tx
+        .insert(adminMailboxes)
+        .values({
+          adminUserId: input.adminUserId ?? null,
+          localPart,
+          address,
+          displayName,
+          passwordCrypt,
+          encryptedAppPassword,
+          imapHost: input.imapHost?.trim() || null,
+          imapPort: input.imapPort ?? null,
+          imapSecure: input.imapSecure ?? null,
+          smtpHost: input.smtpHost?.trim() || null,
+          smtpPort: input.smtpPort ?? null,
+          smtpSecure: input.smtpSecure ?? null,
+          isActive: input.isActive ?? true,
+        })
+        .returning();
+
+      if (!created) throw new Error("Failed to insert admin_mailbox");
+      await recordAdminAudit(tx, actor, "mailboxes", "create", created.id, {
+        address: created.address,
+        adminUserId: created.adminUserId,
+        isActive: created.isActive,
+      });
+      return {
+        mailbox: toPublicMailbox(created, { unreadCount: 0, totalMessages: 0 }, owner),
+        initialPassword: plainPassword,
+      };
+    });
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) {
+      throw new DomainError("CONFLICT", "Mailbox address already exists", { address }, `ایمیل سازمانی ${address} قبلاً ثبت شده است.`);
+    }
+    throw error;
   }
-
-  const [created] = await db
-    .insert(adminMailboxes)
-    .values({
-      adminUserId: input.adminUserId ?? null,
-      localPart,
-      address,
-      displayName,
-      passwordCrypt,
-      encryptedAppPassword,
-      imapHost: input.imapHost?.trim() || null,
-      imapPort: input.imapPort ?? null,
-      imapSecure: input.imapSecure ?? null,
-      smtpHost: input.smtpHost?.trim() || null,
-      smtpPort: input.smtpPort ?? null,
-      smtpSecure: input.smtpSecure ?? null,
-      isActive: true,
-    })
-    .returning();
-
-  if (!created) throw new Error("Failed to insert admin_mailbox");
-  return { mailbox: toPublicMailbox(created, 0), initialPassword: plainPassword };
 }
 
 export async function provisionMailboxesForAllAdmins(actor: AdminIdentity): Promise<{
@@ -373,6 +505,7 @@ export async function updateMailboxSettings(
   actor: AdminIdentity,
   mailboxId: string,
   input: {
+    localPart?: string | undefined;
     displayName?: string | undefined;
     isActive?: boolean | undefined;
     adminUserId?: string | null | undefined;
@@ -386,9 +519,43 @@ export async function updateMailboxSettings(
   },
 ): Promise<{ mailbox: PublicMailbox; rotatedPassword?: string | undefined }> {
   const existing = await assertMailboxAccess(actor, mailboxId);
+
+  const hasSuperAdminOnlyFields =
+    input.localPart !== undefined ||
+    input.isActive !== undefined ||
+    input.adminUserId !== undefined ||
+    input.imapHost !== undefined ||
+    input.imapPort !== undefined ||
+    input.imapSecure !== undefined ||
+    input.smtpHost !== undefined ||
+    input.smtpPort !== undefined ||
+    input.smtpSecure !== undefined;
+
+  if (actor.role !== "admin" && hasSuperAdminOnlyFields) {
+    throw new DomainError("FORBIDDEN", "Only super admins can modify mailbox identity, assignment, status, or transport");
+  }
+
+  const env = loadEnv();
+  let nextLocalPart: string | undefined;
+  let nextAddress: string | undefined;
+  if (actor.role === "admin" && input.localPart !== undefined) {
+    nextLocalPart = normalizeLocalPart(input.localPart);
+    nextAddress = buildCorporateAddress(nextLocalPart, env.MAIL_DOMAIN);
+    if (nextAddress !== existing.address && existing.isActive) {
+      // Pull recent messages from Dovecot Maildir into mail_messages before switching local_part
+      await syncMailboxFromImap(actor, mailboxId).catch(() => {});
+    }
+  }
+
   const updates: Partial<typeof adminMailboxes.$inferInsert> = {
     updatedAt: new Date(),
   };
+
+  if (nextLocalPart !== undefined && nextAddress !== undefined && nextAddress !== existing.address) {
+    updates.localPart = nextLocalPart;
+    updates.address = nextAddress;
+    updates.lastSyncError = null;
+  }
 
   if (input.displayName !== undefined) {
     updates.displayName = sanitizeHeaderText(input.displayName) || existing.displayName;
@@ -412,14 +579,97 @@ export async function updateMailboxSettings(
     rotatedPassword = pw;
   }
 
-  const [updated] = await db
-    .update(adminMailboxes)
-    .set(updates)
-    .where(eq(adminMailboxes.id, mailboxId))
-    .returning();
+  try {
+    const updated = await db.transaction(async (tx) => {
+      if (updates.address) {
+        const [conflict] = await tx
+          .select({ id: adminMailboxes.id })
+          .from(adminMailboxes)
+          .where(and(eq(adminMailboxes.address, updates.address), ne(adminMailboxes.id, mailboxId)));
+        if (conflict) {
+          throw new DomainError(
+            "CONFLICT",
+            "Mailbox address already exists",
+            { address: updates.address },
+            `ایمیل سازمانی ${updates.address} قبلاً ثبت شده است.`,
+          );
+        }
+      }
 
-  if (!updated) throw new DomainError("NOT_FOUND");
-  return { mailbox: toPublicMailbox(updated), rotatedPassword };
+      const targetAdminId = updates.adminUserId !== undefined ? updates.adminUserId : existing.adminUserId;
+      const owner = await findAdminOwner(tx, targetAdminId);
+
+      const [row] = await tx
+        .update(adminMailboxes)
+        .set(updates)
+        .where(eq(adminMailboxes.id, mailboxId))
+        .returning();
+
+      if (!row) throw new DomainError("NOT_FOUND", "Mailbox not found", {}, "صندوق ایمیل مورد نظر یافت نشد.");
+
+      const changedFields = Object.keys(input).filter(
+        (key) => key !== "newPassword" && (input as Record<string, unknown>)[key] !== undefined,
+      );
+      await recordAdminAudit(tx, actor, "mailboxes", "edit", row.id, {
+        address: row.address,
+        ...(existing.address !== row.address ? { previousAddress: existing.address } : {}),
+        changedFields,
+        passwordRotated: Boolean(rotatedPassword),
+        isActive: row.isActive,
+        adminUserId: row.adminUserId,
+      });
+
+      return { row, owner };
+    });
+
+    const countsMap = await getMailboxCounts([updated.row.id]);
+    return {
+      mailbox: toPublicMailbox(
+        updated.row,
+        countsMap.get(updated.row.id) ?? { unreadCount: 0, totalMessages: 0 },
+        updated.owner,
+      ),
+      rotatedPassword,
+    };
+  } catch (error) {
+    if (isPostgresUniqueViolation(error)) {
+      throw new DomainError(
+        "CONFLICT",
+        "Mailbox address already exists",
+        { address: nextAddress ?? existing.address },
+        `ایمیل سازمانی ${nextAddress ?? existing.address} قبلاً ثبت شده است.`,
+      );
+    }
+    throw error;
+  }
+}
+
+export async function deleteMailbox(
+  actor: AdminIdentity,
+  mailboxId: string,
+): Promise<{ deleted: true; id: string; address: string }> {
+  if (actor.role !== "admin") {
+    throw new DomainError("FORBIDDEN", "Only super admins can delete mailboxes");
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(adminMailboxes)
+      .where(eq(adminMailboxes.id, mailboxId))
+      .for("update");
+    if (!existing) {
+      throw new DomainError("NOT_FOUND", "Mailbox not found", {}, "صندوق ایمیل مورد نظر یافت نشد.");
+    }
+
+    await tx.delete(adminMailboxes).where(eq(adminMailboxes.id, mailboxId));
+    await recordAdminAudit(tx, actor, "mailboxes", "delete", existing.id, {
+      address: existing.address,
+      adminUserId: existing.adminUserId,
+    });
+
+    return { deleted: true as const, id: existing.id, address: existing.address };
+  });
 }
 
 export async function listMailboxMessages(

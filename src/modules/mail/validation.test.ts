@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseEmailAddressList } from "./service";
-import { inboundWebhookSchema, mailboxActionSchema, sendMailSchema } from "./validation";
+import { createMailboxSchema, inboundWebhookSchema, mailboxActionSchema, sendMailSchema, updateMailboxSchema } from "./validation";
 
 describe("mail validation & recipient parsing", () => {
   it("parses deduplicated comma/newline separated email lists", () => {
@@ -36,5 +36,30 @@ describe("mail validation & recipient parsing", () => {
         textBody: "سلام",
       }).success,
     ).toBe(true);
+  });
+
+  it("validates createMailboxSchema and updateMailboxSchema CRUD fields", () => {
+    expect(
+      createMailboxSchema.safeParse({
+        localPart: "sales",
+        displayName: "فروش از دست",
+        adminUserId: null,
+        isActive: false,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      updateMailboxSchema.safeParse({
+        localPart: "mahdi",
+        displayName: "مهدی اسلانی",
+        adminUserId: "11111111-1111-4111-8111-111111111111",
+        isActive: true,
+        newPassword: "StrongMailPassword#1",
+      }).success,
+    ).toBe(true);
+
+    expect(updateMailboxSchema.safeParse({}).success).toBe(false);
+    expect(updateMailboxSchema.safeParse({ localPart: "x", unknownField: true }).success).toBe(false);
+    expect(updateMailboxSchema.safeParse({ newPassword: "short" }).success).toBe(false);
   });
 });

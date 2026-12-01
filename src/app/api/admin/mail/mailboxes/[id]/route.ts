@@ -2,6 +2,7 @@ import { requireAdminPermission } from "../../../../../lib/admin";
 import { DomainError } from "../../../../../../globals/errors";
 import { authError, authJson, requireSameOrigin } from "../../../auth-http";
 import {
+  deleteMailbox,
   getMailboxClientSetup,
   syncMailboxFromImap,
   testMailboxConnectivity,
@@ -58,6 +59,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
     const result = await updateMailboxSettings(actor, id, { newPassword: body.password ?? "" });
     return authJson({ data: result });
+  } catch (error) {
+    return authError(error);
+  }
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  try {
+    requireSameOrigin(request);
+    const actor = await requireAdminPermission("users", "delete");
+    const { id } = await context.params;
+    if (!UUID_RE.test(id)) throw new DomainError("VALIDATION");
+    const deleted = await deleteMailbox(actor, id);
+    return authJson({ data: deleted });
   } catch (error) {
     return authError(error);
   }

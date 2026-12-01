@@ -176,7 +176,12 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         createdAt: adminUsers.createdAt,
         updatedAt: adminUsers.updatedAt,
       };
-      return { table: adminUsers, fields, columns: fields, search: [adminUsers.name, adminUsers.email] };
+      return {
+        table: adminUsers,
+        fields,
+        columns: { ...fields, deletedAt: adminUsers.deletedAt },
+        search: [adminUsers.name, adminUsers.email],
+      };
     }
     case "auditLogs":
       return {
@@ -1299,10 +1304,23 @@ export async function deleteConsoleRecord(resource: ConsoleResource, id: string,
   if (!idColumn || !config.columns.deletedAt) throw new DomainError("FORBIDDEN");
 
   return await db.transaction(async (tx) => {
+    if (resource === "users") {
+      await tx.execute(sql`select pg_advisory_xact_lock(729431012)`);
+    }
     const [before] = await tx.select().from(table).where(eq(idColumn, id)).for("update");
     if (!before) throw new DomainError("NOT_FOUND");
     const updateSet: Record<string, unknown> = { deletedAt: new Date() };
     if (resource === "users") {
+      const userRow = before as typeof adminUsers.$inferSelect;
+      if (userRow.role === "admin" && userRow.isActive && !userRow.deletedAt) {
+        const [activeCount] = await tx
+          .select({ total: sql<number>`count(*)::int` })
+          .from(adminUsers)
+          .where(and(eq(adminUsers.role, "admin"), eq(adminUsers.isActive, true), isNull(adminUsers.deletedAt)));
+        if ((activeCount?.total ?? 0) <= 1) {
+          throw new DomainError("CONFLICT", "the last active administrator cannot be deleted", {}, "امکان حذف آخرین مدیر فعال سامانه وجود ندارد.");
+        }
+      }
       updateSet.isActive = false;
       updateSet.sessionVersion = sql`${adminUsers.sessionVersion} + 1`;
     }

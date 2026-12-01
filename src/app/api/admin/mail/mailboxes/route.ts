@@ -1,4 +1,5 @@
 import { requireAdminPermission } from "../../../../lib/admin";
+import { DomainError } from "../../../../../globals/errors";
 import { authError, authJson, requireSameOrigin } from "../../auth-http";
 import { createMailbox, listAccessibleMailboxes, provisionMailboxesForAllAdmins } from "../../../../../modules/mail/service";
 import { mailboxCollectionActionSchema, parseJsonWithLimit } from "../../../../../modules/mail/validation";
@@ -6,10 +7,16 @@ import { mailboxCollectionActionSchema, parseJsonWithLimit } from "../../../../.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function GET(request: Request): Promise<Response> {
   try {
     const actor = await requireAdminPermission("mail", "list");
-    const data = await listAccessibleMailboxes(actor);
+    const adminUserId = new URL(request.url).searchParams.get("adminUserId")?.trim() || undefined;
+    if (adminUserId && !UUID_RE.test(adminUserId)) {
+      throw new DomainError("VALIDATION", "Invalid adminUserId filter");
+    }
+    const data = await listAccessibleMailboxes(actor, { adminUserId });
     return authJson({ data });
   } catch (error) {
     return authError(error);

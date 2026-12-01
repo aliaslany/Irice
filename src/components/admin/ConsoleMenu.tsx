@@ -347,6 +347,11 @@ export function ConsoleMenu(props: MenuProps) {
           <Menu.ResourceItem name="bank_accounts" />
           <Menu.ResourceItem name="users" />
           <Menu.Item
+            to="/users?tab=mailboxes"
+            primaryText="ایمیل‌های سازمانی مدیران"
+            leftIcon={<EmailIcon sx={{ fontSize: 19, color: "#c28834" }} />}
+          />
+          <Menu.Item
             to="/users?tab=telegram"
             primaryText="ربات و اعلان‌های تلگرام"
             leftIcon={<TelegramIcon sx={{ fontSize: 19, color: "#0284c7" }} />}

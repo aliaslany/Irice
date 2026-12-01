@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Alert, Box, Typography, Button, IconButton, Divider, Tabs, Tab } from "@mui/material";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Alert, Box, Chip, Typography, Button, IconButton, Divider, Tabs, Tab } from "@mui/material";
 import PrintIcon from "@mui/icons-material/Print";
 import PaymentIcon from "@mui/icons-material/Payment";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import CreditScoreIcon from "@mui/icons-material/CreditScore";
 import TelegramIcon from "@mui/icons-material/Telegram";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
+import EmailIcon from "@mui/icons-material/Email";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
@@ -17,6 +18,7 @@ import {
   useCreate, useGetList, useLocation, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
 import { TelegramAdminSettings } from "./TelegramAdminSettings";
+import { ManagerMailboxesPanel, type ManagerMailboxRecord } from "./ManagerMailboxesPanel";
 import { ImageUploadInput } from "./ImageUploadInput";
 import { MultiImageUploadInput } from "./MultiImageUploadInput";
 import { MediaUploadInput, useMediaUploadPending } from "./MediaUploadInput";
@@ -959,30 +961,88 @@ export function CustomerEdit() {
   );
 }
 
+type UsersTab = "users" | "mailboxes" | "telegram";
+
+function parseUsersTab(searchQuery: string): UsersTab {
+  const tab = new URLSearchParams(searchQuery).get("tab");
+  if (tab === "mailboxes") return "mailboxes";
+  if (tab === "telegram") return "telegram";
+  return "users";
+}
+
+function UserScopedMailboxesSection() {
+  const record = useRecordContext();
+  if (!record?.id) return null;
+  return (
+    <ManagerMailboxesPanel
+      adminUserId={String(record.id)}
+      defaultDisplayName={typeof record.name === "string" ? record.name : undefined}
+    />
+  );
+}
+
 export function UserList() {
   const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const isTelegramParam = searchParams.get("tab") === "telegram";
-  const [activeTab, setActiveTab] = useState<"users" | "telegram">(isTelegramParam ? "telegram" : "users");
+  const [activeTab, setActiveTab] = useState<UsersTab>(() => parseUsersTab(location.search));
+  const [mailboxSummary, setMailboxSummary] = useState<ManagerMailboxRecord[]>([]);
+  const [mailboxesVersion, setMailboxesVersion] = useState(0);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get("tab") === "telegram") {
-      setActiveTab("telegram");
-    } else {
-      setActiveTab("users");
-    }
+    setActiveTab(parseUsersTab(location.search));
   }, [location.search]);
+
+  const loadMailboxSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/mail/mailboxes", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { mailboxes?: ManagerMailboxRecord[] };
+      };
+      if (json.data?.mailboxes) {
+        setMailboxSummary(json.data.mailboxes);
+      }
+    } catch {
+      // Non-fatal: the main users grid renders without mailbox badges if mail API fails.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMailboxSummary();
+  }, [loadMailboxSummary, mailboxesVersion]);
+
+  const mailboxesByAdminId = useMemo(() => {
+    const map = new Map<string, ManagerMailboxRecord[]>();
+    for (const box of mailboxSummary) {
+      if (!box.adminUserId) continue;
+      const list = map.get(box.adminUserId) ?? [];
+      list.push(box);
+      map.set(box.adminUserId, list);
+    }
+    return map;
+  }, [mailboxSummary]);
+
+  const handleTabChange = (_: unknown, val: UsersTab) => {
+    setActiveTab(val);
+    const nextHash = val === "users" ? "#/users" : `#/users?tab=${val}`;
+    if (typeof window !== "undefined" && window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  };
 
   return (
     <Box sx={{ width: "100%" }}>
       <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2, backgroundColor: "#ffffff", borderRadius: 2.5, px: 2, pt: 1, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
         <Tabs
           value={activeTab}
-          onChange={(_, val) => setActiveTab(val)}
+          onChange={handleTabChange}
           textColor="primary"
           indicatorColor="primary"
-          aria-label="بخش حساب‌های مدیران و ربات تلگرام"
+          variant="scrollable"
+          scrollButtons="auto"
+          aria-label="بخش حساب‌های مدیران، ایمیل‌های سازمانی و ربات تلگرام"
         >
           <Tab
             value="users"
@@ -990,6 +1050,13 @@ export function UserList() {
             icon={<ManageAccountsIcon />}
             iconPosition="start"
             sx={{ fontWeight: 700, fontSize: "0.875rem" }}
+          />
+          <Tab
+            value="mailboxes"
+            label={`مدیریت ایمیل‌های سازمانی (@azdast.ir)${mailboxSummary.length > 0 ? ` (${new Intl.NumberFormat("fa-IR").format(mailboxSummary.length)})` : ""}`}
+            icon={<EmailIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem", color: activeTab === "mailboxes" ? "#9c6b1c" : undefined }}
           />
           <Tab
             value="telegram"
@@ -1007,24 +1074,64 @@ export function UserList() {
             severity="info"
             sx={{ mb: 2, borderRadius: 2.5, alignItems: "center" }}
             action={
-              <Button
-                href="/admin/mail"
-                variant="contained"
-                size="small"
-                color="primary"
-                sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
-              >
-                ورود به صندوق ایمیل سازمانی (@azdast.ir)
-              </Button>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Button
+                  variant="contained"
+                  size="small"
+                  color="secondary"
+                  onClick={() => handleTabChange(null, "mailboxes")}
+                  sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                >
+                  مدیریت و CRUD ایمیل‌های مدیران
+                </Button>
+                <Button
+                  href="/admin/mail"
+                  variant="outlined"
+                  size="small"
+                  color="primary"
+                  sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                >
+                  ورود به وب‌میل
+                </Button>
+              </Box>
             }
           >
-            برای ساخت ایمیل سازمانی مدیران (<code dir="ltr">something@azdast.ir</code>)، مشاهده پیام‌های ورودی/خروجی و دریافت تنظیمات IMAP/SMTP موبایل و کامپیوتر وارد بخش ایمیل سازمانی شوید.
+            برای ساخت، ویرایش آدرس (<code dir="ltr">@azdast.ir</code>)، تغییر رمز یا حذف ایمیل‌های سازمانی مدیران وارد تب <strong>«مدیریت ایمیل‌های سازمانی»</strong> شوید یا روی هر مدیر کلیک کنید.
           </Alert>
           <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
           filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
           <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
             <TextField source="name" label="نام" />
-            <TextField source="email" label="ایمیل" sx={mobileStyle} />
+            <TextField source="email" label="ایمیل ورود" sx={mobileStyle} />
+            <FunctionField
+              label="ایمیل‌های سازمانی (@azdast.ir)"
+              sortable={false}
+              render={(record) => {
+                const boxes = mailboxesByAdminId.get(String(record.id)) ?? [];
+                if (boxes.length === 0) {
+                  return <Chip label="بدون ایمیل" size="small" variant="outlined" sx={{ color: "text.secondary" }} />;
+                }
+                return (
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                    {boxes.map((box) => (
+                      <Chip
+                        key={box.id}
+                        size="small"
+                        label={box.address}
+                        color={box.isActive ? "success" : "default"}
+                        variant={box.isActive ? "outlined" : "filled"}
+                        sx={{
+                          direction: "ltr",
+                          fontFamily: "monospace",
+                          fontSize: "0.72rem",
+                          textDecoration: box.isActive ? "none" : "line-through",
+                        }}
+                      />
+                    ))}
+                  </Box>
+                );
+              }}
+            />
             <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
             <BooleanField source="isActive" label="فعال" />
             <PersianDateField source="createdAt" label="تاریخ ایجاد" />
@@ -1033,6 +1140,8 @@ export function UserList() {
           </ResponsiveRows>
         </List>
         </Box>
+      ) : activeTab === "mailboxes" ? (
+        <ManagerMailboxesPanel onChanged={() => setMailboxesVersion((v) => v + 1)} />
       ) : (
         <TelegramAdminSettings />
       )}
@@ -1043,15 +1152,20 @@ export function UserList() {
 export function UserShow() {
   return (
     <Show title="مشاهده حساب مدیر" actions={<ConsoleShowActions />}>
-      <SimpleShowLayout>
-        <DeletedRecordBanner />
-        <TextField source="name" label="نام مدیر" />
-        <TextField source="email" label="ایمیل" sx={mobileStyle} />
-        <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
-        <BooleanField source="isActive" label="حساب فعال" />
-        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
-        <PersianDateField source="updatedAt" label="آخرین ویرایش" />
-      </SimpleShowLayout>
+      <Box>
+        <SimpleShowLayout>
+          <DeletedRecordBanner />
+          <TextField source="name" label="نام مدیر" />
+          <TextField source="email" label="ایمیل ورود" sx={mobileStyle} />
+          <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
+          <BooleanField source="isActive" label="حساب فعال" />
+          <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+          <PersianDateField source="updatedAt" label="آخرین ویرایش" />
+        </SimpleShowLayout>
+        <Box sx={{ px: 2, pb: 3 }}>
+          <UserScopedMailboxesSection />
+        </Box>
+      </Box>
     </Show>
   );
 }
@@ -1084,7 +1198,18 @@ export function UserCreate() {
 }
 
 export function UserEdit() {
-  return <Edit title="ویرایش حساب مدیر" mutationMode="pessimistic" transform={userData} actions={<ConsoleShowActions />}><SimpleForm toolbar={<ConsoleToolbar />}><UserForm /></SimpleForm></Edit>;
+  return (
+    <Edit title="ویرایش حساب مدیر" mutationMode="pessimistic" transform={userData} actions={<ConsoleShowActions />}>
+      <Box>
+        <SimpleForm toolbar={<ConsoleToolbar />}>
+          <UserForm />
+        </SimpleForm>
+        <Box sx={{ px: 2, pb: 3 }}>
+          <UserScopedMailboxesSection />
+        </Box>
+      </Box>
+    </Edit>
+  );
 }
 
 export function AuditList() {

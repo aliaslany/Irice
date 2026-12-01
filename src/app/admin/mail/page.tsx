@@ -27,6 +27,7 @@ export default async function AdminMailPage() {
           ...m,
           lastSyncedAt: m.lastSyncedAt ? m.lastSyncedAt.toISOString() : null,
           createdAt: m.createdAt.toISOString(),
+          updatedAt: m.updatedAt.toISOString(),
         }))}
         initialAdmins={initial.admins}
         domain={initial.domain}

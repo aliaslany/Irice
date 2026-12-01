@@ -6,6 +6,9 @@ import type { AdminRole } from "../../../modules/admin/access";
 export interface MailboxItem {
   id: string;
   adminUserId: string | null;
+  adminUserName?: string | null;
+  adminUserEmail?: string | null;
+  adminUserRole?: string | null;
   localPart: string;
   address: string;
   displayName: string;
@@ -18,9 +21,11 @@ export interface MailboxItem {
   smtpPort: number;
   smtpSecure: boolean;
   unreadCount: number;
+  totalMessages?: number;
   lastSyncedAt: string | null;
   lastSyncError: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface AdminSummary {
@@ -28,7 +33,9 @@ export interface AdminSummary {
   name: string;
   email: string;
   role: string;
+  isActive?: boolean;
   hasMailbox: boolean;
+  mailboxCount?: number;
 }
 
 interface MailMsg {
@@ -154,6 +161,14 @@ export function MailClient({
   const [advSmtpSecure, setAdvSmtpSecure] = useState(false);
   const [savingTransport, setSavingTransport] = useState(false);
 
+  // Selected mailbox quick edit/delete (Super Admin)
+  const [editBoxLocalPart, setEditBoxLocalPart] = useState("");
+  const [editBoxDisplayName, setEditBoxDisplayName] = useState("");
+  const [editBoxAdminId, setEditBoxAdminId] = useState("");
+  const [editBoxActive, setEditBoxActive] = useState(true);
+  const [savingBoxMeta, setSavingBoxMeta] = useState(false);
+  const [deletingBox, setDeletingBox] = useState(false);
+
   const selectedMailbox = mailboxes.find((m) => m.id === selectedMailboxId) ?? null;
 
   const refreshMailboxes = useCallback(async () => {
@@ -200,7 +215,14 @@ export function MailClient({
     setClientSetup(null);
     setShowPassword(false);
     setTestResult(null);
-  }, [selectedMailboxId]);
+    const box = mailboxes.find((m) => m.id === selectedMailboxId);
+    if (box) {
+      setEditBoxLocalPart(box.localPart);
+      setEditBoxDisplayName(box.displayName);
+      setEditBoxAdminId(box.adminUserId ?? "");
+      setEditBoxActive(box.isActive);
+    }
+  }, [selectedMailboxId, mailboxes]);
 
   const loadClientCredentials = useCallback(async () => {
     if (!selectedMailboxId) return;
@@ -451,6 +473,59 @@ export function MailClient({
       await Promise.all([refreshMailboxes(), loadClientCredentials()]);
     } finally {
       setSavingTransport(false);
+    }
+  }
+
+  async function handleUpdateSelectedMailboxMeta(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedMailboxId) return;
+    setSavingBoxMeta(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/mail/mailboxes/${selectedMailboxId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          localPart: editBoxLocalPart.trim(),
+          displayName: editBoxDisplayName.trim(),
+          adminUserId: editBoxAdminId || null,
+          isActive: editBoxActive,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({ tone: "error", text: json?.error?.message || "ویرایش مشخصات صندوق انجام نشد." });
+        return;
+      }
+      setNotice({ tone: "success", text: `مشخصات صندوق ${json.data?.mailbox?.address ?? ""} به‌روزرسانی شد.` });
+      await Promise.all([refreshMailboxes(), loadClientCredentials()]);
+    } finally {
+      setSavingBoxMeta(false);
+    }
+  }
+
+  async function handleDeleteSelectedMailbox() {
+    if (!selectedMailbox) return;
+    if (!window.confirm(`آیا از حذف صندوق ${selectedMailbox.address} و پیام‌های ذخیره‌شده آن اطمینان دارید؟`)) {
+      return;
+    }
+    setDeletingBox(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/mail/mailboxes/${selectedMailbox.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({ tone: "error", text: json?.error?.message || "حذف صندوق انجام نشد." });
+        return;
+      }
+      setNotice({ tone: "success", text: `صندوق ${selectedMailbox.address} حذف شد.` });
+      const remaining = mailboxes.filter((m) => m.id !== selectedMailbox.id);
+      setSelectedMailboxId(remaining[0]?.id ?? "");
+      await refreshMailboxes();
+    } finally {
+      setDeletingBox(false);
     }
   }
 
@@ -1125,14 +1200,22 @@ export function MailClient({
                       هر مدیر پس از تخصیص ایمیل سازمانی می‌تواند در حساب خودش صندوق را مشاهده کرده و آن را به اپ موبایل متصل کند.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleProvisionAll}
-                    disabled={provisioning}
-                    className="rounded-xl bg-[#c28834] px-4 py-2 text-xs font-bold text-white hover:bg-[#a67126] transition disabled:opacity-50"
-                  >
-                    {provisioning ? "در حال بررسی…" : "⚡ ایجاد خودکار ایمیل برای مدیران بدون صندوق"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="/admin/console#/users?tab=mailboxes"
+                      className="rounded-xl border border-[#274f24] bg-white px-3.5 py-2 text-xs font-bold text-[#274f24] hover:bg-[#274f24]/10 transition"
+                    >
+                      جدول کامل CRUD ایمیل‌ها در پنل کاربران
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleProvisionAll}
+                      disabled={provisioning}
+                      className="rounded-xl bg-[#c28834] px-4 py-2 text-xs font-bold text-white hover:bg-[#a67126] transition disabled:opacity-50"
+                    >
+                      {provisioning ? "در حال بررسی…" : "⚡ ایجاد خودکار ایمیل برای مدیران بدون صندوق"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Create Custom Mailbox Form */}
@@ -1194,6 +1277,78 @@ export function MailClient({
                     {creatingBox ? "…" : "+ افزودن ایمیل"}
                   </button>
                 </form>
+
+                {/* Edit / Rename / Reassign / Delete Selected Mailbox */}
+                {selectedMailbox && (
+                  <form onSubmit={handleUpdateSelectedMailboxMeta} className="rounded-xl border border-[#ded9cd] bg-[#faf9f5] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-[#1c3822]">
+                        ویرایش یا حذف صندوق انتخاب‌شده (<span dir="ltr" className="font-mono">{selectedMailbox.address}</span>)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteSelectedMailbox()}
+                        disabled={deletingBox}
+                        className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        {deletingBox ? "در حال حذف…" : "🗑️ حذف این صندوق"}
+                      </button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-5 items-end">
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">شناسه ایمیل (قبل از @)</label>
+                        <input
+                          type="text"
+                          required
+                          dir="ltr"
+                          value={editBoxLocalPart}
+                          onChange={(e) => setEditBoxLocalPart(e.target.value)}
+                          className="w-full rounded-lg border border-[#ded9cd] bg-white px-2.5 py-1.5 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">نام نمایشی فرستنده</label>
+                        <input
+                          type="text"
+                          required
+                          value={editBoxDisplayName}
+                          onChange={(e) => setEditBoxDisplayName(e.target.value)}
+                          className="w-full rounded-lg border border-[#ded9cd] bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1">مدیر متصل</label>
+                        <select
+                          value={editBoxAdminId}
+                          onChange={(e) => setEditBoxAdminId(e.target.value)}
+                          className="w-full rounded-lg border border-[#ded9cd] bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="">صندوق عمومی / سازمانی</option>
+                          {admins.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name} ({a.role})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <label className="flex items-center gap-1.5 text-xs font-semibold pb-1.5">
+                        <input
+                          type="checkbox"
+                          checked={editBoxActive}
+                          onChange={(e) => setEditBoxActive(e.target.checked)}
+                        />
+                        صندوق فعال است
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={savingBoxMeta}
+                        className="rounded-lg bg-[#274f24] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1b3819] disabled:opacity-50"
+                      >
+                        {savingBoxMeta ? "…" : "ذخیره تغییرات صندوق"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {/* Advanced Internal Server Host Override for Selected Mailbox */}
                 {selectedMailbox && (

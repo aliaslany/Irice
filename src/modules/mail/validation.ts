@@ -8,6 +8,7 @@ export const createMailboxSchema = z
     displayName: z.string().trim().min(1).max(128),
     adminUserId: z.string().uuid().nullable().optional(),
     password: z.string().min(8).max(256).optional(),
+    isActive: z.boolean().optional(),
     imapHost: z.string().trim().max(254).nullable().optional(),
     imapPort: z.coerce.number().int().min(1).max(65535).nullable().optional(),
     imapSecure: z.boolean().nullable().optional(),
@@ -24,6 +25,7 @@ export const mailboxCollectionActionSchema = z.discriminatedUnion("action", [
 
 export const updateMailboxSchema = z
   .object({
+    localPart: z.string().trim().min(1).max(64).optional(),
     displayName: z.string().trim().min(1).max(128).optional(),
     isActive: z.boolean().optional(),
     adminUserId: z.string().uuid().nullable().optional(),
