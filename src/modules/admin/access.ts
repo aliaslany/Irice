@@ -13,10 +13,12 @@ const READ: readonly AdminAction[] = ["list", "show"];
 const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   admin: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     varieties: [...READ, "create", "edit", "delete"],
     lots: [...READ, "create", "edit", "delete"],
     skus: [...READ, "create", "edit", "delete"],
     orders: [...READ, "create", "edit", "delete", "fulfill"],
+    wholesale_inquiries: [...READ, "edit", "delete"],
     payments: [...READ, "create", "edit", "delete", "verify"],
     customers: [...READ, "create", "edit", "delete"],
     reviews: [...READ, "create", "edit", "delete"],
@@ -33,9 +35,11 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
     shipping_methods: [...READ, "create", "edit", "delete"],
     shipping_zones: [...READ, "create", "edit", "delete"],
     bank_accounts: [...READ, "create", "edit", "delete"],
+    settings: [...READ, "create", "edit"],
   },
   content: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     varieties: [...READ, "create", "edit"],
     lots: [...READ, "create", "edit"],
     skus: [...READ, "create", "edit"],
@@ -49,7 +53,9 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   },
   orders: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     orders: [...READ, "create", "edit", "fulfill"],
+    wholesale_inquiries: [...READ, "edit"],
     returns: [...READ, "create", "edit", "approve", "reject"],
     customers: [...READ, "create", "edit"],
     skus: READ,
@@ -60,6 +66,7 @@ const PERMISSIONS: Record<AdminRole, Record<string, readonly AdminAction[]>> = {
   },
   finance: {
     dashboard: READ,
+    mail: [...READ, "create", "edit", "delete"],
     orders: [...READ, "create", "edit"],
     payments: [...READ, "create", "edit", "verify"],
     customers: READ,

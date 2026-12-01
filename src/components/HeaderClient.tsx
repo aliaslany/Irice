@@ -63,7 +63,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
       // Show toast
       if (detail?.varietyName) {
         if (detail.packSizeG < 1000) {
-          setToastMessage(`بسته نمونه آزمایشی (${detail.packSizeG} گرمی) ${detail.varietyName} به سبد افزوده شد.`);
+          setToastMessage(`پک تست پخت خانگی (${detail.packSizeG} گرمی) ${detail.varietyName} به سبد افزوده شد.`);
         } else {
           const kg = Math.round(detail.packSizeG / 1000);
           setToastMessage(`کیسه ${kg} کیلویی ${detail.varietyName} به سبد افزوده شد.`);
@@ -131,8 +131,8 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
       setPassportError("لطفاً کد محموله را وارد نمایید.");
       return;
     }
-    if (!/^[A-Z]{2,4}-\d{4}-\d{1,2}$/.test(clean)) {
-      setPassportError("فرمت کد نامعتبر است (الگوی صحیح: THM-1405-03)");
+    if (!/^[A-Z0-9]{2,5}-\d{4}(-\w+)?$/i.test(clean) && !/^[A-Z0-9]{4,8}$/i.test(clean)) {
+      setPassportError("فرمت کد نامعتبر است (الگوی صحیح: NED-1405-01)");
       return;
     }
     setIsPassportModalOpen(false);
@@ -292,12 +292,13 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
           <nav className="flex items-center gap-2 sm:gap-4 overflow-x-auto no-scrollbar scroll-smooth">
             {[
               { href: "/", label: "همه ارقام برنج", icon: "🌾" },
-              { href: "/?grain=tarom", label: "طارم و هاشمی اعلا", icon: "⭐" },
-              { href: "/?cycle=second", label: "کشت دوم (فوق‌عطر)", icon: "👑" },
-              { href: "/?grain=domsiah", label: "دمسیاه استخوانی", icon: "💎" },
-              { href: "/?grain=broken", label: "نیم‌دانه و سرلاشه", icon: "🍚" },
+              { href: "/category/tarom-hashemi", label: "طارم و هاشمی اعلا", icon: "⭐" },
+              { href: "/category/second-crop", label: "کشت دوم (فوق‌عطر)", icon: "👑" },
+              { href: "/category/domsiah", label: "دمسیاه استخوانی", icon: "💎" },
+              { href: "/category/fajr-va-neda", label: "فجر و ندا", icon: "🌾" },
+              { href: "/category/nim-daneh", label: "نیم‌دانه و سرلاشه", icon: "🍚" },
             ].map(({ href, label, icon }) => {
-              const isSelected = pathname === "/" && href === "/";
+              const isSelected = pathname === href;
               return (
                 <a
                   key={href}
@@ -355,10 +356,11 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
           <div className="grid grid-cols-2 gap-2 mb-4 text-xs">
             {[
               { href: "/", label: "همه ارقام برنج" },
-              { href: "/?grain=tarom", label: "طارم و هاشمی" },
-              { href: "/?cycle=second", label: "کشت دوم معطر" },
-              { href: "/?grain=domsiah", label: "دمسیاه استخوانی" },
-              { href: "/?grain=broken", label: "نیم‌دانه ممتاز" },
+              { href: "/category/tarom-hashemi", label: "طارم و هاشمی" },
+              { href: "/category/second-crop", label: "کشت دوم معطر" },
+              { href: "/category/domsiah", label: "دمسیاه استخوانی" },
+              { href: "/category/fajr-va-neda", label: "فجر و ندا" },
+              { href: "/category/nim-daneh", label: "نیم‌دانه ممتاز" },
             ].map(({ href, label }) => (
               <a
                 key={href}
@@ -454,7 +456,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
                     id="passport-code-input"
                     type="text"
                     autoFocus
-                    placeholder="مثلاً THM-1405-03 یا HSH-1405-02"
+                    placeholder="مثلاً NED-1405-01 یا FJR-1405-02"
                     value={passportCode}
                     onChange={(e) => {
                       setPassportCode(toLatinDigits(e.target.value).toUpperCase());
@@ -475,7 +477,7 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
                   نمونه کدهای فعال شالیزارهای شمال:
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {["THM-1405-03", "HSH-1405-02", "DMS-1405-01", "FJR-1405-05"].map((code) => (
+                  {["NED-1405-01", "FJR-1405-02", "FJR-1405-ND"].map((code) => (
                     <button
                       key={code}
                       type="button"

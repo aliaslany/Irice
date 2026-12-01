@@ -107,4 +107,88 @@ describe("Checkout payment availability and account details", () => {
     expect(withoutIban).not.toContain("شماره شبا");
     expect(withoutIban).not.toContain(account.iban);
   });
+
+  it("respects dynamic store payment settings to disable online gateway and customize titles", () => {
+    const html = renderToStaticMarkup(
+      createElement(CheckoutForm, {
+        ...base,
+        availableShippingMethods: [method],
+        bankAccount: account,
+        paymentSettings: {
+          online: {
+            enabled: false,
+            title: "درگاه بانکی سداد",
+            description: "به صورت موقت غیرفعال",
+            merchantId: null,
+            sandbox: false,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          cardToCard: {
+            enabled: true,
+            title: "انتقال وجه کارت به کارت",
+            description: "واریز به حساب سپه",
+            reservationHours: 24,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          installments: {
+            enabled: false,
+            title: "اقساطی",
+            description: "غیرفعال",
+            provider: "digipay",
+            minAmountRial: null,
+            maxAmountRial: null,
+            isConfigured: false,
+          },
+        },
+      })
+    );
+    expect(paymentInput(html, "online")).toContain('disabled=""');
+    expect(html).toContain("درگاه بانکی سداد");
+    expect(html).toContain("به صورت موقت غیرفعال");
+    expect(paymentInput(html, "card_to_card")).not.toContain('disabled=""');
+    expect(html).toContain("انتقال وجه کارت به کارت");
+    expect(html).toContain("واریز به حساب سپه");
+  });
+
+  it("enables DigiPay from DB paymentSettings.installments.isConfigured even without digipayAvailable prop", () => {
+    const html = renderToStaticMarkup(
+      createElement(CheckoutForm, {
+        ...base,
+        availableShippingMethods: [method],
+        paymentSettings: {
+          online: {
+            enabled: true,
+            title: "پرداخت آنلاین",
+            description: "توضیح",
+            merchantId: null,
+            sandbox: false,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          cardToCard: {
+            enabled: true,
+            title: "کارت به کارت",
+            description: "توضیح",
+            reservationHours: 4,
+            minAmountRial: null,
+            maxAmountRial: null,
+          },
+          installments: {
+            enabled: true,
+            title: "",
+            description: "",
+            provider: "digipay",
+            minAmountRial: null,
+            maxAmountRial: null,
+            isConfigured: true,
+            supportsInstallments: true,
+          },
+        },
+      })
+    );
+    expect(paymentInput(html, "digipay")).not.toContain('disabled=""');
+    expect(html).toContain("پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی");
+  });
 });

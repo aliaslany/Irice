@@ -4,7 +4,7 @@ import { db, type Transaction } from "../../db/client";
 import {
   adminAuditLogs, adminUsers, customers, lots, orderLines, orders, payments, returnRequests, reviews, skus, stockMovements, varieties,
   homeGallery, packagingOptions, productBadges, coupons, pickupLocations, pickupLocationInventory, lotMedia, guideArticles,
-  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory,
+  shippingMethods, shippingZones, bankAccounts, stockReservations, lotPriceHistory, storeSettings, wholesaleInquiries,
 } from "../../db/schema/index";
 import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 import { loadEnv } from "../../globals/config";
@@ -20,6 +20,7 @@ import { notifyOrderPaid, notifyOrderPlaced, notifyOrderShipped, notifyOrderCanc
 import { grams } from "../../globals/weight";
 import { rial } from "../../globals/money";
 import { derivePrice, roundToDisplayStep } from "../pricing/price";
+import { invalidateSettingsCache } from "../settings/store-settings";
 import {
   validated,
   ValidationErrorWithIssues,
@@ -57,6 +58,8 @@ import {
   updateShippingMethodSchema,
   createShippingZoneSchema,
   updateShippingZoneSchema,
+  updateWholesaleInquirySchema,
+  updateStoreSettingsSchema,
   paymentVerificationActionSchema, digipayReconciliationSchema, emptyActionSchema,
   validateFilterEnums,
   uniqueViolationToValidationError,
@@ -115,6 +118,13 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         search: [orders.orderNumber, orders.shipRecipientName, orders.shipRecipientMobile],
         join: { table: customers, on: eq(orders.customerId, customers.id) },
       };
+    case "wholesale_inquiries":
+      return {
+        table: wholesaleInquiries,
+        fields: getTableColumns(wholesaleInquiries),
+        columns: getTableColumns(wholesaleInquiries),
+        search: [wholesaleInquiries.varietyName, wholesaleInquiries.contactName, wholesaleInquiries.mobile, wholesaleInquiries.city],
+      };
     case "payments": {
       const { failureReason: _gatewayPayload, ...fields } = getTableColumns(payments);
       return {
@@ -166,7 +176,12 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         createdAt: adminUsers.createdAt,
         updatedAt: adminUsers.updatedAt,
       };
-      return { table: adminUsers, fields, columns: fields, search: [adminUsers.name, adminUsers.email] };
+      return {
+        table: adminUsers,
+        fields,
+        columns: { ...fields, deletedAt: adminUsers.deletedAt },
+        search: [adminUsers.name, adminUsers.email],
+      };
     }
     case "auditLogs":
       return {
@@ -231,6 +246,13 @@ function resourceQuery(resource: ConsoleResource): ResourceQuery {
         columns: getTableColumns(shippingZones),
         search: [shippingZones.labelFa, shippingZones.code, shippingZones.provincesFa],
       };
+    case "settings":
+      return {
+        table: storeSettings,
+        fields: getTableColumns(storeSettings),
+        columns: getTableColumns(storeSettings),
+        search: [storeSettings.onlinePaymentTitleFa, storeSettings.cardToCardTitleFa],
+      };
   }
 }
 
@@ -277,6 +299,11 @@ function whereFilter(config: ResourceQuery, filter: Record<string, unknown>, act
 }
 
 export async function listConsoleRecords(resource: ConsoleResource, options: ConsoleListOptions, actor?: AdminIdentity) {
+  if (resource === "settings") {
+    await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+    const records = await db.select(getTableColumns(storeSettings)).from(storeSettings).limit(1);
+    return { data: records, total: records.length };
+  }
   const config = resourceQuery(resource);
   validateFilterEnums(resource, options.filter);
   const where = whereFilter(config, options.filter, actor);
@@ -307,6 +334,12 @@ export async function listConsoleRecords(resource: ConsoleResource, options: Con
 }
 
 export async function getConsoleRecord(resource: ConsoleResource, id: string, actor?: AdminIdentity): Promise<Record<string, unknown>> {
+  if (resource === "settings") {
+    await db.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+    const [record] = await db.select(getTableColumns(storeSettings)).from(storeSettings).where(eq(storeSettings.id, "default")).limit(1);
+    if (!record) throw new DomainError("NOT_FOUND");
+    return record;
+  }
   const config = resourceQuery(resource);
   const idColumn = config.columns.id;
   if (!idColumn) throw new DomainError("NOT_FOUND");
@@ -877,6 +910,8 @@ export async function createConsoleGuide(input: unknown, actor: AdminIdentity) {
         summary: value.summary,
         category: value.category,
         content: value.content ?? null,
+        heroImageUrl: value.heroImageUrl ?? null,
+        galleryImageUrls: value.galleryImageUrls ?? [],
         sections,
         relatedSlugs: value.relatedSlugs ?? [],
         sortOrder: value.sortOrder ?? 0,
@@ -1227,6 +1262,30 @@ export async function updateConsoleRecord(resource: ConsoleResource, id: string,
         await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value) });
         return after;
       }
+      if (resource === "wholesale_inquiries") {
+        const value = validated(updateWholesaleInquirySchema, input);
+        const [before] = await tx.select().from(wholesaleInquiries).where(eq(wholesaleInquiries.id, id)).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const { restore, ...fields } = value;
+        const payload: Record<string, unknown> = { ...fields, updatedAt: new Date() };
+        if (restore && actor.role === "admin") payload.deletedAt = null;
+        const [after] = await tx.update(wholesaleInquiries).set(payload).where(eq(wholesaleInquiries.id, id)).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        await recordAdminAudit(tx, actor, resource, "edit", id, { changedFields: Object.keys(value), status: after.status });
+        return after;
+      }
+      if (resource === "settings") {
+        const value = validated(updateStoreSettingsSchema, input);
+        await tx.insert(storeSettings).values({ id: "default" }).onConflictDoNothing();
+        const [before] = await tx.select().from(storeSettings).where(eq(storeSettings.id, "default")).for("update");
+        if (!before) throw new DomainError("NOT_FOUND");
+        const payload: Record<string, unknown> = { ...value, updatedAt: new Date() };
+        const [after] = await tx.update(storeSettings).set(payload).where(eq(storeSettings.id, "default")).returning();
+        if (!after) throw new DomainError("NOT_FOUND");
+        invalidateSettingsCache();
+        await recordAdminAudit(tx, actor, resource, "edit", "default", { changedFields: Object.keys(value) });
+        return after;
+      }
       throw new DomainError("FORBIDDEN");
     });
   } catch (error) {
@@ -1245,10 +1304,23 @@ export async function deleteConsoleRecord(resource: ConsoleResource, id: string,
   if (!idColumn || !config.columns.deletedAt) throw new DomainError("FORBIDDEN");
 
   return await db.transaction(async (tx) => {
+    if (resource === "users") {
+      await tx.execute(sql`select pg_advisory_xact_lock(729431012)`);
+    }
     const [before] = await tx.select().from(table).where(eq(idColumn, id)).for("update");
     if (!before) throw new DomainError("NOT_FOUND");
     const updateSet: Record<string, unknown> = { deletedAt: new Date() };
     if (resource === "users") {
+      const userRow = before as typeof adminUsers.$inferSelect;
+      if (userRow.role === "admin" && userRow.isActive && !userRow.deletedAt) {
+        const [activeCount] = await tx
+          .select({ total: sql<number>`count(*)::int` })
+          .from(adminUsers)
+          .where(and(eq(adminUsers.role, "admin"), eq(adminUsers.isActive, true), isNull(adminUsers.deletedAt)));
+        if ((activeCount?.total ?? 0) <= 1) {
+          throw new DomainError("CONFLICT", "the last active administrator cannot be deleted", {}, "امکان حذف آخرین مدیر فعال سامانه وجود ندارد.");
+        }
+      }
       updateSet.isActive = false;
       updateSet.sessionVersion = sql`${adminUsers.sessionVersion} + 1`;
     }

@@ -109,4 +109,45 @@ describe("shared persistent administrator login throttling", () => {
     await db.delete(adminLoginAttempts);
     expect(await loginAdminToken(token)).toEqual(LEGACY_ADMIN);
   });
+
+  it("isolates email lockouts by source key so attackers cannot lock out staff from another IP", async () => {
+    const account = await create();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await expect(
+        loginAdminAccount(account.email, "incorrect-password", { sourceKey: "198.51.100.10" }),
+      ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    }
+
+    await expect(
+      loginAdminAccount(account.email, password, { sourceKey: "198.51.100.10" }),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+
+    // A legitimate staff member on another IP is not locked out.
+    const loggedIn = await loginAdminAccount(account.email, password, { sourceKey: "203.0.113.25" });
+    expect(loggedIn.id).toBe(account.id);
+
+    // One offending IP is also bounded across distinct emails.
+    for (let i = 0; i < 15; i++) {
+      await expect(
+        loginAdminAccount(`missing-${i}@example.test`, "incorrect-password", { sourceKey: "198.51.100.10" }),
+      ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    }
+    await expect(
+      loginAdminAccount(`another@example.test`, "incorrect-password", { sourceKey: "198.51.100.10" }),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+  });
+
+  it("prunes stale expired login attempt rows so table growth remains bounded", async () => {
+    const staleDate = new Date(Date.now() - 20 * 60 * 1000);
+    await db.insert(adminLoginAttempts).values([
+      { keyHash: "a".repeat(64), failures: 3, windowStartedAt: staleDate, blockedUntil: null },
+      { keyHash: "b".repeat(64), failures: 5, windowStartedAt: staleDate, blockedUntil: staleDate },
+    ]);
+
+    const account = await create();
+    await loginAdminAccount(account.email, password, { sourceKey: "198.51.100.55" });
+
+    const remaining = await db.select().from(adminLoginAttempts);
+    expect(remaining.some((row) => row.keyHash === "a".repeat(64) || row.keyHash === "b".repeat(64))).toBe(false);
+  });
 });

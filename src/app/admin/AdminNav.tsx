@@ -15,6 +15,7 @@ export async function AdminNav({ active }: { active: "returns" | "certificates" 
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
       <nav className="flex gap-4 text-sm">
         <a href="/admin/console" className="text-muted hover:text-ink">پنل مدیریت</a>
+        <a href="/admin/mail" className="text-muted hover:text-ink">ایمیل سازمانی</a>
         {links.filter((link) => identity && canAdmin(identity.role, link.key, link.key === "certificates" ? "create" : "list"))
           .map((link) => (
           <a

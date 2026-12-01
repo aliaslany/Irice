@@ -33,15 +33,15 @@ const helpChoices = [
   },
   {
     title: "سفارش و پرداخت",
-    description: "مراحل خرید، محاسبه هزینه ارسال و کارهایی را که پس از پرداخت ناموفق باید انجام دهید بخوانید.",
-    href: "/guides/ordering-and-payment",
-    action: "راهنمای خرید و پرداخت",
+    description: "مراحل خرید، ثبت سفارش، انتخاب روش تحویل و نکات خرید مطمئن در سامانه از دست را بخوانید.",
+    href: "/guides/complete-iranian-rice-guide",
+    action: "راهنمای جامع خرید",
   },
   {
     title: "ورود به حساب",
     description: "درباره ورود با شماره موبایل، دریافت کد تأیید و دسترسی دوباره به حساب راهنمایی بگیرید.",
-    href: "/guides/login-and-account",
-    action: "راهنمای ورود و ثبت‌نام",
+    href: "#faq-title",
+    action: "مشاهده پرسش‌های ورود",
   },
 ] as const;
 
@@ -126,8 +126,8 @@ export default function SupportPage() {
             <p className="mt-3 text-sm text-muted">
               شماره موبایل را بررسی کنید. کد پنج‌رقمیِ آخر را حداکثر تا دو دقیقه پس از دریافت،
               با ارقام انگلیسی و بدون فاصله وارد کنید. اگر چند بار درخواست کد داده‌اید،
-              ده دقیقه صبر کنید و دوباره تلاش کنید. جزئیات بیشتر در{" "}
-              <Link href="/guides/login-and-account" className="text-brand hover:underline">راهنمای ورود</Link> آمده است.
+              ده دقیقه صبر کنید و دوباره تلاش کنید. برای دریافت کد جدید می‌توانید دوباره به{" "}
+              <Link href="/login" className="text-brand hover:underline">صفحه ورود با شماره موبایل</Link> مراجعه کنید.
             </p>
           </details>
           <details className="py-4">
@@ -143,8 +143,8 @@ export default function SupportPage() {
               ابتدا وضعیت سفارش را در حساب خود بررسی کنید و پیش از روشن شدن نتیجه، پرداخت را تکرار نکنید.
               شماره سفارش، زمان پرداخت و شماره پیگیری بانکی را نگه دارید. رسید بانکی به‌تنهایی
               به معنی تأیید پرداخت سفارش نیست؛ در{" "}
-              <Link href="/guides/ordering-and-payment" className="text-brand hover:underline">راهنمای پرداخت</Link>
-              {" "}مراحل بررسی را بخوانید.
+              <Link href="/guides/complete-iranian-rice-guide" className="text-brand hover:underline">راهنمای جامع خرید</Link>
+              {" "}نکات خرید و پیگیری را بخوانید.
             </p>
           </details>
           <details className="py-4">

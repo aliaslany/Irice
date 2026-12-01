@@ -27,6 +27,8 @@ import MenuBookIcon from "@mui/icons-material/MenuBook";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+import TuneIcon from "@mui/icons-material/Tune";
+import EmailIcon from "@mui/icons-material/Email";
 import {
   Admin, AppBar, Layout, Menu, Resource, TitlePortal, defaultTheme, usePermissions,
   type AppBarProps, type LayoutProps, type MenuProps, type RaThemeOptions,
@@ -52,6 +54,8 @@ import {
   ShippingMethodCreate, ShippingMethodEdit, ShippingMethodList, ShippingMethodShow,
   ShippingZoneCreate, ShippingZoneEdit, ShippingZoneList, ShippingZoneShow,
   BankAccountCreate, BankAccountEdit, BankAccountList, BankAccountShow,
+  WholesaleInquiryList, WholesaleInquiryShow, WholesaleInquiryEdit,
+  SettingsList, SettingsEdit,
 } from "./resources";
 
 const theme: RaThemeOptions = {
@@ -229,6 +233,24 @@ function ConsoleAppBar(props: AppBarProps) {
       <TitlePortal />
       <Button
         color="inherit"
+        href="/admin/mail"
+        startIcon={<EmailIcon sx={{ fontSize: 18 }} />}
+        sx={{
+          flexShrink: 0,
+          mx: 0.5,
+          borderRadius: 2,
+          border: "1px solid rgba(194, 136, 52, 0.55)",
+          px: 1.5,
+          py: 0.5,
+          fontSize: "0.8rem",
+          backgroundColor: "rgba(194, 136, 52, 0.18)",
+          "&:hover": { backgroundColor: "rgba(194, 136, 52, 0.32)" },
+        }}
+      >
+        <span>ایمیل سازمانی</span>
+      </Button>
+      <Button
+        color="inherit"
         href="/"
         target="_blank"
         rel="noopener noreferrer"
@@ -298,6 +320,8 @@ function resources(role: AdminRole) {
         list={CouponList} show={CouponShow} edit={CouponEdit} create={CouponCreate} recordRepresentation="code" />,
       <Resource key="orders" name="orders" options={{ label: "سفارش‌ها" }} icon={ReceiptLongIcon}
         list={OrderList} show={OrderShow} edit={OrderEdit} create={OrderCreate} recordRepresentation="orderNumber" />,
+      <Resource key="wholesale_inquiries" name="wholesale_inquiries" options={{ label: "درخواست‌های عمده" }} icon={WarehouseIcon}
+        list={WholesaleInquiryList} show={WholesaleInquiryShow} edit={WholesaleInquiryEdit} recordRepresentation="contactName" />,
     ] : []),
     ...(finance ? [
       <Resource key="payments" name="payments" options={{ label: "تراکنش‌ها" }} icon={PaymentsIcon}
@@ -322,9 +346,11 @@ function resources(role: AdminRole) {
         list={ReviewList} show={ReviewShow} edit={ReviewEdit} create={ReviewCreate} recordRepresentation="varietyNameFa" />,
     ] : []),
     ...(role === "admin" ? [
+      <Resource key="settings" name="settings" options={{ label: "تنظیمات روش‌های پرداخت" }} icon={PaymentsIcon}
+        list={SettingsList} edit={SettingsEdit} recordRepresentation="id" />,
       <Resource key="bank_accounts" name="bank_accounts" options={{ label: "حساب‌های بانکی فروشگاه" }} icon={AccountBalanceIcon}
         list={BankAccountList} show={BankAccountShow} edit={BankAccountEdit} create={BankAccountCreate} recordRepresentation="accountHolder" />,
-      <Resource key="users" name="users" options={{ label: "حساب‌های مدیران" }} icon={ManageAccountsIcon}
+      <Resource key="users" name="users" options={{ label: "حساب‌های مدیران و ربات تلگرام" }} icon={ManageAccountsIcon}
         list={UserList} show={UserShow} edit={UserEdit} create={UserCreate} recordRepresentation="name" />,
       <Resource key="auditLogs" name="auditLogs" options={{ label: "سابقه تغییرات" }} icon={HistoryIcon}
         list={AuditList} show={AuditShow} recordRepresentation="action" />,

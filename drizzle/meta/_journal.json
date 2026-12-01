@@ -134,6 +134,27 @@
       "when": 1793015418051,
       "tag": "0018_catalog_url_history",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794782654259,
+      "tag": "0019_slippery_hellfire_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795204996614,
+      "tag": "0020_abandoned_oracle",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796077790764,
+      "tag": "0021_medical_puppet_master",
+      "breakpoints": true
     }
   ]
 }

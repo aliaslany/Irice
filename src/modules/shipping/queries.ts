@@ -172,6 +172,20 @@ export function matchZoneForProvince(
   throw new DomainError("VALIDATION", "Shipping is not available for this province", { field: "province", province: cleanProvince });
 }
 
+/** Resolve the lowest active free-shipping threshold for standard shipping methods, or global fallback. */
+export function resolveEffectiveFreeShippingThresholdRial(
+  methods: ReadonlyArray<Pick<ShippingMethodRow, "code" | "isActive" | "isFreight" | "freeShippingThresholdRial">>,
+  globalFreeShippingThresholdRial: Rial = rial(0),
+): Rial {
+  const positiveThresholds = methods
+    .filter((m) => m.isActive !== false && m.code !== "in_person" && !m.isFreight && m.freeShippingThresholdRial != null && m.freeShippingThresholdRial > 0)
+    .map((m) => Number(m.freeShippingThresholdRial));
+  if (positiveThresholds.length > 0) {
+    return rial(Math.min(...positiveThresholds));
+  }
+  return globalFreeShippingThresholdRial;
+}
+
 export interface DynamicShippingQuoteInput {
   totalWeightG: Grams;
   zone: ShippingZoneRow | ShippingZone;

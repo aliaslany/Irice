@@ -31,6 +31,7 @@ import {
   skus,
   stockMovements,
   stockReservations,
+  storeSettings,
   varieties,
 } from "../../db/schema/index";
 import { fromToman } from "../../globals/money";
@@ -40,6 +41,7 @@ import { resetEnvCache } from "../../globals/config";
 import { derivePrice } from "../pricing/price";
 import { FakePaymentProvider, recordFakeOutcome, resetPaymentProviderCache } from "../payments";
 import { getActiveBankAccount } from "../payments/bank-accounts";
+import { invalidateSettingsCache } from "../settings/store-settings";
 import { cancelOrder, expireStaleHolds, placeOrder, retryPayment, settlePendingPayment, verifyPayment } from "./checkout";
 import { DEFAULT_SHIPPING_METHOD_ROWS, DEFAULT_SHIPPING_ZONE_ROWS } from "../shipping/queries";
 
@@ -239,7 +241,7 @@ async function resetDb(): Promise<void> {
     loyalty_ledger, customer_badges, payments, order_lines, orders,
     stock_reservations, stock_movements, cart_items, carts, addresses,
     otp_codes, customers, skus, lot_certificates, lot_price_history, lots, varieties,
-    coupons, pickup_locations, shipping_methods, shipping_zones, bank_accounts
+    coupons, pickup_locations, shipping_methods, shipping_zones, bank_accounts, store_settings
     restart identity cascade`);
 }
 
@@ -354,11 +356,13 @@ function stubDigipayNetwork(verificationAmount?: number) {
 }
 
 beforeAll(() => {
+  invalidateSettingsCache();
   resetPaymentProviderCache();
 });
 
 beforeEach(async () => {
   resetEnvCache();
+  invalidateSettingsCache();
   resetPaymentProviderCache();
   await resetDb();
   await db.insert(shippingMethods).values(DEFAULT_SHIPPING_METHOD_ROWS);
@@ -372,6 +376,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   resetEnvCache();
+  invalidateSettingsCache();
   resetPaymentProviderCache();
 });
 
@@ -682,6 +687,25 @@ describe("card-to-card recipient integrity", () => {
     expect((await getActiveBankAccount())?.accountHolder).toBe("گیرنده ویرایش‌شده");
     expect(payment?.status).toBe("pending");
   });
+
+  it("applies configured cardToCardReservationHours from store_settings instead of hardcoded 24h", async () => {
+    const fx = await seedFixture();
+    await db.insert(storeSettings).values({ id: "default", cardToCardReservationHours: 6 }).onConflictDoUpdate({
+      target: storeSettings.id,
+      set: { cardToCardReservationHours: 6 },
+    });
+    invalidateSettingsCache();
+    const beforeMs = Date.now();
+    const placed = await placeOrder({
+      cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1),
+      customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0,
+      paymentMethod: "card_to_card", ...await bankTransferDetails(), siteUrl: SITE_URL,
+    });
+    const [hold] = await db.select().from(stockReservations).where(eq(stockReservations.orderId, placed.orderId));
+    const hoursFromNow = (hold!.expiresAt.getTime() - beforeMs) / (60 * 60 * 1000);
+    expect(hoursFromNow).toBeGreaterThan(5.9);
+    expect(hoursFromNow).toBeLessThan(6.1);
+  });
 });
 
 describe("DigiPay callback settlement correlation", () => {
@@ -791,6 +815,52 @@ describe("DigiPay callback settlement correlation", () => {
     expect(await db.select().from(payments).where(eq(payments.orderId, placed.orderId))).toHaveLength(1);
     expect((await db.select().from(orders).where(eq(orders.id, placed.orderId)))[0]?.status).toBe("payment_failed");
     expect((await db.select().from(stockReservations).where(eq(stockReservations.orderId, placed.orderId)))[0]?.status).toBe("active");
+  });
+
+  it("uses DB-backed DigiPay credentials in store_settings when env vars are unset", async () => {
+    const fx = await seedFixture();
+    for (const name of ["DIGIPAY_CLIENT_ID", "DIGIPAY_CLIENT_SECRET", "DIGIPAY_USERNAME", "DIGIPAY_PASSWORD"]) vi.stubEnv(name, "");
+    resetEnvCache();
+    await db.insert(storeSettings).values({
+      id: "default",
+      digipayClientId: "db-client",
+      digipayClientSecret: "db-secret",
+      digipayUsername: "db-user",
+      digipayPassword: "db-password",
+      digipaySellerId: "db-seller",
+      digipaySupplierId: "db-supplier",
+      digipayCategoryId: "rice",
+    }).onConflictDoUpdate({
+      target: storeSettings.id,
+      set: {
+        digipayClientId: "db-client",
+        digipayClientSecret: "db-secret",
+        digipayUsername: "db-user",
+        digipayPassword: "db-password",
+        digipaySellerId: "db-seller",
+        digipaySupplierId: "db-supplier",
+        digipayCategoryId: "rice",
+      },
+    });
+    invalidateSettingsCache();
+    resetPaymentProviderCache();
+    const outbound = stubDigipayNetwork();
+    const placed = await placeOrder({
+      cartId: await seedCart(fx.customerId, fx.varietyId, 1000, 1),
+      customerId: fx.customerId, addressId: fx.addressId, pointsToRedeem: 0,
+      paymentMethod: "digipay", siteUrl: SITE_URL,
+    });
+    const [attempt] = await db.select().from(payments).where(eq(payments.orderId, placed.orderId));
+    const callback = {
+      providerId: attempt!.authority,
+      trackingCode: "DB-TRACK-999",
+      type: "13",
+      orderId: placed.orderId,
+      amount: String(attempt!.amountRial),
+    };
+    const verified = await verifyPayment(attempt!.authority, SITE_URL, undefined, callback);
+    expect(verified.success).toBe(true);
+    expect(outbound).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -1014,5 +1084,52 @@ describe("multi-lot FEFO allocation", () => {
 
     const [orderRow] = await db.select().from(orders).where(eq(orders.id, placed.orderId));
     expect(orderRow?.subtotalRial).toBe(oldPackPrice + newPackPrice * 2);
+  });
+});
+
+describe("non-blocking telegram delivery", () => {
+  it("returns payment redirect without awaiting slow Telegram HTTP delivery", async () => {
+    const fx = await seedFixture();
+    await db.insert(storeSettings).values({
+      id: "default",
+      telegramNotifyEnabled: true,
+      telegramNotifyOnNewOrder: true,
+      telegramBotToken: "123456:TEST_TOKEN",
+      telegramChatId: "999999",
+    });
+    invalidateSettingsCache();
+
+    let telegramSettled = false;
+    let releaseTelegram!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseTelegram = () => {
+        telegramSettled = true;
+        resolve();
+      };
+    });
+    const fetchSpy = vi.fn(async () => {
+      await gate;
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    try {
+      const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+      const placed = await placeOrder({
+        cartId,
+        customerId: fx.customerId,
+        addressId: fx.addressId,
+        pointsToRedeem: 0,
+        siteUrl: SITE_URL,
+      });
+
+      expect(placed.redirectUrl).toContain("/pay/fake/");
+      expect(telegramSettled).toBe(false);
+    } finally {
+      releaseTelegram();
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1), { timeout: 2000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 20));
+      vi.unstubAllGlobals();
+    }
   });
 });

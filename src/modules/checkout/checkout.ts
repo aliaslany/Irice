@@ -50,11 +50,13 @@ import {
 import { applyPurchaseRewards, redeemPointsAtCheckout, refundPointsForOrder, type RewardResult } from "../loyalty/apply";
 import { applyRedemption } from "../loyalty/points";
 import { canHandle, holdsReservation, nextOrderStatus, type OrderStatus } from "../orders/lifecycle";
+import type { StoreSettings } from "../../db/schema/settings";
 import { generateOrderNumber } from "../orders/order-number";
-import { getPaymentProvider } from "../payments";
+import { getPaymentProvider, resolvePaymentProvider } from "../payments";
 import { DigipayError } from "../payments/digipay";
 import type { PaymentProvider } from "../payments/provider";
 import { getActiveBankAccount, type PublicBankAccount } from "../payments/bank-accounts";
+import { getStoreSettings } from "../settings/store-settings";
 import {
   getActiveShippingMethods,
   getActiveShippingZones,
@@ -135,8 +137,15 @@ export interface PlaceOrderResult {
   redirectUrl: string;
 }
 
-/** Manual bank receipts need an accounting review window, not a gateway lease. */
+/** Manual bank receipts fallback hold duration when store_settings is unavailable. */
 export const CARD_TO_CARD_HOLD_HOURS = 24;
+
+export function effectiveCardToCardHoldHours(settings?: Pick<StoreSettings, "cardToCardReservationHours">): number {
+  const configured = settings?.cardToCardReservationHours;
+  return typeof configured === "number" && Number.isSafeInteger(configured) && configured >= 1 && configured <= 168
+    ? configured
+    : CARD_TO_CARD_HOLD_HOURS;
+}
 
 /** Persist the attempt before contacting a gateway, so every return can be correlated. */
 async function startGatewayAttempt(order: { id: string; orderNumber: string; totalRial: number; mobile: string }, provider: PaymentProvider, siteUrl: string): Promise<string> {
@@ -171,6 +180,77 @@ async function startGatewayAttempt(order: { id: string; orderNumber: string; tot
   }
 }
 
+function dispatchOrderPlacedTelegram(
+  storeConfig: StoreSettings,
+  params: {
+    orderNumber: string;
+    customerName: string;
+    mobile: string;
+    totalToman: number;
+    paymentMethod: "online" | "digipay" | "card_to_card";
+    shippingMethodFa: string;
+    receiptTrackingCode?: string | undefined;
+    cardLastFour?: string | undefined;
+    receiptNote?: string | undefined;
+  },
+): void {
+  const sendNewOrder = storeConfig.telegramNotifyEnabled && storeConfig.telegramNotifyOnNewOrder;
+  const sendReceipt =
+    storeConfig.telegramNotifyEnabled &&
+    storeConfig.telegramNotifyOnReceiptUploaded &&
+    params.paymentMethod === "card_to_card" &&
+    Boolean(params.receiptTrackingCode);
+  if (!sendNewOrder && !sendReceipt) return;
+
+  void (async () => {
+    const { notifyOrderPlacedTelegram, notifyReceiptUploadedTelegram } = await import("../notifications/telegram");
+    const methodFa = params.paymentMethod === "card_to_card"
+      ? "کارت‌به‌کارت و واریز بانکی"
+      : params.paymentMethod === "digipay"
+      ? "خرید اقساطی/اعتباری دیجی‌پی"
+      : "پرداخت آنلاین شاپرک";
+
+    if (sendNewOrder) {
+      await notifyOrderPlacedTelegram({
+        orderNumber: params.orderNumber,
+        customerName: params.customerName,
+        mobile: params.mobile,
+        totalToman: params.totalToman,
+        paymentMethod: methodFa,
+        shippingMethod: params.shippingMethodFa,
+      });
+    }
+
+    if (sendReceipt && params.receiptTrackingCode) {
+      await notifyReceiptUploadedTelegram({
+        orderNumber: params.orderNumber,
+        customerName: params.customerName,
+        trackingCode: params.receiptTrackingCode,
+        cardLastFour: params.cardLastFour,
+        totalToman: params.totalToman,
+        receiptNote: params.receiptNote,
+      });
+    }
+  })().catch((tgErr) => {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send order placed telegram notification:", tgErr);
+  });
+}
+
+function dispatchOrderPaidTelegram(
+  storeConfig: StoreSettings,
+  data: { orderNumber: string; customerName: string; refId: string; totalToman: number },
+): void {
+  if (!storeConfig.telegramNotifyEnabled || !storeConfig.telegramNotifyOnPaid) return;
+  void (async () => {
+    const { notifyOrderPaidTelegram } = await import("../notifications/telegram");
+    await notifyOrderPaidTelegram(data);
+  })().catch((tgErr) => {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send order paid telegram notification:", tgErr);
+  });
+}
+
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
   const env = loadEnv();
   if (input.deliveryMethod !== undefined && !["shipping", "pickup"].includes(input.deliveryMethod)) {
@@ -188,9 +268,11 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     }
   }
   const isPickup = input.deliveryMethod === "pickup";
+  const storeConfig = await getStoreSettings();
+  const cardToCardHoldHours = effectiveCardToCardHoldHours(storeConfig);
   // Fail missing merchant configuration before changing the cart or taking stock.
   const onlineProvider = input.paymentMethod === "card_to_card" ? null
-    : getPaymentProvider(input.paymentMethod === "digipay" ? "digipay" : "online", input.siteUrl);
+    : getPaymentProvider(input.paymentMethod === "digipay" ? "digipay" : "online", input.siteUrl, storeConfig);
 
   const created = await db.transaction(async (tx) => {
     await expireStaleHolds(tx);
@@ -398,7 +480,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       });
     }
     if (input.paymentMethod === "card_to_card") {
-      await tx.update(stockReservations).set({ expiresAt: new Date(Date.now() + CARD_TO_CARD_HOLD_HOURS * 60 * 60 * 1000) })
+      await tx.update(stockReservations).set({ expiresAt: new Date(Date.now() + cardToCardHoldHours * 60 * 60 * 1000) })
         .where(eq(stockReservations.orderId, order.id));
     }
 
@@ -444,6 +526,19 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     orderNumber: created.orderNumber,
     totalToman: Math.round(created.totalRial / 10),
     paymentMethod: input.paymentMethod || "online",
+  });
+
+  // Fire Telegram notification outside the checkout response path so slow/blocked Telegram API never stalls redirects.
+  dispatchOrderPlacedTelegram(storeConfig, {
+    orderNumber: created.orderNumber,
+    customerName: created.recipientName,
+    mobile: created.recipientMobile || created.customerMobile,
+    totalToman: Math.round(created.totalRial / 10),
+    paymentMethod: input.paymentMethod || "online",
+    shippingMethodFa: input.deliveryMethod === "pickup" ? "تحویل حضوری" : (input.shippingMethod || "post"),
+    receiptTrackingCode: input.receiptTrackingCode,
+    cardLastFour: input.cardLastFour,
+    receiptNote: input.receiptNote,
   });
 
   // If card_to_card offline payment, record receipt and redirect to order page directly
@@ -575,7 +670,7 @@ export async function verifyPayment(
     return result;
   }
 
-  const provider = getPaymentProvider(payment.provider, siteUrl);
+  const provider = await resolvePaymentProvider(payment.provider, siteUrl);
   const verifyResult = await provider.verifyPayment(payment.authority, rial(payment.amountRial), extra);
 
   const result: VerifyPaymentResult = await db.transaction(async (tx) => {
@@ -621,19 +716,30 @@ export async function verifyPayment(
   });
   if (result.success && result.reward) {
     const [order] = await db.select().from(orders).where(eq(orders.id, result.orderId));
-    if (order) await notifyOrderPaid({
-      mobile: order.shipRecipientMobile,
-      recipientName: order.shipRecipientName,
-      orderNumber: order.orderNumber,
-      amountToman: Math.round(payment.amountRial / 10),
-      refId: verifyResult.refId || undefined,
-    });
+    if (order) {
+      await notifyOrderPaid({
+        mobile: order.shipRecipientMobile,
+        recipientName: order.shipRecipientName,
+        orderNumber: order.orderNumber,
+        amountToman: Math.round(payment.amountRial / 10),
+        refId: verifyResult.refId || undefined,
+      });
+
+      const storeConfig = await getStoreSettings();
+      dispatchOrderPaidTelegram(storeConfig, {
+        orderNumber: order.orderNumber,
+        customerName: order.shipRecipientName,
+        refId: verifyResult.refId || "ثبت‌شده",
+        totalToman: Math.round(payment.amountRial / 10),
+      });
+    }
   }
   return result;
 }
 
 /** Retry a failed payment on the same order — a fresh gateway attempt, same hold. */
 export async function retryPayment(orderId: string, customerId: string, siteUrl: string): Promise<{ redirectUrl: string }> {
+  const storeConfig = await getStoreSettings();
   const { order, provider, mobile } = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(orders)
       .where(and(eq(orders.id, orderId), eq(orders.customerId, customerId), isNull(orders.deletedAt))).for("update");
@@ -652,7 +758,7 @@ export async function retryPayment(orderId: string, customerId: string, siteUrl:
       .orderBy(sql`${payments.requestedAt} desc`).limit(1);
     const providerName = lastPayment?.provider === "digipay" || row.paymentMethod === "digipay" ? "digipay" : "online";
     // Configuration checks do no network I/O and must pass before changing status.
-    const provider = getPaymentProvider(providerName, siteUrl);
+    const provider = getPaymentProvider(providerName, siteUrl, storeConfig);
     const [customer] = await tx.select({ mobile: customers.mobile }).from(customers).where(eq(customers.id, customerId));
     if (!customer) throw new DomainError("NOT_FOUND");
     await tx

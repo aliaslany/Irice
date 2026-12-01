@@ -86,16 +86,20 @@ assert(page.url().endsWith("/checkout"), "reached checkout");
 assert(await page.getByText("ورود با شماره موبایل").isVisible(), "OTP login form shown for guest");
 
 await page.getByPlaceholder("۰۹۱۲۳۴۵۶۷۸۹").fill(mobile);
-await page.getByRole("button", { name: "ارسال کد" }).click();
-await page.waitForTimeout(600); // OTP request round trip + dev-code autofill fetch
+await page.getByRole("button", { name: "ادامه و دریافت کد تأیید" }).click();
 
 const codeInput = page.locator('input[maxlength="5"]');
 await codeInput.waitFor({ state: "visible", timeout: 5000 });
+await page.waitForFunction(
+  () => /^\d{5}$/.test(document.querySelector('input[maxlength="5"]')?.value ?? ""),
+  undefined,
+  { timeout: 5000 },
+);
 const autofilled = await codeInput.inputValue();
 assert(/^\d{5}$/.test(autofilled), `dev OTP autofill populated a 5-digit code (got "${autofilled}")`);
 await page.screenshot({ path: "./e2e-shots/03-otp.png", fullPage: true });
 
-await page.getByRole("button", { name: "ورود" }).click();
+await page.getByRole("button", { name: "ورود به حساب" }).click();
 // router.refresh() after a successful verify re-renders the Server Component
 // tree asynchronously; "networkidle" doesn't guarantee that has landed, so
 // wait for the actual DOM change instead of checking isVisible() once.

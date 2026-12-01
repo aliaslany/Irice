@@ -10,8 +10,10 @@ import type { ShippingMethodCode } from "../../modules/shipping/zones";
 import { ShippingMethodLogo } from "../../components/ShippingMethodLogos";
 import type { PickupLocation } from "../../db/schema/index";
 import type { PublicBankAccount } from "../../modules/payments/bank-accounts";
+import type { StorePaymentSettingsSummary } from "../../modules/settings/store-settings";
 import { SUPPORT_CONTACTS } from "../../modules/support/contacts";
 import { toLatinDigits } from "../../globals/digits";
+import { trackAddPaymentInfo, trackBeginCheckout } from "../../modules/analytics/gtag";
 
 export interface CheckoutAddress {
   id: string;
@@ -61,6 +63,7 @@ export function CheckoutForm({
   bankAccount = null,
   digipayAvailable = false,
   digipayInstallmentsAvailable = false,
+  paymentSettings,
 }: {
   cartId: string;
   addresses: CheckoutAddress[];
@@ -83,7 +86,14 @@ export function CheckoutForm({
   bankAccount?: PublicBankAccount | null;
   digipayAvailable?: boolean;
   digipayInstallmentsAvailable?: boolean;
+  paymentSettings?: StorePaymentSettingsSummary;
 }) {
+  const isOnlineActive = paymentSettings ? paymentSettings.online.enabled : true;
+  const isCardToCardActive = (paymentSettings ? paymentSettings.cardToCard.enabled : true) && bankAccount !== null;
+  const effectiveDigipayAvailable = digipayAvailable || Boolean(paymentSettings?.installments.isConfigured);
+  const effectiveDigipayInstallments = digipayInstallmentsAvailable || Boolean(paymentSettings?.installments.supportsInstallments);
+  const isDigipayActive = (paymentSettings ? paymentSettings.installments.enabled : true) && effectiveDigipayAvailable;
+
   const activeMethods = (availableShippingMethods ?? []).filter((m) => m.isActive !== false);
   const methodsToDisplay = activeMethods.filter((m) => m.code !== "in_person");
   const activePickupLocations = pickupLocations.filter((location) => location.isActive && !location.deletedAt);
@@ -115,6 +125,7 @@ export function CheckoutForm({
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const couponRequest = useRef(0);
+  const trackedBeginCheckoutForCart = useRef<string | null>(null);
 
   const isPickup = deliveryMethod === "pickup";
   const itemsKey = `${cartId}:${deliveryMethod}:${isPickup ? selectedPickupLocationId : ""}`;
@@ -126,8 +137,33 @@ export function CheckoutForm({
   const shippingKey = `${itemsKey}:${addressId}:${shippingMethod}:${subtotalRial}:${totalWeightG}`;
   const shipping = shippingForKey === shippingKey ? shippingResult : null;
 
+  useEffect(() => {
+    if (!itemsQuote || trackedBeginCheckoutForCart.current === cartId) return;
+    trackedBeginCheckoutForCart.current = cartId;
+    trackBeginCheckout(
+      itemsQuote.lines.map((line) => ({
+        item_id: line.lotCode,
+        item_name: line.varietyNameFa,
+        item_category: "برنج ایرانی",
+        item_variant: `${line.packSizeG}g`,
+        price: line.unitPriceRial,
+        quantity: line.packs,
+      })),
+      subtotalRial,
+      appliedCoupon?.code,
+    );
+  }, [cartId, itemsQuote, subtotalRial, appliedCoupon?.code]);
+
   // Payment method and offline card-to-card state
-  const [paymentMethod, setPaymentMethod] = useState<"online" | "digipay" | "card_to_card">("online");
+  const initialPaymentMethod: "online" | "digipay" | "card_to_card" = isOnlineActive
+    ? "online"
+    : isCardToCardActive
+    ? "card_to_card"
+    : isDigipayActive
+    ? "digipay"
+    : "online";
+
+  const [paymentMethod, setPaymentMethod] = useState<"online" | "digipay" | "card_to_card">(initialPaymentMethod);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [receiptTrackingCode, setReceiptTrackingCode] = useState("");
   const [receiptImageUrl, setReceiptImageUrl] = useState("");
@@ -139,11 +175,13 @@ export function CheckoutForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if ((paymentMethod === "digipay" && !digipayAvailable) || (paymentMethod === "card_to_card" && !bankAccount)) {
-      setPaymentMethod("online");
+    if ((paymentMethod === "online" && !isOnlineActive) ||
+        (paymentMethod === "digipay" && !isDigipayActive) ||
+        (paymentMethod === "card_to_card" && !isCardToCardActive)) {
+      setPaymentMethod(isOnlineActive ? "online" : isCardToCardActive ? "card_to_card" : isDigipayActive ? "digipay" : "online");
       setIsReceiptModalOpen(false);
     }
-  }, [paymentMethod, digipayAvailable, bankAccount]);
+  }, [paymentMethod, isDigipayActive, isCardToCardActive, isOnlineActive]);
 
   useEffect(() => {
     if (!addressId && defaultAddressId) {
@@ -263,12 +301,27 @@ export function CheckoutForm({
   const deliveryReady = Boolean(itemsQuote) && Boolean(addressId) && (isPickup
     ? pickupAvailable && activePickupLocations.some((location) => location.id === selectedPickupLocationId)
     : methodsToDisplay.some((method) => method.code === shippingMethod) && shipping !== null && !shippingError);
-  const paymentReady = paymentMethod === "online" || (paymentMethod === "digipay" ? digipayAvailable : bankAccount !== null);
+  const paymentReady = paymentMethod === "online" ? isOnlineActive : (paymentMethod === "digipay" ? isDigipayActive : isCardToCardActive);
   const canSubmit = deliveryReady && paymentReady && !couponLoading && !isPending && !isNavigatingToGateway;
 
   async function handleSubmit(formData: FormData) {
     if (!canSubmit) return;
     setError(null);
+    if (itemsQuote) {
+      trackAddPaymentInfo(
+        paymentMethod,
+        totalRial,
+        itemsQuote.lines.map((line) => ({
+          item_id: line.lotCode,
+          item_name: line.varietyNameFa,
+          item_category: "برنج ایرانی",
+          item_variant: `${line.packSizeG}g`,
+          price: line.unitPriceRial,
+          quantity: line.packs,
+        })),
+        appliedCoupon?.code,
+      );
+    }
     setIsNavigatingToGateway(true);
     try {
       const result = await placeOrderAction(formData);
@@ -600,7 +653,9 @@ export function CheckoutForm({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
-              paymentMethod === "online"
+              !isOnlineActive
+                ? "cursor-not-allowed border-line/70 bg-surface opacity-60"
+                : paymentMethod === "online"
                 ? "border-brand bg-brand/5 ring-1 ring-brand"
                 : "border-line/70 bg-surface hover:border-brand/40"
             }`}
@@ -609,21 +664,25 @@ export function CheckoutForm({
               type="radio"
               name="paymentMethodOption"
               value="online"
+              aria-label="پرداخت آنلاین شاپرک"
+              disabled={!isOnlineActive}
               checked={paymentMethod === "online"}
-              onChange={() => setPaymentMethod("online")}
+              onChange={() => isOnlineActive && setPaymentMethod("online")}
               className="mt-1 text-brand"
             />
             <div>
-              <span className="font-bold text-sm text-ink block">💳 پرداخت آنلاین شاپرک (درگاه بانکی)</span>
+              <span className="font-bold text-sm text-ink block">
+                {paymentSettings?.online.title || "💳 پرداخت آنلاین شاپرک (درگاه بانکی)"}
+              </span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                پرداخت سریع، امن و آنی با تمامی کارت‌های بانکی عضو شبکه شتاب
+                {paymentSettings?.online.description || (!isOnlineActive ? "پرداخت آنلاین درگاه در حال حاضر غیرفعال است." : "پرداخت سریع، امن و آنی با تمامی کارت‌های بانکی عضو شبکه شتاب")}
               </p>
             </div>
           </label>
 
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
-              !digipayAvailable ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "digipay"
+              !isDigipayActive ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "digipay"
                 ? "border-blue-500 bg-blue-500/5 ring-1 ring-blue-500"
                 : "border-line/70 bg-surface hover:border-blue-500/40"
             }`}
@@ -633,22 +692,24 @@ export function CheckoutForm({
               name="paymentMethodOption"
               value="digipay"
               aria-label="پرداخت با دیجی‌پی"
-              disabled={!digipayAvailable}
+              disabled={!isDigipayActive}
               checked={paymentMethod === "digipay"}
-              onChange={() => digipayAvailable && setPaymentMethod("digipay")}
+              onChange={() => isDigipayActive && setPaymentMethod("digipay")}
               className="mt-1 text-blue-600"
             />
             <div>
-              <span className="font-bold text-sm text-ink block">🔷 پرداخت با دیجی‌پی{digipayInstallmentsAvailable ? " (اقساطی و اعتباری)" : ""}</span>
+              <span className="font-bold text-sm text-ink block">
+                {paymentSettings?.installments.title || `🔷 پرداخت با دیجی‌پی${effectiveDigipayInstallments ? " (اقساطی و اعتباری)" : ""}`}
+              </span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                {!digipayAvailable ? "پرداخت با دیجی‌پی در حال حاضر در دسترس نیست؛ روش دیگری را انتخاب کنید." : digipayInstallmentsAvailable ? "پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی" : "پرداخت از طریق درگاه دیجی‌پی"}
+                {paymentSettings?.installments.description || (!effectiveDigipayAvailable ? "پرداخت با دیجی‌پی در حال حاضر در دسترس نیست؛ روش دیگری را انتخاب کنید." : effectiveDigipayInstallments ? "پرداخت اقساطی برای دارندگان اعتبار دیجی‌پی، یا پرداخت از کیف پول و درگاه دیجی‌پی" : "پرداخت از طریق درگاه دیجی‌پی")}
               </p>
             </div>
           </label>
 
           <label
             className={`btn-press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all ${
-              !bankAccount ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "card_to_card"
+              !isCardToCardActive ? "cursor-not-allowed border-line/70 bg-surface opacity-60" : paymentMethod === "card_to_card"
                 ? "border-brand bg-brand/5 ring-1 ring-brand"
                 : "border-line/70 bg-surface hover:border-brand/40"
             }`}
@@ -658,35 +719,37 @@ export function CheckoutForm({
               name="paymentMethodOption"
               value="card_to_card"
               aria-label="کارت‌به‌کارت و ثبت فیش"
-              disabled={!bankAccount}
+              disabled={!isCardToCardActive}
               checked={paymentMethod === "card_to_card"}
-              onChange={() => bankAccount && setPaymentMethod("card_to_card")}
+              onChange={() => isCardToCardActive && setPaymentMethod("card_to_card")}
               className="mt-1 text-brand"
             />
             <div>
-              <span className="font-bold text-sm text-ink block">🏦 کارت‌به‌کارت و ثبت فیش (پرداخت آفلاین)</span>
+              <span className="font-bold text-sm text-ink block">
+                {paymentSettings?.cardToCard.title || "🏦 کارت‌به‌کارت و ثبت فیش (پرداخت آفلاین)"}
+              </span>
               <p className="mt-1 text-xs text-muted leading-relaxed">
-                {bankAccount ? "انتقال وجه کارت‌به‌کارت یا پایا و ثبت شماره پیگیری و تصویر فیش واریز" : "کارت‌به‌کارت در حال حاضر در دسترس نیست؛ لطفاً پرداخت آنلاین را انتخاب کنید."}
+                {paymentSettings?.cardToCard.description || (bankAccount ? "انتقال وجه کارت‌به‌کارت یا پایا و ثبت شماره پیگیری و تصویر فیش واریز" : "کارت‌به‌کارت در حال حاضر در دسترس نیست؛ لطفاً پرداخت آنلاین را انتخاب کنید.")}
               </p>
             </div>
           </label>
         </div>
 
-        {paymentMethod === "digipay" && digipayAvailable && (
+        {paymentMethod === "digipay" && isDigipayActive && (
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs sm:text-sm text-blue-950">
             <div className="flex items-center gap-2 font-bold text-blue-950 mb-2">
               <span className="text-base">✨</span>
-              <span>{digipayInstallmentsAvailable ? "پرداخت اقساطی و اعتباری دیجی‌پی:" : "پرداخت با دیجی‌پی:"}</span>
+              <span>{effectiveDigipayInstallments ? "پرداخت اقساطی و اعتباری دیجی‌پی:" : "پرداخت با دیجی‌پی:"}</span>
             </div>
             <ul className="space-y-1.5 text-xs text-blue-900 list-disc list-inside">
-              {digipayInstallmentsAvailable && <li>امکان پرداخت اقساطی مطابق اعتبار و شرایط نمایش‌داده‌شده در دیجی‌پی</li>}
+              {effectiveDigipayInstallments && <li>امکان پرداخت اقساطی مطابق اعتبار و شرایط نمایش‌داده‌شده در دیجی‌پی</li>}
               <li>روش‌های پرداخت قابل استفاده و شرایط آن‌ها را در درگاه دیجی‌پی مشاهده می‌کنید.</li>
               <li>پس از تأیید سفارش، مستقیماً به درگاه پرداخت هوشمند دیجی‌پی منتقل خواهید شد.</li>
             </ul>
           </div>
         )}
 
-        {paymentMethod === "card_to_card" && bankAccount && (
+        {paymentMethod === "card_to_card" && isCardToCardActive && bankAccount && (
           <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs sm:text-sm text-stone-800">
             <h3 className="font-bold text-amber-950">مشخصات حساب جهت واریز کارت‌به‌کارت</h3>
             <BankAccountDetails account={bankAccount} />
@@ -757,7 +820,7 @@ export function CheckoutForm({
             <dt className="text-muted">روش انتخابی پرداخت</dt>
             <dd className="font-medium text-ink">
               {paymentMethod === "digipay"
-                ? (digipayInstallmentsAvailable ? "درگاه دیجی‌پی (اقساطی و اعتباری)" : "درگاه دیجی‌پی")
+                ? (effectiveDigipayInstallments ? "درگاه دیجی‌پی (اقساطی و اعتباری)" : "درگاه دیجی‌پی")
                 : paymentMethod === "online"
                 ? "درگاه پرداخت آنلاین شتاب"
                 : "کارت‌به‌کارت (ثبت فیش واریزی)"}
@@ -814,7 +877,7 @@ export function CheckoutForm({
                   {paymentMethod === "digipay" ? (
                     <>
                       <span className="text-lg">🔷</span>
-                      <span>پرداخت با دیجی‌پی{digipayInstallmentsAvailable ? " (اقساطی / اعتباری)" : ""}</span>
+                      <span>پرداخت با دیجی‌پی{effectiveDigipayInstallments ? " (اقساطی / اعتباری)" : ""}</span>
                     </>
                   ) : (
                     <>

@@ -9,6 +9,7 @@ import {
   getActiveShippingMethods,
   getActiveShippingZones,
   matchZoneForProvince,
+  resolveEffectiveFreeShippingThresholdRial,
 } from "./queries";
 import type { ShippingMethodRow, ShippingZoneRow } from "../../db/schema/shipping";
 
@@ -249,5 +250,24 @@ describe("Shipping dynamic queries & quote calculation", () => {
       "tehran",
       "rest_of_country",
     ]);
+  });
+
+  it("resolves lowest positive free-shipping threshold from active standard shipping methods", () => {
+    const res = resolveEffectiveFreeShippingThresholdRial(
+      [
+        { code: "in_person", isActive: true, isFreight: false, freeShippingThresholdRial: 100_000 },
+        { code: "freight", isActive: true, isFreight: true, freeShippingThresholdRial: 200_000 },
+        { code: "post", isActive: true, isFreight: false, freeShippingThresholdRial: 20_000_000 },
+        { code: "tipax", isActive: true, isFreight: false, freeShippingThresholdRial: 35_000_000 },
+      ],
+      fromToman(5_000_000),
+    );
+    expect(res).toBe(20_000_000);
+
+    const fallback = resolveEffectiveFreeShippingThresholdRial(
+      [{ code: "post", isActive: true, isFreight: false, freeShippingThresholdRial: null }],
+      fromToman(1_500_000),
+    );
+    expect(toToman(fallback)).toBe(1_500_000);
   });
 });

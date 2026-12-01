@@ -1,15 +1,26 @@
 "use client";
 
-import { Alert, Box, Typography, Button, IconButton } from "@mui/material";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Alert, Box, Chip, Typography, Button, IconButton, Divider, Tabs, Tab } from "@mui/material";
 import PrintIcon from "@mui/icons-material/Print";
+import PaymentIcon from "@mui/icons-material/Payment";
+import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+import CreditScoreIcon from "@mui/icons-material/CreditScore";
+import TelegramIcon from "@mui/icons-material/Telegram";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
+import EmailIcon from "@mui/icons-material/Email";
+import TuneIcon from "@mui/icons-material/Tune";
 import {
   ArrayField, ArrayInput, AutocompleteInput, BooleanField, BooleanInput, Create, CreateButton, Datagrid, DeleteButton, Edit, EditButton,
-  FormDataConsumer, FunctionField, ImageField, List, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
-  SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout,
+  FormDataConsumer, FunctionField, ImageField, List, Navigate, NullableBooleanInput, NumberField, NumberInput, ReferenceInput,
+  SaveButton, SelectInput, Show, SimpleForm, SimpleFormIterator, SimpleShowLayout, TabbedShowLayout, TabbedForm,
   TextField, TextInput, Toolbar, TopToolbar, email, maxLength, minLength, number, required,
-  useCreate, useGetList, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
+  useCreate, useGetList, useLocation, useNotify, usePermissions, useRefresh, useRecordContext, type RaRecord,
 } from "react-admin";
+import { TelegramAdminSettings } from "./TelegramAdminSettings";
+import { ManagerMailboxesPanel, type ManagerMailboxRecord } from "./ManagerMailboxesPanel";
 import { ImageUploadInput } from "./ImageUploadInput";
+import { MultiImageUploadInput } from "./MultiImageUploadInput";
 import { MediaUploadInput, useMediaUploadPending } from "./MediaUploadInput";
 import { MoneyInput } from "./MoneyInput";
 import { normalizeBankNumber } from "../../modules/payments/bank-account-details";
@@ -119,8 +130,7 @@ function VarietyForm() {
       <TextInput source="summaryFa" label="خلاصه معرفی" multiline minRows={2} fullWidth />
       <TextInput source="descriptionFa" label="توضیحات کامل" multiline minRows={6} fullWidth />
       <TextInput source="heroImageUrl" label="نشانی تصویر اصلی" helperText="نشانی تصویر آپلودشده یا لینک کامل HTTPS" validate={imageValidator} fullWidth sx={{ "& input": { direction: "ltr" } }} />
-      <ImageUploadInput />
-      <ImageField source="heroImageUrl" label="پیش‌نمایش تصویر فعلی" sx={{ "& img": { maxWidth: "100%", objectFit: "contain" } }} />
+      <MultiImageUploadInput heroSource="heroImageUrl" gallerySource="galleryImageUrls" label="گالری تصاویر محصول (چندتصویری)" />
       <ArrayInput source="attributeRows" label="ویژگی‌ها و راهنمای پخت" defaultValue={attributes} validate={attributeValidator}>
         <SimpleFormIterator inline>
           <TextInput source="key" label="نام ویژگی" helperText="مثلاً زمان پخت" validate={required()} />
@@ -951,33 +961,211 @@ export function CustomerEdit() {
   );
 }
 
+type UsersTab = "users" | "mailboxes" | "telegram";
+
+function parseUsersTab(searchQuery: string): UsersTab {
+  const tab = new URLSearchParams(searchQuery).get("tab");
+  if (tab === "mailboxes") return "mailboxes";
+  if (tab === "telegram") return "telegram";
+  return "users";
+}
+
+function UserScopedMailboxesSection() {
+  const record = useRecordContext();
+  if (!record?.id) return null;
+  return (
+    <ManagerMailboxesPanel
+      adminUserId={String(record.id)}
+      defaultDisplayName={typeof record.name === "string" ? record.name : undefined}
+    />
+  );
+}
+
 export function UserList() {
-  return <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
-    filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
-    <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
-      <TextField source="name" label="نام" />
-      <TextField source="email" label="ایمیل" sx={mobileStyle} />
-      <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
-      <BooleanField source="isActive" label="فعال" />
-      <PersianDateField source="createdAt" label="تاریخ ایجاد" />
-      <DeletedStatusField />
-      <RowActionButtons />
-    </ResponsiveRows>
-  </List>;
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState<UsersTab>(() => parseUsersTab(location.search));
+  const [mailboxSummary, setMailboxSummary] = useState<ManagerMailboxRecord[]>([]);
+  const [mailboxesVersion, setMailboxesVersion] = useState(0);
+
+  useEffect(() => {
+    setActiveTab(parseUsersTab(location.search));
+  }, [location.search]);
+
+  const loadMailboxSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/mail/mailboxes", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { mailboxes?: ManagerMailboxRecord[] };
+      };
+      if (json.data?.mailboxes) {
+        setMailboxSummary(json.data.mailboxes);
+      }
+    } catch {
+      // Non-fatal: the main users grid renders without mailbox badges if mail API fails.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMailboxSummary();
+  }, [loadMailboxSummary, mailboxesVersion]);
+
+  const mailboxesByAdminId = useMemo(() => {
+    const map = new Map<string, ManagerMailboxRecord[]>();
+    for (const box of mailboxSummary) {
+      if (!box.adminUserId) continue;
+      const list = map.get(box.adminUserId) ?? [];
+      list.push(box);
+      map.set(box.adminUserId, list);
+    }
+    return map;
+  }, [mailboxSummary]);
+
+  const handleTabChange = (_: unknown, val: UsersTab) => {
+    setActiveTab(val);
+    const nextHash = val === "users" ? "#/users" : `#/users?tab=${val}`;
+    if (typeof window !== "undefined" && window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  };
+
+  return (
+    <Box sx={{ width: "100%" }}>
+      <Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2, backgroundColor: "#ffffff", borderRadius: 2.5, px: 2, pt: 1, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+        <Tabs
+          value={activeTab}
+          onChange={handleTabChange}
+          textColor="primary"
+          indicatorColor="primary"
+          variant="scrollable"
+          scrollButtons="auto"
+          aria-label="بخش حساب‌های مدیران، ایمیل‌های سازمانی و ربات تلگرام"
+        >
+          <Tab
+            value="users"
+            label="حساب‌های مدیران سامانه"
+            icon={<ManageAccountsIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem" }}
+          />
+          <Tab
+            value="mailboxes"
+            label={`مدیریت ایمیل‌های سازمانی (@azdast.ir)${mailboxSummary.length > 0 ? ` (${new Intl.NumberFormat("fa-IR").format(mailboxSummary.length)})` : ""}`}
+            icon={<EmailIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem", color: activeTab === "mailboxes" ? "#9c6b1c" : undefined }}
+          />
+          <Tab
+            value="telegram"
+            label="تنظیمات ربات و اعلان‌های تلگرام مدیران"
+            icon={<TelegramIcon />}
+            iconPosition="start"
+            sx={{ fontWeight: 700, fontSize: "0.875rem", color: activeTab === "telegram" ? "#0284c7" : undefined }}
+          />
+        </Tabs>
+      </Box>
+
+      {activeTab === "users" ? (
+        <Box>
+          <Alert
+            severity="info"
+            sx={{ mb: 2, borderRadius: 2.5, alignItems: "center" }}
+            action={
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Button
+                  variant="contained"
+                  size="small"
+                  color="secondary"
+                  onClick={() => handleTabChange(null, "mailboxes")}
+                  sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                >
+                  مدیریت و CRUD ایمیل‌های مدیران
+                </Button>
+                <Button
+                  href="/admin/mail"
+                  variant="outlined"
+                  size="small"
+                  color="primary"
+                  sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                >
+                  ورود به وب‌میل
+                </Button>
+              </Box>
+            }
+          >
+            برای ساخت، ویرایش آدرس (<code dir="ltr">@azdast.ir</code>)، تغییر رمز یا حذف ایمیل‌های سازمانی مدیران وارد تب <strong>«مدیریت ایمیل‌های سازمانی»</strong> شوید یا روی هر مدیر کلیک کنید.
+          </Alert>
+          <List title="حساب‌های مدیران" sort={{ field: "createdAt", order: "DESC" }} exporter={false}
+          filters={[search("نام یا ایمیل مدیر"), <SelectInput key="role" source="role" label="نقش" choices={roleChoices} />, isDeletedFilter]}>
+          <ResponsiveRows rowClick="show" primary={(record) => record.name} secondary={(record) => record.email}>
+            <TextField source="name" label="نام" />
+            <TextField source="email" label="ایمیل ورود" sx={mobileStyle} />
+            <FunctionField
+              label="ایمیل‌های سازمانی (@azdast.ir)"
+              sortable={false}
+              render={(record) => {
+                const boxes = mailboxesByAdminId.get(String(record.id)) ?? [];
+                if (boxes.length === 0) {
+                  return <Chip label="بدون ایمیل" size="small" variant="outlined" sx={{ color: "text.secondary" }} />;
+                }
+                return (
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                    {boxes.map((box) => (
+                      <Chip
+                        key={box.id}
+                        size="small"
+                        label={box.address}
+                        color={box.isActive ? "success" : "default"}
+                        variant={box.isActive ? "outlined" : "filled"}
+                        sx={{
+                          direction: "ltr",
+                          fontFamily: "monospace",
+                          fontSize: "0.72rem",
+                          textDecoration: box.isActive ? "none" : "line-through",
+                        }}
+                      />
+                    ))}
+                  </Box>
+                );
+              }}
+            />
+            <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
+            <BooleanField source="isActive" label="فعال" />
+            <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+            <DeletedStatusField />
+            <RowActionButtons />
+          </ResponsiveRows>
+        </List>
+        </Box>
+      ) : activeTab === "mailboxes" ? (
+        <ManagerMailboxesPanel onChanged={() => setMailboxesVersion((v) => v + 1)} />
+      ) : (
+        <TelegramAdminSettings />
+      )}
+    </Box>
+  );
 }
 
 export function UserShow() {
   return (
     <Show title="مشاهده حساب مدیر" actions={<ConsoleShowActions />}>
-      <SimpleShowLayout>
-        <DeletedRecordBanner />
-        <TextField source="name" label="نام مدیر" />
-        <TextField source="email" label="ایمیل" sx={mobileStyle} />
-        <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
-        <BooleanField source="isActive" label="حساب فعال" />
-        <PersianDateField source="createdAt" label="تاریخ ایجاد" />
-        <PersianDateField source="updatedAt" label="آخرین ویرایش" />
-      </SimpleShowLayout>
+      <Box>
+        <SimpleShowLayout>
+          <DeletedRecordBanner />
+          <TextField source="name" label="نام مدیر" />
+          <TextField source="email" label="ایمیل ورود" sx={mobileStyle} />
+          <FunctionField source="role" label="نقش" render={(record) => roleChoices.find((choice) => choice.id === record.role)?.name} />
+          <BooleanField source="isActive" label="حساب فعال" />
+          <PersianDateField source="createdAt" label="تاریخ ایجاد" />
+          <PersianDateField source="updatedAt" label="آخرین ویرایش" />
+        </SimpleShowLayout>
+        <Box sx={{ px: 2, pb: 3 }}>
+          <UserScopedMailboxesSection />
+        </Box>
+      </Box>
     </Show>
   );
 }
@@ -1010,7 +1198,18 @@ export function UserCreate() {
 }
 
 export function UserEdit() {
-  return <Edit title="ویرایش حساب مدیر" mutationMode="pessimistic" transform={userData} actions={<ConsoleShowActions />}><SimpleForm toolbar={<ConsoleToolbar />}><UserForm /></SimpleForm></Edit>;
+  return (
+    <Edit title="ویرایش حساب مدیر" mutationMode="pessimistic" transform={userData} actions={<ConsoleShowActions />}>
+      <Box>
+        <SimpleForm toolbar={<ConsoleToolbar />}>
+          <UserForm />
+        </SimpleForm>
+        <Box sx={{ px: 2, pb: 3 }}>
+          <UserScopedMailboxesSection />
+        </Box>
+      </Box>
+    </Edit>
+  );
 }
 
 export function AuditList() {
@@ -1571,6 +1770,15 @@ function GuideForm() {
         helperText="می‌توانید پاراگراف‌های مقاله را با یک سطر خالی از هم جدا کنید."
         fullWidth
       />
+      <TextInput
+        source="heroImageUrl"
+        label="نشانی تصویر شاخص مقاله"
+        helperText="نشانی تصویر آپلودشده یا لینک کامل HTTPS"
+        validate={imageValidator}
+        fullWidth
+        sx={{ "& input": { direction: "ltr" } }}
+      />
+      <MultiImageUploadInput heroSource="heroImageUrl" gallerySource="galleryImageUrls" label="تصاویر و گالری مقاله (چندتصویری)" />
       <NumberInput source="sortOrder" label="ترتیب نمایش" defaultValue={0} fullWidth />
       <BooleanInput source="isPublished" label="منتشر شده (قابل مشاهده در سایت)" defaultValue={true} />
     </>
@@ -1611,6 +1819,7 @@ export function GuideShow() {
         <TextField source="category" label="دسته‌بندی" />
         <TextField source="summary" label="خلاصه" />
         <TextField source="content" label="متن کامل" />
+        <ImageField source="heroImageUrl" label="تصویر شاخص" sx={{ "& img": { maxWidth: 300, borderRadius: 2 } }} />
         <NumberField source="sortOrder" label="ترتیب" />
         <BooleanField source="isPublished" label="منتشر شده" />
         <PersianDateField source="createdAt" label="تاریخ ایجاد" />
@@ -1890,6 +2099,168 @@ export function BankAccountEdit() {
   return <Edit title="ویرایش حساب بانکی فروشگاه" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
     <SimpleForm toolbar={<ConsoleToolbar />}><BankAccountForm /></SimpleForm>
   </Edit>;
+}
+
+const wholesaleInquiryStatuses = [
+  { id: "new", name: "جدید (در انتظار بررسی)" },
+  { id: "contacted", name: "تماس گرفته شد" },
+  { id: "quoted", name: "پیش‌فاکتور ارسال شد" },
+  { id: "closed", name: "بسته‌شده / نهایی" },
+];
+
+export function WholesaleInquiryList() {
+  return (
+    <List
+      title="درخواست‌های خرید عمده (بالای ۱۰۰ کیلوگرم)"
+      sort={{ field: "createdAt", order: "DESC" }}
+      exporter={false}
+      filters={[
+        search("جست‌وجو بر اساس محصول، نام، موبایل یا شهر"),
+        <SelectInput key="status" source="status" label="وضعیت" choices={wholesaleInquiryStatuses} />,
+        isDeletedFilter,
+      ]}
+    >
+      <ResponsiveRows
+        rowClick="show"
+        primary={(record) => `${record.varietyName} (${record.weightKg} کیلو)`}
+        secondary={(record) => `${record.contactName} — ${record.mobile}`}
+      >
+        <TextField source="varietyName" label="محصول" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => `${formatKg(Number(r.weightKg) * 1000)}`} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="موبایل" sx={mobileStyle} />
+        <TextField source="city" label="شهر مقصد" emptyText="—" />
+        <FunctionField
+          source="status"
+          label="وضعیت"
+          render={(r) => wholesaleInquiryStatuses.find((s) => s.id === r.status)?.name ?? r.status}
+        />
+        <PersianDateField source="createdAt" label="زمان ثبت" />
+        <DeletedStatusField />
+        <RowActionButtons />
+      </ResponsiveRows>
+    </List>
+  );
+}
+
+export function WholesaleInquiryShow() {
+  return (
+    <Show title="جزئیات درخواست خرید عمده" actions={<ConsoleShowActions />}>
+      <SimpleShowLayout>
+        <DeletedRecordBanner />
+        <TextField source="varietyName" label="محصول درخواستی" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => formatKg(Number(r.weightKg) * 1000)} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="شماره موبایل" sx={mobileStyle} />
+        <TextField source="city" label="شهر مقصد" emptyText="ثبت نشده" />
+        <TextField source="notes" label="توضیحات خریدار" emptyText="بدون توضیح" sx={{ whiteSpace: "pre-wrap" }} />
+        <FunctionField
+          source="status"
+          label="وضعیت پیگیری"
+          render={(r) => wholesaleInquiryStatuses.find((s) => s.id === r.status)?.name ?? r.status}
+        />
+        <TextField source="adminNote" label="یادداشت کارشناس فروش" emptyText="ثبت نشده" sx={{ whiteSpace: "pre-wrap" }} />
+        <PersianDateField source="createdAt" label="زمان ثبت" />
+        <PersianDateField source="updatedAt" label="آخرین به‌روزرسانی" />
+      </SimpleShowLayout>
+    </Show>
+  );
+}
+
+export function WholesaleInquiryEdit() {
+  return (
+    <Edit title="پیگیری درخواست خرید عمده" mutationMode="pessimistic" actions={<ConsoleShowActions />}>
+      <SimpleForm toolbar={<ConsoleToolbar />}>
+        <DeletedRecordBanner />
+        <TextField source="varietyName" label="محصول درخواستی" />
+        <FunctionField source="weightKg" label="وزن درخواستی" render={(r) => formatKg(Number(r.weightKg) * 1000)} />
+        <TextField source="contactName" label="نام / مجموعه" />
+        <TextField source="mobile" label="شماره موبایل" sx={mobileStyle} />
+        <SelectInput source="status" label="وضعیت پیگیری" choices={wholesaleInquiryStatuses} validate={required()} fullWidth />
+        <TextInput source="adminNote" label="یادداشت کارشناس فروش (قیمت اعلام‌شده / نتیجه تماس)" multiline minRows={3} fullWidth />
+      </SimpleForm>
+    </Edit>
+  );
+}
+
+export function SettingsList() {
+  return <Navigate to="/settings/default" replace />;
+}
+
+export function SettingsEdit() {
+  return (
+    <Edit title="تنظیمات روش‌های پرداخت" id="default" mutationMode="pessimistic" actions={false} redirect={false}>
+      <TabbedForm syncWithLocation={false} toolbar={<Toolbar><SaveButton label="ذخیره تنظیمات پرداخت" /></Toolbar>}>
+        {/* ۱. درگاه پرداخت آنلاین شاپرک */}
+        <TabbedForm.Tab label="درگاه آنلاین شاپرک" icon={<PaymentIcon />}>
+          <Box sx={{ maxWidth: 800, py: 1 }}>
+            <Alert severity="info" sx={{ mb: 3 }}>
+              تنظیمات درگاه اینترنتی شاپرک (زرین‌پال / مستقیم بانکی) برای پرداخت آنی با کلیه کارت‌های عضو شتاب.
+            </Alert>
+            <BooleanInput source="onlinePaymentEnabled" label="فعال‌سازی درگاه پرداخت آنلاین شاپرک" defaultValue={true} />
+            <TextInput source="onlinePaymentTitleFa" label="عنوان درگاه در صفحه پرداخت" validate={[required(), maxLength(160)]} fullWidth />
+            <TextInput source="onlinePaymentDescriptionFa" label="توضیحات درگاه برای خریدار" multiline minRows={2} fullWidth />
+            <TextInput source="onlinePaymentMerchantId" label="شناسه درگاه (Merchant ID)" helperText="شناسه ۳۶ کاراکتری زرین‌پال یا کد درگاه شاپرک" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+            <BooleanInput source="onlinePaymentSandbox" label="حالت تستی / سندباکس (بدون کسر پول واقعی)" defaultValue={false} />
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mt: 1 }}>
+              <NumberInput source="onlinePaymentMinAmountRial" label="حداقل مبلغ سفارش (ریال)" helperText="مثلاً ۱۰۰,۰۰۰ ریال (۱۰,۰۰۰ تومان)" fullWidth />
+              <NumberInput source="onlinePaymentMaxAmountRial" label="حداکثر مبلغ سفارش (ریال)" helperText="سقف مجاز تراکنش روزانه شاپرک (مثلاً ۲,۰۰۰,۰۰۰,۰۰۰ ریال)" fullWidth />
+            </Box>
+          </Box>
+        </TabbedForm.Tab>
+
+        {/* ۲. کارت‌به‌کارت و واریز بانکی */}
+        <TabbedForm.Tab label="کارت‌به‌کارت و واریز" icon={<AccountBalanceIcon />}>
+          <Box sx={{ maxWidth: 800, py: 1 }}>
+            <Alert severity="info" sx={{ mb: 3 }}>
+              تنظیمات پرداخت آفلاین کارت‌به‌کارت و حواله پایا/ساتنا برای سفارش‌های عمده و سازمانی.
+            </Alert>
+            <BooleanInput source="cardToCardEnabled" label="فعال‌سازی شیوه کارت‌به‌کارت و ثبت فیش" defaultValue={true} />
+            <TextInput source="cardToCardTitleFa" label="عنوان روش در صفحه پرداخت" validate={[required(), maxLength(160)]} fullWidth />
+            <TextInput source="cardToCardDescriptionFa" label="راهنمای واریز برای مشتری" multiline minRows={2} fullWidth />
+            <NumberInput source="cardToCardReservationHours" label="مهلت رزرو موجودی انبار و آپلود فیش (ساعت)" helperText="پس از انقضای این مدت، سفارش در صورت عدم ثبت فیش لغو می‌گردد." defaultValue={4} validate={[required(), number()]} fullWidth />
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mt: 1 }}>
+              <NumberInput source="cardToCardMinAmountRial" label="حداقل مبلغ مجاز (ریال)" fullWidth />
+              <NumberInput source="cardToCardMaxAmountRial" label="حداکثر مبلغ مجاز (ریال)" helperText="در صورت خالی بودن، بدون سقف خواهد بود" fullWidth />
+            </Box>
+            <Alert severity="warning" sx={{ mt: 3 }}>
+              برای اضافه کردن یا تغییر شماره کارت‌ها، شماره شبا و نام صاحب حساب‌ها، به منوی «حساب‌های بانکی فروشگاه» مراجعه فرمایید.
+            </Alert>
+          </Box>
+        </TabbedForm.Tab>
+
+        {/* ۳. خرید اقساطی و اعتباری (BNPL) */}
+        <TabbedForm.Tab label="خرید اقساطی و اعتباری" icon={<CreditScoreIcon />}>
+          <Box sx={{ maxWidth: 800, py: 1 }}>
+            <Alert severity="info" sx={{ mb: 3 }}>
+              پیکربندی درگاه‌های اعتباری و خرید اقساطی (BNPL - الان بخر، بعداً پرداخت کن) نظیر دیجی‌پی یا اسنپ‌پی.
+            </Alert>
+            <BooleanInput source="installmentsEnabled" label="فعال‌سازی خرید اقساطی و اعتباری" defaultValue={false} />
+            <TextInput source="installmentsTitleFa" label="عنوان روش اقساطی در صفحه پرداخت" validate={[required(), maxLength(160)]} fullWidth />
+            <TextInput source="installmentsDescriptionFa" label="توضیحات شرایط اقساط برای مشتری" multiline minRows={2} fullWidth />
+            <SelectInput source="installmentsProvider" label="سرویس‌دهنده اقساطی" choices={[{ id: "digipay", name: "دیجی‌پی (DigiPay)" }, { id: "snapppay", name: "اسنپ‌پی (SnappPay)" }]} defaultValue="digipay" fullWidth />
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mt: 1 }}>
+              <NumberInput source="installmentsMinAmountRial" label="حداقل مبلغ سبد برای اقساط (ریال)" helperText="مثلاً ۵۰,۰۰۰,۰۰۰ ریال (۵ میلیون تومان)" fullWidth />
+              <NumberInput source="installmentsMaxAmountRial" label="حداکثر مبلغ سبد برای اقساط (ریال)" helperText="مثلاً ۵۰۰,۰۰۰,۰۰۰ ریال (۵۰ میلیون تومان)" fullWidth />
+            </Box>
+            <Divider sx={{ my: 2.5 }} />
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2, color: "#1e3a8a" }}>
+              اطلاعات اتصال API دیجی‌پی (DigiPay Credentials)
+            </Typography>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+              <TextInput source="digipayClientId" label="Client ID دیجی‌پی" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+              <TextInput source="digipayClientSecret" label="Client Secret دیجی‌پی" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+              <TextInput source="digipayUsername" label="نام کاربری API" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+              <TextInput source="digipayPassword" label="کلمه عبور API" type="password" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+              <TextInput source="digipaySellerId" label="شناسه فروشنده (Seller ID)" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+              <TextInput source="digipaySupplierId" label="شناسه تأمین‌کننده (Supplier ID)" fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+            </Box>
+            <TextInput source="digipayCategoryId" label="شناسه دسته‌بندی کالا (Category ID)" sx={{ mt: 2 }} fullWidth slotProps={{ htmlInput: { dir: "ltr" } }} />
+          </Box>
+        </TabbedForm.Tab>
+      </TabbedForm>
+    </Edit>
+  );
 }
 
 

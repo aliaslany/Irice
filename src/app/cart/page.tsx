@@ -1,20 +1,60 @@
 import type { Metadata } from "next";
 import { Price, Weight } from "../../components/primitives";
+import { AnalyticsTracker } from "../../components/AnalyticsTracker";
 import { getCartSummary, getCurrentCustomer } from "../lib/session";
-import { removeCartItemAction, updateCartItemAction } from "../_actions/cart-actions";
+import { removeCartItemAction } from "../_actions/cart-actions";
 import { PaymentVerificationNotice } from "../../components/PaymentVerificationNotice";
+import { loadEnv } from "../../globals/config";
+import { rial } from "../../globals/money";
+import { toPersianDigits } from "../../globals/digits";
+import { freeShippingProgress } from "../../modules/shipping/rate";
+import { getActiveShippingMethods, resolveEffectiveFreeShippingThresholdRial } from "../../modules/shipping/queries";
+import { pointsForOrder, POINTS_REDEEM_RIAL_PER_POINT } from "../../modules/loyalty/points";
+import { getStorePaymentSettings } from "../../modules/settings/store-settings";
+import { CartQuantityControl } from "./CartQuantityControl";
 
 export const metadata: Metadata = { title: "سبد خرید", robots: { index: false } };
 
 export default async function CartPage({ searchParams }: { searchParams: Promise<{ payment?: string }> }) {
   const { payment } = await searchParams;
-  const [{ lines, totals }, customer] = await Promise.all([
+  const env = loadEnv();
+  const [{ lines, totals }, customer, shippingMethods, paymentSettings] = await Promise.all([
     getCartSummary(),
     getCurrentCustomer(),
+    getActiveShippingMethods(),
+    getStorePaymentSettings(),
   ]);
+
+  const freeThresholdRial = resolveEffectiveFreeShippingThresholdRial(
+    shippingMethods,
+    rial(env.FREE_SHIPPING_THRESHOLD_RIAL),
+  );
+  const freeProgress = freeThresholdRial > 0 ? freeShippingProgress(totals.subtotalRial, freeThresholdRial) : null;
+  const pointsEarned = pointsForOrder(totals.subtotalRial);
+  const pointsRewardRial = rial(pointsEarned * POINTS_REDEEM_RIAL_PER_POINT);
+
+  const installments = paymentSettings.installments;
+  const installmentEligible =
+    installments.enabled &&
+    totals.subtotalRial > 0 &&
+    (installments.minAmountRial == null || totals.subtotalRial >= installments.minAmountRial) &&
+    (installments.maxAmountRial == null || totals.subtotalRial <= installments.maxAmountRial);
+  const quarterlyRial = installmentEligible ? rial(Math.ceil(totals.subtotalRial / 4)) : null;
+
+  const gaItems = lines.map((line) => ({
+    item_id: line.varietySlug || line.varietyId,
+    item_name: line.varietyNameFa,
+    item_category: "برنج ایرانی",
+    item_variant: `${line.packSizeG}g`,
+    price: line.unitPriceRial,
+    quantity: line.quantity,
+  }));
 
   return (
     <div className="py-2">
+      {lines.length > 0 && (
+        <AnalyticsTracker type="view_cart" items={gaItems} totalRial={totals.subtotalRial} />
+      )}
       {payment === "verification_failed" && <PaymentVerificationNotice />}
       <div className="mb-6 flex items-baseline justify-between border-b border-line/70 pb-4">
         <div>
@@ -25,7 +65,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
         </div>
         {lines.length > 0 && (
           <span className="text-xs font-medium text-muted">
-            {totals.itemCount} بسته برنج در سبد
+            {toPersianDigits(String(totals.itemCount))} بسته برنج در سبد
           </span>
         )}
       </div>
@@ -64,11 +104,13 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
                         🌾
                       </div>
                       <div>
-                        <p className="text-base font-bold text-ink">{line.varietyNameFa}</p>
+                        <a href={`/rice/${line.varietySlug}`} className="text-base font-bold text-ink hover:text-brand">
+                          {line.varietyNameFa}
+                        </a>
                         <p className="text-xs text-muted mt-0.5">
                           {line.packSizeG < 1000 ? (
                             <span className="font-semibold text-accent">
-                              بسته نمونه آزمایشی پخت (<Weight valueG={line.packSizeG} />)
+                              پک تست پخت خانگی (<Weight valueG={line.packSizeG} />)
                             </span>
                           ) : (
                             <span>کیسه <Weight valueG={line.packSizeG} /></span>
@@ -80,32 +122,19 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      {/* Quantity Controller */}
-                      <form action={updateCartItemAction} className="flex items-center gap-1.5">
-                        <input type="hidden" name="itemId" value={line.itemId} />
-                        <select
-                          name="quantity"
-                          defaultValue={line.quantity}
-                          className="rounded-lg border border-line bg-surface-sunken px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
-                        >
-                          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                            <option key={n} value={n}>
-                              {n} {line.packSizeG < 1000 ? "بسته" : "کیسه"}
-                            </option>
-                          ))}
-                        </select>
-                        <button type="submit" className="btn-press text-xs font-medium text-brand hover:underline">
-                          ثبت
-                        </button>
-                      </form>
+                    <div className="flex items-center gap-3">
+                      <CartQuantityControl
+                        itemId={line.itemId}
+                        quantity={line.quantity}
+                        unitLabel={line.packSizeG < 1000 ? "بسته" : "کیسه"}
+                      />
 
                       {/* Remove Button */}
                       <form action={removeCartItemAction}>
                         <input type="hidden" name="itemId" value={line.itemId} />
                         <button
                           type="submit"
-                          className="btn-press flex h-7 w-7 items-center justify-center rounded-md border border-line/60 text-muted hover:border-danger hover:text-danger hover:bg-danger/5"
+                          className="btn-press flex h-8 w-8 items-center justify-center rounded-lg border border-line/60 text-muted hover:border-danger hover:text-danger hover:bg-danger/5"
                           title="حذف از سبد"
                         >
                           ✕
@@ -127,10 +156,36 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
             <h2 className="mb-4 text-base font-bold text-ink border-b border-line/60 pb-3">
               خلاصه صورت‌حساب
             </h2>
+
+            {freeProgress && (
+              <div className={`mb-4 rounded-xl border p-3 text-xs ${
+                freeProgress.isFree
+                  ? "border-emerald-300 bg-emerald-50/70 text-emerald-900"
+                  : "border-accent/40 bg-accent/5 text-ink"
+              }`}>
+                <div className="flex items-center justify-between font-bold mb-1.5">
+                  <span>
+                    {freeProgress.isFree ? "🎉 تبریک! سفارش شما مشمول ارسال رایگان شد" : "🚚 تا ارسال رایگان:"}
+                  </span>
+                  {!freeProgress.isFree && (
+                    <Price amountRial={freeProgress.remainingRial} className="text-brand-strong font-extrabold" />
+                  )}
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      freeProgress.isFree ? "bg-emerald-600" : "bg-accent"
+                    }`}
+                    style={{ width: `${freeProgress.pct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             <dl className="space-y-3 text-xs">
               <div className="flex justify-between">
                 <dt className="text-muted">تعداد کل بسته‌ها:</dt>
-                <dd className="font-bold text-ink">{totals.itemCount} بسته</dd>
+                <dd className="font-bold text-ink">{toPersianDigits(String(totals.itemCount))} بسته</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted">وزن کل بار سفارش:</dt>
@@ -146,8 +201,21 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
               </div>
             </dl>
 
+            {quarterlyRial !== null && (
+              <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/70 p-2.5 text-[11px] font-medium text-sky-900">
+                💳 امکان پرداخت اقساطی: <strong>۴ قسط ماهانه <Price amountRial={quarterlyRial} /></strong> (بدون ضامن)
+              </div>
+            )}
+
+            {pointsEarned > 0 && (
+              <div className="mt-3 rounded-xl border border-brand/20 bg-brand/5 p-2.5 text-[11px] text-brand-strong">
+                🌾 با نهایی کردن این خرید، <strong>{toPersianDigits(String(pointsEarned))} امتیاز از دست</strong>{" "}
+                (معادل <Price amountRial={pointsRewardRial} /> تخفیف برای سفارش بعدی) دریافت می‌کنید.
+              </div>
+            )}
+
             <p className="mt-4 rounded-lg bg-surface-sunken p-2.5 text-[11px] text-muted leading-relaxed">
-              🚚 روش‌های تحویل، هزینه ارسال و شرایط ارسال رایگان در مرحله بعد بر اساس نشانی و روش انتخابی شما مشخص می‌شود.
+              🚚 روش‌های تحویل، هزینه ارسال و تحویل حضوری انبار در مرحله بعد بر اساس نشانی شما انتخاب می‌شود.
             </p>
 
             {totals.hasUnavailableLine ? (

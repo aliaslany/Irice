@@ -110,6 +110,23 @@ const envSchema = z.object({
    */
   ENAMAD_ID: z.string().min(1).optional(),
   ENAMAD_CODE: z.string().min(1).optional(),
+
+  /** Organizational corporate email (@azdast.ir) configuration for admin mailboxes & IMAP/SMTP bridge. */
+  MAIL_DOMAIN: z.string().min(1).default("azdast.ir"),
+  MAIL_PUBLIC_HOST: z.string().min(1).default("mail.azdast.ir"),
+  MAIL_IMAP_HOST: z.string().min(1).default("127.0.0.1"),
+  MAIL_IMAP_PORT: z.coerce.number().int().min(1).max(65535).default(993),
+  MAIL_IMAP_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  MAIL_SMTP_HOST: z.string().min(1).default("127.0.0.1"),
+  MAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  MAIL_SMTP_SECURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  MAIL_INBOUND_SECRET: z.string().min(16).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

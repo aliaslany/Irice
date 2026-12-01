@@ -58,6 +58,16 @@ export function GuideList({ articles }: { articles: readonly GuideArticle[] }) {
           {filtered.map((article) => (
             <li key={article.slug}>
               <a href={`/guides/${article.slug}`} className="flex h-full flex-col rounded-lg border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition hover:border-brand">
+                {article.heroImageUrl && (
+                  <div className="mb-3 overflow-hidden rounded-md aspect-16/9 bg-surface-sunken">
+                    <img
+                      src={article.heroImageUrl}
+                      alt={article.title}
+                      className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
                 <span className="mb-3 text-xs font-medium text-brand">{article.category}</span>
                 <h2 className="text-xl font-semibold">{article.title}</h2>
                 <p className="mt-2 text-sm text-muted">{article.summary}</p>

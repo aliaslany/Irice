@@ -72,6 +72,41 @@ export async function placeOrderAction(formData: FormData): Promise<ActionResult
   const ownCart = await getCartSummary();
   if (ownCart.cartId !== cartId) return { ok: false, error: "سبد خرید یا آدرس نامعتبر است." };
 
+  const { getStorePaymentSettings } = await import("../../modules/settings/store-settings");
+  const paymentSettings = await getStorePaymentSettings();
+
+  if (paymentMethod === "online") {
+    if (!paymentSettings.online.enabled) {
+      return { ok: false, error: "روش پرداخت آنلاین در حال حاضر غیرفعال است. لطفاً شیوه دیگری را انتخاب کنید." };
+    }
+    if (paymentSettings.online.minAmountRial && expectedTotalRial < paymentSettings.online.minAmountRial) {
+      return { ok: false, error: `حداقل مبلغ برای پرداخت آنلاین ${(paymentSettings.online.minAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+    if (paymentSettings.online.maxAmountRial && expectedTotalRial > paymentSettings.online.maxAmountRial) {
+      return { ok: false, error: `حداکثر مبلغ برای پرداخت آنلاین ${(paymentSettings.online.maxAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+  } else if (paymentMethod === "card_to_card") {
+    if (!paymentSettings.cardToCard.enabled) {
+      return { ok: false, error: "روش کارت‌به‌کارت در حال حاضر غیرفعال است. لطفاً پرداخت آنلاین را انتخاب کنید." };
+    }
+    if (paymentSettings.cardToCard.minAmountRial && expectedTotalRial < paymentSettings.cardToCard.minAmountRial) {
+      return { ok: false, error: `حداقل مبلغ برای کارت‌به‌کارت ${(paymentSettings.cardToCard.minAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+    if (paymentSettings.cardToCard.maxAmountRial && expectedTotalRial > paymentSettings.cardToCard.maxAmountRial) {
+      return { ok: false, error: `حداکثر مبلغ برای کارت‌به‌کارت ${(paymentSettings.cardToCard.maxAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+  } else if (paymentMethod === "digipay") {
+    if (!paymentSettings.installments.enabled) {
+      return { ok: false, error: "خرید اقساطی در حال حاضر غیرفعال است." };
+    }
+    if (paymentSettings.installments.minAmountRial && expectedTotalRial < paymentSettings.installments.minAmountRial) {
+      return { ok: false, error: `حداقل مبلغ برای خرید اقساطی ${(paymentSettings.installments.minAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+    if (paymentSettings.installments.maxAmountRial && expectedTotalRial > paymentSettings.installments.maxAmountRial) {
+      return { ok: false, error: `حداکثر مبلغ برای خرید اقساطی ${(paymentSettings.installments.maxAmountRial / 10).toLocaleString("fa-IR")} تومان است.` };
+    }
+  }
+
   const env = loadEnv();
   let redirectUrl: string;
   try {

@@ -63,11 +63,13 @@ export class DomainError extends Error {
   readonly code: ErrorCode;
   /** Structured detail for logs and for field-level form errors. */
   readonly detail: Record<string, unknown>;
+  readonly customMessageFa?: string | undefined;
 
-  constructor(code: ErrorCode, message?: string, detail: Record<string, unknown> = {}) {
+  constructor(code: ErrorCode, message?: string, detail: Record<string, unknown> = {}, customMessageFa?: string) {
     super(message ?? code);
     this.code = code;
     this.detail = detail;
+    this.customMessageFa = customMessageFa;
   }
 
   get status(): number {
@@ -75,7 +77,7 @@ export class DomainError extends Error {
   }
 
   get messageFa(): string {
-    return MESSAGE_FA[this.code];
+    return this.customMessageFa ?? MESSAGE_FA[this.code];
   }
 }
 

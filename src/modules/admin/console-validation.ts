@@ -4,9 +4,9 @@ import { DomainError, isPostgresUniqueViolation } from "../../globals/errors";
 export { createBankAccountSchema, updateBankAccountSchema } from "../payments/bank-account-details";
 
 export const CONSOLE_RESOURCES = [
-  "varieties", "lots", "skus", "orders", "payments", "customers", "reviews", "returns", "users", "auditLogs",
+  "varieties", "lots", "skus", "orders", "wholesale_inquiries", "payments", "customers", "reviews", "returns", "users", "auditLogs",
   "home_gallery", "packaging_options", "product_badges", "coupons", "pickup_locations", "guides",
-  "shipping_methods", "shipping_zones", "bank_accounts",
+  "shipping_methods", "shipping_zones", "bank_accounts", "settings",
 ] as const;
 export type ConsoleResource = (typeof CONSOLE_RESOURCES)[number];
 
@@ -18,6 +18,7 @@ export function consoleResource(value: string): ConsoleResource {
 
 export const uuidSchema = z.string().uuid();
 export function consoleId(value: string): string {
+  if (value === "default") return value;
   const parsed = uuidSchema.safeParse(value);
   if (!parsed.success) throw new DomainError("VALIDATION");
   return parsed.data;
@@ -37,6 +38,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   lots: { sorts: ["id", "code", "harvestYear", "pricePerKgRial", "quantityOnHandG", "quantityReservedG", "status", "createdAt"], filters: ["id", "ids", "q", "status", "varietyId", "isDeleted"], defaultSort: "createdAt" },
   skus: { sorts: ["id", "packSizeG", "priceRial", "isActive", "createdAt"], filters: ["id", "ids", "q", "isActive", "lotId", "isDeleted"], defaultSort: "createdAt" },
   orders: { sorts: ["id", "orderNumber", "status", "totalRial", "createdAt", "paidAt", "fulfilledAt"], filters: ["id", "ids", "q", "status", "customerId", "isDeleted"], defaultSort: "createdAt" },
+  wholesale_inquiries: { sorts: ["id", "varietyName", "weightKg", "contactName", "mobile", "status", "createdAt"], filters: ["id", "ids", "q", "status", "isDeleted"], defaultSort: "createdAt" },
   payments: { sorts: ["id", "status", "provider", "amountRial", "requestedAt", "verifiedAt"], filters: ["id", "ids", "q", "status", "provider", "orderId", "isDeleted"], defaultSort: "requestedAt" },
   customers: { sorts: ["id", "mobile", "displayName", "createdAt"], filters: ["id", "ids", "q", "isDeleted"], defaultSort: "createdAt" },
   reviews: { sorts: ["id", "rating", "isPublished", "createdAt"], filters: ["id", "ids", "q", "isPublished", "varietyId", "isDeleted"], defaultSort: "createdAt" },
@@ -52,6 +54,7 @@ export const listFields: Record<ConsoleResource, { sorts: readonly string[]; fil
   shipping_methods: { sorts: ["id", "code", "titleFa", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isFreight", "isDeleted"], defaultSort: "sortOrder" },
   shipping_zones: { sorts: ["id", "code", "labelFa", "baseFeeRial", "perKgRial", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
   bank_accounts: { sorts: ["id", "bankName", "accountHolder", "sortOrder", "isActive", "createdAt", "updatedAt"], filters: ["id", "ids", "q", "isActive", "isDeleted"], defaultSort: "sortOrder" },
+  settings: { sorts: ["id", "updatedAt", "createdAt"], filters: ["id", "ids", "q"], defaultSort: "id" },
 };
 
 export function listOptions(url: URL, resource: ConsoleResource): ConsoleListOptions {
@@ -95,6 +98,7 @@ const enumFilters: Partial<Record<ConsoleResource, Record<string, readonly strin
   varieties: { grainType: ["long", "medium", "short", "nim_daneh", "laasheh", "sar_laasheh", "makhloot"] },
   lots: { status: ["incoming", "active", "depleted", "quarantined", "archived"] },
   orders: { status: ["pending_payment", "paid", "payment_failed", "fulfilled", "cancelled", "returned"] },
+  wholesale_inquiries: { status: ["new", "contacted", "quoted", "closed"] },
   payments: { status: ["pending", "paid", "failed"], provider: ["zarinpal", "fake", "card_to_card", "digipay"] },
   returns: { status: ["requested", "approved", "rejected", "completed"] },
   users: { role: ["admin", "content", "orders", "finance"] },
@@ -110,6 +114,11 @@ const safeImageUrl = z.string().max(2048).refine((value) => {
   if (value.startsWith("/") && !value.startsWith("//") && !/[\\\u0000-\u0020]/.test(value)) return true;
   try { return new URL(value).protocol === "https:"; } catch { return false; }
 }, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.").nullable().or(z.literal("")).transform((v) => (v === "" ? null : v));
+
+const safeGalleryImageUrl = z.string().max(2048).refine((value) => {
+  if (value.startsWith("/") && !value.startsWith("//") && !/[\\\u0000-\u0020]/.test(value)) return true;
+  try { return new URL(value).protocol === "https:"; } catch { return false; }
+}, "نشانی تصویر باید HTTPS یا مسیر داخلی سایت باشد.");
 
 export const lotMediaItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -145,6 +154,7 @@ const varietyShape = {
   descriptionFa: z.string().max(30_000).nullable(),
   attributes: z.record(z.string().max(80), z.string().max(2000)).refine((v) => Object.keys(v).length <= 40),
   heroImageUrl: safeImageUrl,
+  galleryImageUrls: z.array(safeGalleryImageUrl).default([]),
   sortOrder: z.coerce.number().int().min(-10000).max(10000),
   isPublished: z.boolean(),
 };
@@ -156,6 +166,7 @@ export const createVarietySchema = z.object({
   descriptionFa: varietyShape.descriptionFa.optional(),
   attributes: varietyShape.attributes.optional(),
   heroImageUrl: varietyShape.heroImageUrl.optional(),
+  galleryImageUrls: varietyShape.galleryImageUrls.optional(),
   sortOrder: varietyShape.sortOrder.optional(),
   isPublished: varietyShape.isPublished.optional(),
 }).strict();
@@ -260,6 +271,10 @@ export const updatePaymentSchema = z.object({ failureReason: paymentShape.failur
 export const customerShape = {
   mobile: z.string().trim().regex(/^09[0-9]{9}$/, "شماره موبایل باید ۱۱ رقم با پیش‌شماره ۰۹ باشد."),
   displayName: z.string().trim().max(128).nullable().optional(),
+  avatarUrl: safeImageUrl.nullable().optional(),
+  email: z.string().trim().max(255).nullable().optional(),
+  nationalCode: z.string().trim().regex(/^\d{10}$/, "کد ملی باید ۱۰ رقم باشد.").nullable().optional(),
+  bio: z.string().trim().max(2000).nullable().optional(),
 };
 export const createCustomerSchema = z.object(customerShape).strict();
 export const updateCustomerSchema = z.object(customerShape).partial().extend({ restore: z.boolean().optional() }).strict().refine((v) => Object.keys(v).length > 0);
@@ -291,6 +306,11 @@ export const updateReturnSchema = z.object({ reason: returnShape.reason, resolut
 
 export const returnActionSchema = z.object({ resolutionNote: z.string().trim().max(2000).optional() }).strict();
 export const emptyActionSchema = z.object({}).strict();
+export const testTelegramActionSchema = z.object({
+  botToken: z.string().trim().max(128).nullable().optional(),
+  chatId: z.string().trim().max(64).nullable().optional(),
+  telegramApiUrl: z.string().trim().url("آدرس معتبر اینترنتی وارد کنید").max(256).nullable().optional(),
+}).partial();
 
 /** Gateway correlation is supplied explicitly; reference and amount remain server-owned. */
 export const digipayReconciliationSchema = z.object({
@@ -410,6 +430,8 @@ export const guideShape = {
   summary: z.string().trim().min(10, "خلاصه مقاله باید حداقل ۱۰ کاراکتر باشد"),
   category: z.string().trim().min(2, "دسته‌بندی مقاله الزامی است"),
   content: z.string().nullable().optional(),
+  heroImageUrl: safeImageUrl.nullable().optional(),
+  galleryImageUrls: z.array(safeGalleryImageUrl).default([]).optional(),
   sections: z.array(z.object({
     heading: z.string().trim(),
     paragraphs: z.array(z.string().trim()),
@@ -459,6 +481,56 @@ export const homeGallerySchema = z.object(homeGalleryShape);
 export const guideSchema = z.object(guideShape);
 export const shippingMethodSchema = z.object(shippingMethodShape);
 export const shippingZoneSchema = z.object(shippingZoneShape);
+
+export const updateWholesaleInquirySchema = z.object({
+  status: z.enum(["new", "contacted", "quoted", "closed"]).optional(),
+  adminNote: z.string().trim().max(1000).nullable().optional(),
+  restore: z.boolean().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0);
+
+export const updateStoreSettingsSchema = z.object({
+  onlinePaymentEnabled: z.boolean().optional(),
+  onlinePaymentTitleFa: z.string().trim().min(1).max(160).optional(),
+  onlinePaymentDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  onlinePaymentMerchantId: z.string().trim().max(128).nullable().optional(),
+  onlinePaymentSandbox: z.boolean().optional(),
+  onlinePaymentMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  onlinePaymentMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+
+  cardToCardEnabled: z.boolean().optional(),
+  cardToCardTitleFa: z.string().trim().min(1).max(160).optional(),
+  cardToCardDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  cardToCardReservationHours: z.coerce.number().int().min(1).max(168).optional(),
+  cardToCardMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  cardToCardMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+
+  installmentsEnabled: z.boolean().optional(),
+  installmentsTitleFa: z.string().trim().min(1).max(160).optional(),
+  installmentsDescriptionFa: z.string().trim().max(1000).nullable().optional(),
+  installmentsProvider: z.string().trim().min(1).max(32).optional(),
+  installmentsMinAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  installmentsMaxAmountRial: z.coerce.number().int().nonnegative().nullable().optional(),
+  digipayClientId: z.string().trim().max(128).nullable().optional(),
+  digipayClientSecret: z.string().trim().max(256).nullable().optional(),
+  digipayUsername: z.string().trim().max(128).nullable().optional(),
+  digipayPassword: z.string().trim().max(128).nullable().optional(),
+  digipaySellerId: z.string().trim().max(128).nullable().optional(),
+  digipaySupplierId: z.string().trim().max(128).nullable().optional(),
+  digipayCategoryId: z.string().trim().max(128).nullable().optional(),
+
+  telegramNotifyEnabled: z.boolean().optional(),
+  telegramBotToken: z.string().trim().max(128).nullable().optional(),
+  telegramChatId: z.string().trim().max(64).nullable().optional(),
+  telegramApiUrl: z.string().trim().url("آدرس معتبر وارد کنید (شامل http:// یا https://)").max(256).nullable().optional(),
+  telegramNotifyOnNewOrder: z.boolean().optional(),
+  telegramNotifyOnPaid: z.boolean().optional(),
+  telegramNotifyOnReceiptUploaded: z.boolean().optional(),
+  telegramNotifyOnReturnRequest: z.boolean().optional(),
+  telegramNewOrderTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramPaidTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramReceiptTemplate: z.string().trim().max(4000).nullable().optional(),
+  telegramReturnTemplate: z.string().trim().max(4000).nullable().optional(),
+}).partial();
 
 export class ValidationErrorWithIssues extends DomainError {
   public issues: z.ZodIssue[];

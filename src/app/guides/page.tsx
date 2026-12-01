@@ -4,7 +4,7 @@ import { OPEN_GRAPH_BASE } from "../../modules/seo/structured-data";
 import { GuideList } from "./GuideList";
 import { BuyingGuideSection } from "../../components/BuyingGuideSection";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 const title = "راهنمای خرید و استفاده از برنج";
 const description = "راهنمای انتخاب، پخت و نگهداری برنج، شناخت شناسنامه محموله و پاسخ به پرسش‌های خرید، پرداخت، ارسال و مرجوعی در از دست.";

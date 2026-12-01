@@ -2,11 +2,14 @@
 
 import { useTransition, useState } from "react";
 import { addToCartAction } from "../app/_actions/cart-actions";
+import { trackAddToCart } from "../modules/analytics/gtag";
 
 interface AddToCartButtonProps {
   varietyId: string;
   varietyName: string;
   packSizeG: number;
+  unitPriceRial?: number | undefined;
+  varietySlug?: string | undefined;
   label?: string;
   className?: string;
 }
@@ -15,6 +18,8 @@ export function AddToCartButton({
   varietyId,
   varietyName,
   packSizeG,
+  unitPriceRial,
+  varietySlug,
   label = "افزودن به سبد",
   className = "",
 }: AddToCartButtonProps) {
@@ -32,6 +37,17 @@ export function AddToCartButton({
             packSizeG,
           },
         }),
+      );
+      trackAddToCart(
+        {
+          item_id: varietySlug ?? varietyId,
+          item_name: varietyName,
+          item_category: "برنج ایرانی",
+          item_variant: `${packSizeG}g`,
+          price: unitPriceRial,
+          quantity: 1,
+        },
+        unitPriceRial,
       );
     }
 

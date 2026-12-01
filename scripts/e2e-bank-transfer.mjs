@@ -109,11 +109,11 @@ try {
   ]);
   await page.goto(`${base}/checkout`, { waitUntil: 'networkidle' });
   await page.getByPlaceholder('۰۹۱۲۳۴۵۶۷۸۹').fill(mobile);
-  await page.getByRole('button', { name: 'ارسال کد', exact: true }).click();
+  await page.getByRole('button', { name: 'ادامه و دریافت کد تأیید', exact: true }).click();
   const code = page.locator('input[maxlength="5"]');
   await code.waitFor();
   await page.waitForFunction(() => /^\d{5}$/.test(document.querySelector('input[maxlength="5"]')?.value ?? ''));
-  await page.getByRole('button', { name: 'ورود', exact: true }).click();
+  await page.getByRole('button', { name: 'ورود به حساب', exact: true }).click();
   await page.getByText('افزودن آدرس جدید').waitFor();
   await page.getByText('افزودن آدرس جدید').click();
   await page.getByPlaceholder('نام گیرنده').fill(`مشتری آزمایش محلی ${run}`);

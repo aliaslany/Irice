@@ -9,6 +9,7 @@ import { OPEN_GRAPH_BASE, SITE_NAME_FA, SITE_TAGLINE_FA } from "../modules/seo/s
 import { RiceFieldFooterAnimation } from "../components/RiceFieldFooterAnimation";
 import { OfficialSocialLinks } from "../components/SocialBrandButtons";
 import { SUPPORT_CONTACTS } from "../modules/support/contacts";
+import { AnalyticsTracker } from "../components/AnalyticsTracker";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="bg-bg text-ink antialiased selection:bg-brand/15 selection:text-brand-strong">
+        <AnalyticsTracker type="utm_capture" />
         <StorefrontFrame
           header={<StorefrontHeader />}
           footer={

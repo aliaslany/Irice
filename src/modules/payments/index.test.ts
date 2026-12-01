@@ -61,4 +61,32 @@ describe("payment provider configuration", () => {
       expect(outbound).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
   });
+
+  it("supports DB store_settings overrides for DigiPay and ZarinPal without env vars", () => {
+    expect(isDigipayConfigured({}, {
+      digipayClientId: "db-client",
+      digipayClientSecret: "db-secret",
+      digipayUsername: "db-user",
+      digipayPassword: "db-password",
+    })).toBe(true);
+    expect(digipaySupportsInstallments({}, {
+      digipayClientId: "db-client",
+      digipayClientSecret: "db-secret",
+      digipayUsername: "db-user",
+      digipayPassword: "db-password",
+      digipaySellerId: "seller",
+      digipaySupplierId: "supplier",
+      digipayCategoryId: "rice",
+    })).toBe(true);
+    expect(digipayPaymentProvider("https://azdast.ir", {
+      digipayClientId: "db-client",
+      digipayClientSecret: "db-secret",
+      digipayUsername: "db-user",
+      digipayPassword: "db-password",
+    }).name).toBe("digipay");
+    expect(defaultPaymentProvider("https://azdast.ir", {
+      onlinePaymentMerchantId: "11111111-1111-1111-1111-111111111111",
+      onlinePaymentSandbox: false,
+    }).name).toBe("zarinpal");
+  });
 });

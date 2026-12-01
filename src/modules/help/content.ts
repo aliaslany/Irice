@@ -1,13 +1,16 @@
 import { toPersianDigits } from "../../globals/digits";
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
 import type { GuideArticleRow } from "../../db/schema/support";
+import { NEW_TEN_GUIDES } from "./guide-data";
 
 export interface GuideArticle {
   slug: string;
   title: string;
   summary: string;
   category: string;
-  content?: string | null;
+  content?: string | null | undefined;
+  heroImageUrl?: string | null | undefined;
+  galleryImageUrls?: readonly string[] | undefined;
   sections: {
     heading: string;
     paragraphs: readonly string[];
@@ -20,6 +23,17 @@ const returnWindowDaysFa = toPersianDigits(String(RETURN_WINDOW_DAYS));
 
 /** Initial editorial copy for explicit setup/migration; public reads use DB. */
 export const GUIDE_ARTICLES: readonly GuideArticle[] = [
+  ...NEW_TEN_GUIDES.map((g) => ({
+    slug: g.slug,
+    title: g.title,
+    summary: g.summary,
+    category: g.category,
+    content: g.content ?? null,
+    heroImageUrl: g.heroImageUrl ?? null,
+    galleryImageUrls: g.galleryImageUrls,
+    sections: g.sections,
+    relatedSlugs: g.relatedSlugs,
+  })),
   {
     slug: "choosing-rice",
     title: "چطور برنج مناسب انتخاب کنیم؟",
@@ -298,6 +312,8 @@ function articleFromRow(row: GuideArticleRow): GuideArticle {
     summary: row.summary,
     category: row.category,
     content: row.content,
+    heroImageUrl: row.heroImageUrl ?? null,
+    galleryImageUrls: row.galleryImageUrls ?? [],
     sections: row.sections.length > 0
       ? row.sections
       : (row.content

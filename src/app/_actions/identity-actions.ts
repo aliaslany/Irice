@@ -96,3 +96,63 @@ export async function addAddressAction(formData: FormData): Promise<ActionResult
     return { ok: false, error: "ثبت نشانی با خطا مواجه شد. لطفاً دوباره تلاش کنید." };
   }
 }
+
+export interface UpdateProfileInput {
+  displayName?: string | null;
+  email?: string | null;
+  nationalCode?: string | null;
+  bio?: string | null;
+}
+
+export async function updateCustomerProfileAction(input: UpdateProfileInput): Promise<ActionResult> {
+  try {
+    const customer = await getCurrentCustomer();
+    if (!customer) return { ok: false, error: "برای ویرایش مشخصات ابتدا وارد شوید." };
+
+    const { customers } = await import("../../db/schema/identity");
+    const { toLatinDigits } = await import("../../globals/digits");
+
+    const displayName = input.displayName?.trim() || null;
+    const rawEmail = input.email?.trim() || null;
+    const rawNationalCode = input.nationalCode ? toLatinDigits(input.nationalCode).replace(/\D/g, "") : null;
+    const bio = input.bio?.trim() || null;
+
+    if (displayName && displayName.length > 128) {
+      return { ok: false, error: "نام و نام خانوادگی نباید بیشتر از ۱۲۸ کاراکتر باشد." };
+    }
+
+    if (rawEmail) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(rawEmail) || rawEmail.length > 255) {
+        return { ok: false, error: "فرمت ایمیل واردشده نامعتبر است." };
+      }
+    }
+
+    if (rawNationalCode && rawNationalCode.length > 0) {
+      if (rawNationalCode.length !== 10) {
+        return { ok: false, error: "کد ملی باید دقیقاً ۱۰ رقم باشد." };
+      }
+    }
+
+    if (bio && bio.length > 2000) {
+      return { ok: false, error: "توضیحات بیشتر از حد مجاز است." };
+    }
+
+    await db
+      .update(customers)
+      .set({
+        displayName,
+        email: rawEmail,
+        nationalCode: rawNationalCode || null,
+        bio,
+        updatedAt: new Date(),
+      })
+      .where(eq(customers.id, customer.id));
+
+    revalidatePath("/account");
+    return { ok: true };
+  } catch (error) {
+    console.error("updateCustomerProfileAction error:", error);
+    return { ok: false, error: "ذخیره تغییرات با خطا مواجه شد. لطفاً دوباره تلاش کنید." };
+  }
+}

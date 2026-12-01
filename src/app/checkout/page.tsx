@@ -19,7 +19,7 @@ import { getCartSummary, getCurrentCustomer } from "../lib/session";
 import { addAddressAction } from "../_actions/identity-actions";
 import { getActivePickupLocations } from "../../modules/catalog/queries";
 import { getActiveBankAccount } from "../../modules/payments/bank-accounts";
-import { isDigipayConfigured, digipaySupportsInstallments } from "../../modules/payments";
+import { getStorePaymentSettings } from "../../modules/settings/store-settings";
 import { CheckoutForm } from "./CheckoutForm";
 import { OtpLogin } from "./OtpLogin";
 import { PaymentVerificationNotice } from "../../components/PaymentVerificationNotice";
@@ -58,12 +58,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   }
 
   const env = loadEnv();
-  const [customerAddresses, pickupLocations, activeShippingMethods, activeShippingZones, bankAccount] = await Promise.all([
+  const [customerAddresses, pickupLocations, activeShippingMethods, activeShippingZones, bankAccount, paymentSettings] = await Promise.all([
     db.select().from(addresses).where(eq(addresses.customerId, customer.id)),
     getActivePickupLocations(),
     getActiveShippingMethods(),
     getActiveShippingZones(),
     getActiveBankAccount(),
+    getStorePaymentSettings(),
   ]);
   const defaultAddress = customerAddresses.find((a) => a.isDefault) ?? customerAddresses[0];
 
@@ -162,8 +163,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           pickupLocations={pickupLocations}
           availableShippingMethods={activeShippingMethods}
           bankAccount={bankAccount}
-          digipayAvailable={isDigipayConfigured()}
-          digipayInstallmentsAvailable={digipaySupportsInstallments()}
+          digipayAvailable={paymentSettings.installments.isConfigured}
+          digipayInstallmentsAvailable={Boolean(paymentSettings.installments.supportsInstallments)}
+          paymentSettings={paymentSettings}
         />
       </div>
     </div>

@@ -4,7 +4,7 @@ import { db } from "../../db/client";
 import { lots, skus, varieties, lotCertificates } from "../../db/schema/index";
 import { grams } from "../../globals/weight";
 import { resolveCartLines } from "../cart/queries";
-import { getLotPassport, getVarietyBySlug, getVarietyRedirectSlug, listVarietyCards, listPublicRoutes } from "./queries";
+import { getLotPassport, getVarietyBySlug, getVarietyRedirectSlug, listVarietyCards, listPublicRoutes, listTorobProducts } from "./queries";
 
 async function resetDb() {
   await db.execute("truncate table lots, varieties restart identity cascade");
@@ -116,5 +116,33 @@ describe("catalog and cart use current sellability while keeping historical pass
     await db.insert(skus).values({ lotId: newerLot!.id, packSizeG: 1000, priceRial: 200_000, isActive: true });
     expect((await getVarietyBySlug(variety.slug))?.lots.map((entry) => entry.lot.code)).not.toContain(lot.code);
     expect(await cartLine(variety.id)).toMatchObject({ isAvailable: true, unitPriceRial: 200_000 });
+  });
+
+  it("separates sample pack pricing from standard per-kg bag metrics in variety cards", async () => {
+    const { lot, sku } = await fixture(20_000);
+    await db.update(lots).set({ pricePerKgRial: 4_200_000 }).where(eq(lots.id, lot.id));
+    await db.update(skus).set({ priceRial: 4_650_000, packagingFeeRial: 450_000 }).where(eq(skus.id, sku.id));
+    await db.insert(skus).values([
+      { lotId: lot.id, packSizeG: 500, priceRial: 2_550_000, packagingFeeRial: 450_000, isActive: true },
+      { lotId: lot.id, packSizeG: 10000, priceRial: 42_000_000, packagingFeeRial: 0, isActive: true },
+    ]);
+
+    const card = (await listVarietyCards())[0]!;
+    expect(card).toMatchObject({
+      inStock: true,
+      minPackPriceRial: 2_550_000,
+      samplePackSizeG: 500,
+      samplePackPriceRial: 2_550_000,
+      minStandardPackSizeG: 1000,
+      minStandardPackPriceRial: 4_650_000,
+      maxStandardPackSizeG: 10000,
+      bestStandardPerKgRial: 4_200_000,
+      maxStandardPerKgRial: 4_650_000,
+      largestPackSizeG: 10000,
+      largestPackPerKgRial: 4_200_000,
+    });
+
+    const torobOffers = await listTorobProducts();
+    expect(torobOffers.map((o) => o.sku?.packSizeG)).toEqual([500, 1000, 10000]);
   });
 });

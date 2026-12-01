@@ -45,7 +45,7 @@ export async function requestReturn(params: {
   customerId: string;
   reason: string;
 }): Promise<ReturnRequest> {
-  return db.transaction(async (tx) => {
+  const { created, orderNumber, customerName, customerMobile } = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
       .from(orders)
@@ -70,8 +70,28 @@ export async function requestReturn(params: {
       .values({ orderId: order.id, customerId: params.customerId, reason: params.reason.trim() })
       .returning();
     if (!created) throw new Error("failed to create return request");
-    return created;
+    return {
+      created,
+      orderNumber: order.orderNumber,
+      customerName: order.shipRecipientName,
+      customerMobile: order.shipRecipientMobile,
+    };
   });
+
+  try {
+    const { notifyReturnRequestedTelegram } = await import("../notifications/telegram");
+    await notifyReturnRequestedTelegram({
+      orderNumber,
+      customerName,
+      mobile: customerMobile,
+      reason: params.reason.trim(),
+    });
+  } catch (tgErr) {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send return requested telegram notification:", tgErr);
+  }
+
+  return created;
 }
 
 /** Restock, reverse points, and close the loop — the only path that actually moves anything. */

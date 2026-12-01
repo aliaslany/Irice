@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { db, type Transaction } from "../../db/client";
 import { guideArticles, productBadges } from "../../db/schema/index";
 import { GUIDE_ARTICLES } from "./content";
+import { NEW_TEN_GUIDES } from "./guide-data";
 
 async function isolatedTables(tx: Transaction) {
   for (const table of ["guide_articles", "product_badges"]) {
@@ -24,9 +25,10 @@ describe("persisted editorial defaults", () => {
       await isolatedTables(tx);
       await migrateEditorial(tx);
       await migrateEditorial(tx);
+      const legacyBuiltIns = GUIDE_ARTICLES.slice(NEW_TEN_GUIDES.length);
       const guides = await tx.select().from(guideArticles).orderBy(guideArticles.sortOrder);
-      expect(guides).toHaveLength(GUIDE_ARTICLES.length);
-      for (const [i, article] of GUIDE_ARTICLES.entries()) {
+      expect(guides).toHaveLength(legacyBuiltIns.length);
+      for (const [i, article] of legacyBuiltIns.entries()) {
         expect(guides[i]).toMatchObject({
           slug: article.slug, title: article.title, summary: article.summary, category: article.category,
           sections: article.sections, relatedSlugs: article.relatedSlugs, sortOrder: i + 1, isPublished: true,

@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getVarietyBySlug, getVarietyRedirectSlug, getActiveProductBadges } from "../../../modules/catalog/queries";
+import { getVarietyBySlug, getVarietyRedirectSlug, getActiveProductBadges, type LotWithSkus } from "../../../modules/catalog/queries";
+import {
+  formatTorobProductTitle,
+  parsePackSizeParam,
+  torobPackUniqueId,
+} from "../../../modules/catalog/torob-pack";
 import { isDemoCatalogCode } from "../../../modules/seo/indexing";
 import { toPersianDigits } from "../../../globals/digits";
 import { Field, HarvestBadge, LotCode, Price, Weight, gradeLabel } from "../../../components/primitives";
 import { AddToCartButton } from "../../../components/AddToCartButton";
 import { ProductGallery } from "../../../components/ProductGallery";
+import { WholesaleProductBanner } from "../../../components/WholesaleSection";
+import { SUPPORT_CONTACTS } from "../../../modules/support/contacts";
 import { formatJalali } from "../../../globals/date";
 import { canReview, getVarietyReviewSummary, listVarietyReviews } from "../../../modules/reviews/reviews";
 import {
@@ -17,14 +24,43 @@ import {
   withinMetaLength,
 } from "../../../modules/seo/structured-data";
 import { JsonLd } from "../../../components/JsonLd";
+import { FaqAccordion } from "../../../components/FaqAccordion";
+import { AnalyticsTracker } from "../../../components/AnalyticsTracker";
+import { pointsForOrder } from "../../../modules/loyalty/points";
+import { RETURN_WINDOW_DAYS } from "../../../modules/returns/eligibility";
+import { rial } from "../../../globals/money";
 import { getCurrentCustomer } from "../../lib/session";
 import { ReviewForm } from "./ReviewForm";
 import { SITE_URL } from "../../../globals/site";
+import { faqPageLd, type FaqItem } from "../../../modules/seo/structured-data";
+
+async function safePaymentSettings() {
+  try {
+    const { getStorePaymentSettings } = await import("../../../modules/settings/store-settings");
+    return await getStorePaymentSettings();
+  } catch {
+    return null;
+  }
+}
 
 export const revalidate = 300;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ pack?: string }>;
+}
+
+/** Keep one offer per pack weight, in the same oldest-lot FEFO order used by cart & Torob. */
+function dedupeVarietySkus(lots: ReadonlyArray<LotWithSkus>) {
+  const seenWeights = new Set<number>();
+  return lots
+    .flatMap(({ skus }) => skus)
+    .filter((sku) => {
+      if (seenWeights.has(sku.packSizeG)) return false;
+      seenWeights.add(sku.packSizeG);
+      return true;
+    })
+    .sort((a, b) => a.packSizeG - b.packSizeG);
 }
 
 async function resolveProduct(slug: string) {
@@ -41,8 +77,9 @@ function toAbsoluteImageUrl(url: string | null | undefined): string {
   return `${SITE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { slug } = await params;
+  const query = searchParams ? await searchParams : {};
   const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
@@ -57,10 +94,27 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : (originDetail ?? `${variety.nameFa} — برنج ایرانی درجه یک.`);
   const title = `خرید برنج ${variety.nameFa}`;
 
-  const allSkus = lots.flatMap(({ skus }) => skus);
-  const inStock = allSkus.length > 0;
-  const minPriceRial = inStock ? Math.min(...allSkus.map((s) => s.priceRial)) : 0;
-  const priceToman = Math.round(minPriceRial / 10);
+  const availableSkus = dedupeVarietySkus(lots);
+  const requestedPackG = parsePackSizeParam(query.pack);
+  const selectedSku =
+    requestedPackG !== null ? availableSkus.find((s) => s.packSizeG === requestedPackG) : undefined;
+
+  let torobProductId = String(variety.id);
+  let torobProductName = variety.nameFa;
+  let inStock = availableSkus.length > 0;
+  let priceToman = inStock ? Math.round(Math.min(...availableSkus.map((s) => s.priceRial)) / 10) : 0;
+
+  if (requestedPackG !== null) {
+    torobProductId = torobPackUniqueId(variety.id, requestedPackG);
+    torobProductName = formatTorobProductTitle(variety.nameFa, requestedPackG);
+    if (selectedSku) {
+      inStock = true;
+      priceToman = Math.round(selectedSku.priceRial / 10);
+    } else {
+      inStock = false;
+      priceToman = 0;
+    }
+  }
 
   const heroImage = variety.heroImageUrl || variety.galleryImageUrls?.[0];
   const fullImageUrl = toAbsoluteImageUrl(heroImage);
@@ -84,8 +138,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ],
     },
     other: {
-      product_id: String(variety.id),
-      product_name: variety.nameFa,
+      product_id: torobProductId,
+      product_name: torobProductName,
       product_price: String(priceToman),
       product_old_price: String(priceToman),
       availability: inStock ? "instock" : "outofstock",
@@ -94,28 +148,67 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function VarietyPage({ params }: PageProps) {
+export default async function VarietyPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
+  const query = searchParams ? await searchParams : {};
   const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
   const lead = lots[0];
-  // Keep one offer per weight, in the same oldest-lot order used by the cart.
-  const seenWeights = new Set<number>();
-  const availableSkus = lots.flatMap(({ skus }) => skus).filter((sku) => {
-    if (seenWeights.has(sku.packSizeG)) return false;
-    seenWeights.add(sku.packSizeG);
-    return true;
-  }).sort((a, b) => a.packSizeG - b.packSizeG);
+  const availableSkus = dedupeVarietySkus(lots);
+  const requestedPackG = parsePackSizeParam(query.pack);
+  const selectedPackG =
+    requestedPackG !== null && availableSkus.some((s) => s.packSizeG === requestedPackG)
+      ? requestedPackG
+      : null;
   const sampleSku = availableSkus.find((sku) => sku.packSizeG < 1000);
+  const standardSkus = availableSkus.filter((sku) => sku.packSizeG >= 1000);
+  const largestStandardSku = standardSkus.length > 0 ? standardSkus[standardSkus.length - 1] : null;
+  const largestStandardPerKg = largestStandardSku
+    ? Math.round((largestStandardSku.priceRial / largestStandardSku.packSizeG) * 1000)
+    : null;
+  const standardPerKgRates = standardSkus.map((sku) => Math.round((sku.priceRial / sku.packSizeG) * 1000));
+  const bestStandardPerKg = standardPerKgRates.length > 0 ? Math.min(...standardPerKgRates) : null;
+  const maxStandardPerKg = standardPerKgRates.length > 0 ? Math.max(...standardPerKgRates) : null;
 
-  const [reviewSummary, reviewList, customer, badges] = await Promise.all([
+  const [reviewSummary, reviewList, customer, badges, paymentSettings] = await Promise.all([
     getVarietyReviewSummary(variety.id),
     listVarietyReviews(variety.id),
     getCurrentCustomer(),
     getActiveProductBadges(),
+    safePaymentSettings(),
   ]);
   const canSubmitReview = customer ? await canReview(customer.id, variety.id) : false;
+  const minSkuPriceRial = availableSkus.length > 0 ? Math.min(...availableSkus.map((s) => s.priceRial)) : null;
+
+  const packLabelsFa = availableSkus.map((s) =>
+    s.packSizeG < 1000
+      ? `${toPersianDigits(String(s.packSizeG))} گرم`
+      : `${toPersianDigits(String(s.packSizeG / 1000))} کیلوگرم`,
+  );
+  const productFaqs: FaqItem[] = [
+    ...(lead
+      ? [
+          {
+            question: `خاستگاه و سال برداشت برنج ${variety.nameFa} چیست؟`,
+            answer: `محموله فعال این محصول (${lead.lot.code}) از ${lead.lot.originCity} در استان ${lead.lot.originProvince} با سال برداشت ${toPersianDigits(String(lead.lot.harvestYear))} و درجه کیفیت ${gradeLabel(lead.lot.grade)} تهیه شده است.`,
+          },
+        ]
+      : []),
+    ...(packLabelsFa.length > 0
+      ? [
+          {
+            question: `برنج ${variety.nameFa} در چه وزن‌هایی عرضه می‌شود؟`,
+            answer: `این محصول هم‌اکنون در بسته‌های ${packLabelsFa.join("، ")} قابل سفارش است.${sampleSku ? ` همچنین پک تست پخت خانگی (${toPersianDigits(String(sampleSku.packSizeG))} گرم) برای ارزیابی عطر و ری پیش از خرید کیسه اصلی موجود است.` : ""}`,
+          },
+        ]
+      : []),
+    {
+      question: `آیا برنج ${variety.nameFa} شامل ضمانت مرجوعی می‌شود؟`,
+      answer: `بله، پس از تحویل سفارش تا ${toPersianDigits(String(RETURN_WINDOW_DAYS))} روز امکان ثبت درخواست مرجوعی در صفحه سفارش برای شما فعال است.`,
+    },
+  ];
+  const productFaqJsonLd = faqPageLd(productFaqs);
 
   const attributes = Object.entries(variety.attributes ?? {});
   const descriptionParagraphs = (variety.descriptionFa ?? "")
@@ -125,7 +218,19 @@ export default async function VarietyPage({ params }: PageProps) {
 
   return (
     <>
+      <AnalyticsTracker
+        type="view_item"
+        item={{
+          item_id: variety.slug,
+          item_name: variety.nameFa,
+          item_category: "برنج ایرانی",
+          price: minSkuPriceRial ?? undefined,
+          quantity: 1,
+        }}
+        valueRial={minSkuPriceRial}
+      />
       <JsonLd data={productLd({ siteUrl: SITE_URL, variety, lots, reviewSummary, reviews: reviewList })} />
+      {productFaqJsonLd && <JsonLd data={productFaqJsonLd} />}
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
@@ -153,21 +258,40 @@ export default async function VarietyPage({ params }: PageProps) {
           {lead && <HarvestBadge harvestYear={lead.lot.harvestYear} />}
         </div>
         {variety.summaryFa && <p className="mt-3 max-w-2xl text-muted">{variety.summaryFa}</p>}
+        {largestStandardSku && largestStandardPerKg !== null && (
+          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand/25 bg-brand/5 px-3.5 py-2 text-xs">
+            <span className="text-muted">
+              قیمت اصلی (بر اساس کیسه <Weight valueG={largestStandardSku.packSizeG} />):
+            </span>
+            <span className="font-extrabold text-brand-strong text-sm">
+              هر کیلو <Price amountRial={largestStandardPerKg} />
+            </span>
+            <span className="text-[11px] text-muted">· تمام بسته‌ها در ادامه قابل انتخاب هستند</span>
+          </div>
+        )}
       </header>
 
       {lots.length > 0 && (
         <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-line/60 pb-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-bold text-ink">انتخاب وزن کیسه و ثبت سفارش</h2>
-                {sampleSku && <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                  ✨ امکان سفارش بسته نمونه آزمایشی
-                </span>}
+                {sampleSku && (
+                  <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                    ✨ پک تست پخت خانگی موجود است
+                  </span>
+                )}
               </div>
-              {sampleSku && <p className="mt-1.5 text-xs text-muted">
-                برای ارزیابی عطر و پخت در منزل، بسته نمونه <Weight valueG={sampleSku.packSizeG} /> در دسترس است.
-              </p>}
+              {sampleSku && (
+                <p className="mt-1.5 text-xs text-ink/80 leading-relaxed">
+                  مطمئن نیستید؟ می‌توانید ابتدا{" "}
+                  <strong className="text-accent">
+                    پک تست پخت خانگی (<Weight valueG={sampleSku.packSizeG} />)
+                  </strong>{" "}
+                  را با ارسال پستی کم‌هزینه سفارش دهید و عطر و قدکشیدن برنج را در منزل امتحان کنید.
+                </p>
+              )}
               <p className="mt-1.5 text-xs text-muted">
                 محموله بر اساس موجودی قابل فروش و اولویت برداشت قدیمی‌تر انتخاب می‌شود؛ شناسنامه محموله تخصیص‌یافته همراه سفارش خواهد بود.
               </p>
@@ -184,23 +308,58 @@ export default async function VarietyPage({ params }: PageProps) {
                 const isSample = sku.packSizeG < 1000;
                 const perKg = Math.round((sku.priceRial / sku.packSizeG) * 1000);
                 const isFamilyValue = sku.packSizeG >= 10000;
+                const isBestValue = Boolean(
+                  !isSample &&
+                  standardSkus.length > 1 &&
+                  bestStandardPerKg !== null &&
+                  maxStandardPerKg !== null &&
+                  bestStandardPerKg < maxStandardPerKg &&
+                  perKg === bestStandardPerKg,
+                );
+                const savingsPerKg =
+                  isBestValue && maxStandardPerKg !== null
+                    ? Math.floor((maxStandardPerKg - perKg) / 10) * 10
+                    : 0;
+                const earnPoints = pointsForOrder(rial(sku.priceRial));
+                const inst = paymentSettings?.installments;
+                const qualifiesInstallment = Boolean(
+                  inst?.enabled &&
+                  (inst.minAmountRial == null || sku.priceRial >= inst.minAmountRial) &&
+                  (inst.maxAmountRial == null || sku.priceRial <= inst.maxAmountRial),
+                );
+                const quarterlyRial = qualifiesInstallment ? rial(Math.ceil(sku.priceRial / 4)) : null;
+
+                const isSelectedPack = selectedPackG === sku.packSizeG;
 
                 return (
                   <li
                     key={sku.id}
                     className={`group flex flex-col justify-between rounded-2xl border p-4 sm:p-5 text-center transition-all duration-200 hover:shadow-luxury ${
-                      isSample
-                        ? "border-accent/70 bg-accent/5 ring-1 ring-accent/30 hover:border-accent hover:bg-accent/10"
-                        : isFamilyValue
-                          ? "border-brand/40 bg-surface ring-1 ring-brand/15 hover:border-brand shadow-xs"
-                          : "border-line/80 bg-surface-sunken/40 hover:border-accent hover:bg-surface"
+                      isSelectedPack
+                        ? "border-brand bg-brand/5 ring-2 ring-brand/40 shadow-md"
+                        : isSample
+                          ? "border-accent/70 bg-accent/5 ring-1 ring-accent/30 hover:border-accent hover:bg-accent/10"
+                          : isFamilyValue
+                            ? "border-brand/40 bg-surface ring-1 ring-brand/15 hover:border-brand shadow-xs"
+                            : "border-line/80 bg-surface-sunken/40 hover:border-accent hover:bg-surface"
                     }`}
                   >
                     <div>
+                      {isSelectedPack && (
+                        <div className="mb-1.5">
+                          <span className="inline-block rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
+                            ✓ وزن انتخاب‌شده
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-center gap-1.5 mb-2">
                         {isSample ? (
                           <span className="inline-block rounded-md bg-accent/20 px-2.5 py-0.5 text-[11px] font-extrabold text-accent">
-                            ✨ نمونه پخت ({toPersianDigits(String(sku.packSizeG))} گرم)
+                            ✨ پک تست پخت خانگی (<Weight valueG={sku.packSizeG} />)
+                          </span>
+                        ) : isBestValue ? (
+                          <span className="inline-block rounded-md bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                            💎 کیسه <Weight valueG={sku.packSizeG} /> (اقتصادی‌ترین)
                           </span>
                         ) : isFamilyValue ? (
                           <span className="inline-block rounded-md bg-brand/15 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-strong">
@@ -217,14 +376,40 @@ export default async function VarietyPage({ params }: PageProps) {
                         <Price amountRial={sku.priceRial} className="text-xl font-extrabold text-brand-strong" />
                       </div>
 
-                      <div className="text-xs text-muted mb-3 flex items-center justify-center gap-1">
-                        <span>نرخ هر کیلوگرم:</span>
-                        <Price amountRial={perKg} className="font-semibold text-ink" />
-                      </div>
+                      {isSample ? (
+                        <div className="text-[11px] text-muted mb-2">
+                          {sku.packagingFeeRial > 0
+                            ? "شامل برنج خالص + بسته‌بندی بهداشتی تست"
+                            : "بسته کوچک ویژه ارزیابی کیفیت پخت"}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-muted mb-2 flex items-center justify-center gap-1">
+                          <span>نرخ هر کیلوگرم:</span>
+                          <Price amountRial={perKg} className="font-semibold text-ink" />
+                        </div>
+                      )}
+
+                      {isBestValue && savingsPerKg >= 10_000 && (
+                        <div className="mb-2 text-[10px] font-semibold text-emerald-700">
+                          صرفه‌جویی <Price amountRial={savingsPerKg} /> در هر کیلوگرم
+                        </div>
+                      )}
+
+                      {quarterlyRial !== null && (
+                        <div className="mb-2 rounded-lg border border-sky-200 bg-sky-50/70 px-2 py-1 text-[10px] font-semibold text-sky-900">
+                          💳 یا ۴ قسط ماهانه <Price amountRial={quarterlyRial} />
+                        </div>
+                      )}
+
+                      {earnPoints > 0 && (
+                        <div className="mb-2 text-[10px] font-medium text-brand">
+                          +{toPersianDigits(String(earnPoints))} امتیاز باشگاه مشتریان
+                        </div>
+                      )}
 
                       {isSample && (
                         <p className="mb-3 text-[11px] text-accent font-medium leading-tight">
-                          مناسب ۲ تا ۳ پیمانه پلو جهت ارزیابی عطر و ری در منزل
+                          مناسب ۲ تا ۳ پیمانه پلو · ارسال پستی با هزینه اندک
                         </p>
                       )}
                     </div>
@@ -234,6 +419,8 @@ export default async function VarietyPage({ params }: PageProps) {
                         varietyId={variety.id}
                         varietyName={variety.nameFa}
                         packSizeG={sku.packSizeG}
+                        unitPriceRial={sku.priceRial}
+                        varietySlug={variety.slug}
                       />
                     </div>
                   </li>
@@ -257,6 +444,13 @@ export default async function VarietyPage({ params }: PageProps) {
           </div>
         </section>
       )}
+
+      <WholesaleProductBanner
+        varietyName={variety.nameFa}
+        varietySlug={variety.slug}
+        supportPhoneFa={SUPPORT_CONTACTS.phonePrimaryFa}
+        supportPhoneTel={SUPPORT_CONTACTS.phonePrimaryTel}
+      />
 
       {(descriptionParagraphs.length > 0 || attributes.length > 0) && (
         <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
@@ -327,6 +521,12 @@ export default async function VarietyPage({ params }: PageProps) {
           </section>
         ))
       )}
+
+      <FaqAccordion
+        title={`پرسش‌های متداول درباره برنج ${variety.nameFa}`}
+        faqs={productFaqs}
+        className="mb-8"
+      />
 
       <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
