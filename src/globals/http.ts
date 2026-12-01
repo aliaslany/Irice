@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export class PayloadTooLargeError extends Error {
   constructor(public readonly maxBytes: number) {
     super(`Request body exceeded ${maxBytes} bytes`);
@@ -13,15 +15,26 @@ export class InvalidJsonBodyError extends Error {
 }
 
 /**
- * Extract the best-effort client IP from reverse proxy headers (Cloudflare / Nginx / Caddy).
+ * Extract the proxy-validated client IP from `X-Forwarded-For`.
+ *
+ * Caddy (`reverse_proxy 127.0.0.1:3000`) strips untrusted incoming `X-Forwarded-*`
+ * headers and sets `X-Forwarded-For` from the TCP peer address, while passing
+ * client-supplied headers such as `X-Real-IP` and `CF-Connecting-IP` untouched.
+ * Ignoring non-`X-Forwarded-*` headers and reading the rightmost valid hop
+ * prevents callers from spoofing headers to evade throttling or inflate DB rows.
  */
 export function extractClientIp(headers: Pick<Headers, "get">): string | undefined {
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp.slice(0, 64);
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 64);
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded.slice(0, 64);
+  const forwarded = headers.get("x-forwarded-for");
+  if (!forwarded) return undefined;
+  const parts = forwarded.split(",").map((part) => part.trim()).filter(Boolean);
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const candidate = parts[i]!.toLowerCase();
+    if (isIP(candidate) !== 0) {
+      return candidate.startsWith("::ffff:") && isIP(candidate.slice(7)) === 4
+        ? candidate.slice(7)
+        : candidate;
+    }
+  }
   return undefined;
 }
 

@@ -136,4 +136,18 @@ describe("shared persistent administrator login throttling", () => {
       loginAdminAccount(`another@example.test`, "incorrect-password", { sourceKey: "198.51.100.10" }),
     ).rejects.toMatchObject({ code: "RATE_LIMITED" });
   });
+
+  it("prunes stale expired login attempt rows so table growth remains bounded", async () => {
+    const staleDate = new Date(Date.now() - 20 * 60 * 1000);
+    await db.insert(adminLoginAttempts).values([
+      { keyHash: "a".repeat(64), failures: 3, windowStartedAt: staleDate, blockedUntil: null },
+      { keyHash: "b".repeat(64), failures: 5, windowStartedAt: staleDate, blockedUntil: staleDate },
+    ]);
+
+    const account = await create();
+    await loginAdminAccount(account.email, password, { sourceKey: "198.51.100.55" });
+
+    const remaining = await db.select().from(adminLoginAttempts);
+    expect(remaining.some((row) => row.keyHash === "a".repeat(64) || row.keyHash === "b".repeat(64))).toBe(false);
+  });
 });

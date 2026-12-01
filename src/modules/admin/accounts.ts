@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { adminAuditLogs, adminLoginAttempts, adminUsers } from "../../db/schema/admin";
 import type { Transaction } from "../../db/client";
@@ -126,6 +126,20 @@ async function attemptLoginWithKeys<T>(
     .sort((a, b) => a.keyHash.localeCompare(b.keyHash));
 
   const result = await db.transaction(async (tx) => {
+    const now = new Date();
+    const expiredCutoff = new Date(now.getTime() - LOGIN_WINDOW_MS);
+    const expiredKeys = tx
+      .select({ keyHash: adminLoginAttempts.keyHash })
+      .from(adminLoginAttempts)
+      .where(
+        and(
+          lt(adminLoginAttempts.windowStartedAt, expiredCutoff),
+          or(isNull(adminLoginAttempts.blockedUntil), lt(adminLoginAttempts.blockedUntil, now)),
+        ),
+      )
+      .limit(100);
+    await tx.delete(adminLoginAttempts).where(inArray(adminLoginAttempts.keyHash, expiredKeys));
+
     const locked: Array<{ entry: (typeof sorted)[number]; row: typeof adminLoginAttempts.$inferSelect }> = [];
     for (const entry of sorted) {
       await tx.insert(adminLoginAttempts).values({ keyHash: entry.keyHash }).onConflictDoNothing();
@@ -134,7 +148,6 @@ async function attemptLoginWithKeys<T>(
       locked.push({ entry, row: attempt });
     }
 
-    const now = new Date();
     if (locked.some(({ row }) => row.blockedUntil && row.blockedUntil > now)) {
       return { error: "RATE_LIMITED" as const };
     }

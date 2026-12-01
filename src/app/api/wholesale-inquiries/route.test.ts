@@ -30,7 +30,7 @@ describe("POST /api/wholesale-inquiries", () => {
 
     const req = new NextRequest("https://azdast.ir/api/wholesale-inquiries", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-real-ip": "198.51.100.10" },
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.10" },
       body: oversizedStream,
       duplex: "half",
     } as unknown as ConstructorParameters<typeof NextRequest>[1]);
@@ -46,7 +46,7 @@ describe("POST /api/wholesale-inquiries", () => {
       headers: {
         "content-type": "application/json",
         "content-length": String(64 * 1024),
-        "x-real-ip": "198.51.100.11",
+        "x-forwarded-for": "198.51.100.11",
       },
       body: JSON.stringify({ ok: true }),
     });
