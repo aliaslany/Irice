@@ -14,6 +14,7 @@ const SCRYPT_P = 1;
 const HASH_BYTES = 64;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
+const MAX_SOURCE_FAILURES = 20;
 const DUMMY_HASH = `scrypt$32768$8$1$${"0".repeat(32)}$${"0".repeat(128)}`;
 
 export interface SafeAdminAccount {
@@ -105,28 +106,58 @@ function safeAccount(account: typeof adminUsers.$inferSelect): SafeAdminAccount 
     isActive: account.isActive, createdAt: account.createdAt, updatedAt: account.updatedAt };
 }
 
-/** Lock the persistent counter before checking credentials so parallel guesses cannot bypass it. */
-async function attemptLogin<T>(key: string, verify: (tx: Transaction) => Promise<T | null>): Promise<T> {
+interface LoginThrottleKey {
+  key: string;
+  maxFailures: number;
+  resetOnSuccess: boolean;
+}
+
+/** Lock persistent counters in deterministic hash order so parallel guesses stay atomic and deadlock-free. */
+async function attemptLoginWithKeys<T>(
+  keys: LoginThrottleKey[],
+  verify: (tx: Transaction) => Promise<T | null>,
+): Promise<T> {
   const { db } = await import("../../db/client");
-  const keyHash = createHash("sha256").update(`irice-admin:${key}`).digest("hex");
+  const sorted = keys
+    .map((entry) => ({
+      ...entry,
+      keyHash: createHash("sha256").update(`irice-admin:${entry.key}`).digest("hex"),
+    }))
+    .sort((a, b) => a.keyHash.localeCompare(b.keyHash));
+
   const result = await db.transaction(async (tx) => {
-    await tx.insert(adminLoginAttempts).values({ keyHash }).onConflictDoNothing();
-    const [attempt] = await tx.select().from(adminLoginAttempts).where(eq(adminLoginAttempts.keyHash, keyHash)).for("update");
-    if (!attempt) throw new Error("admin login counter missing");
+    const locked: Array<{ entry: (typeof sorted)[number]; row: typeof adminLoginAttempts.$inferSelect }> = [];
+    for (const entry of sorted) {
+      await tx.insert(adminLoginAttempts).values({ keyHash: entry.keyHash }).onConflictDoNothing();
+      const [attempt] = await tx.select().from(adminLoginAttempts).where(eq(adminLoginAttempts.keyHash, entry.keyHash)).for("update");
+      if (!attempt) throw new Error("admin login counter missing");
+      locked.push({ entry, row: attempt });
+    }
+
     const now = new Date();
-    if (attempt.blockedUntil && attempt.blockedUntil > now) return { error: "RATE_LIMITED" as const };
-    const withinWindow = now.getTime() - attempt.windowStartedAt.getTime() < LOGIN_WINDOW_MS;
+    if (locked.some(({ row }) => row.blockedUntil && row.blockedUntil > now)) {
+      return { error: "RATE_LIMITED" as const };
+    }
+
     const account = await verify(tx);
     if (account) {
-      await tx.update(adminLoginAttempts).set({ failures: 0, windowStartedAt: now, blockedUntil: null })
-        .where(eq(adminLoginAttempts.keyHash, keyHash));
+      for (const { entry } of locked) {
+        if (!entry.resetOnSuccess) continue;
+        await tx.update(adminLoginAttempts).set({ failures: 0, windowStartedAt: now, blockedUntil: null })
+          .where(eq(adminLoginAttempts.keyHash, entry.keyHash));
+      }
       return { account };
     }
-    const failures = (withinWindow ? attempt.failures : 0) + 1;
-    await tx.update(adminLoginAttempts).set({ failures,
-      windowStartedAt: withinWindow ? attempt.windowStartedAt : now,
-      blockedUntil: failures >= MAX_FAILURES ? new Date(now.getTime() + LOGIN_WINDOW_MS) : null,
-    }).where(eq(adminLoginAttempts.keyHash, keyHash));
+
+    for (const { entry, row } of locked) {
+      const withinWindow = now.getTime() - row.windowStartedAt.getTime() < LOGIN_WINDOW_MS;
+      const failures = (withinWindow ? row.failures : 0) + 1;
+      await tx.update(adminLoginAttempts).set({
+        failures,
+        windowStartedAt: withinWindow ? row.windowStartedAt : now,
+        blockedUntil: failures >= entry.maxFailures ? new Date(now.getTime() + LOGIN_WINDOW_MS) : null,
+      }).where(eq(adminLoginAttempts.keyHash, entry.keyHash));
+    }
     return { error: "UNAUTHENTICATED" as const };
   });
   // Throw after commit: otherwise failed attempts roll back with the transaction.
@@ -134,9 +165,25 @@ async function attemptLogin<T>(key: string, verify: (tx: Transaction) => Promise
   return result.account!;
 }
 
-export async function loginAdminAccount(email: string, password: string): Promise<SessionAdminAccount> {
+async function attemptLogin<T>(key: string, verify: (tx: Transaction) => Promise<T | null>): Promise<T> {
+  return attemptLoginWithKeys([{ key, maxFailures: MAX_FAILURES, resetOnSuccess: true }], verify);
+}
+
+export async function loginAdminAccount(
+  email: string,
+  password: string,
+  options?: { sourceKey?: string | undefined },
+): Promise<SessionAdminAccount> {
   const normalized = String(email).trim().toLowerCase().slice(0, 254);
-  return attemptLogin(`account:${normalized}`, async (tx) => {
+  const sourceKey = options?.sourceKey?.trim().slice(0, 64);
+  const throttleKeys: LoginThrottleKey[] = sourceKey
+    ? [
+        { key: `account:${normalized}:src:${sourceKey}`, maxFailures: MAX_FAILURES, resetOnSuccess: true },
+        { key: `src:${sourceKey}`, maxFailures: MAX_SOURCE_FAILURES, resetOnSuccess: false },
+      ]
+    : [{ key: `account:${normalized}`, maxFailures: MAX_FAILURES, resetOnSuccess: true }];
+
+  return attemptLoginWithKeys(throttleKeys, async (tx) => {
     const [account] = await tx.select().from(adminUsers).where(eq(adminUsers.email, normalized));
     const valid = await verifyAdminPassword(password, account?.passwordHash ?? DUMMY_HASH);
     if (!valid || !account?.isActive || account.deletedAt) return null;

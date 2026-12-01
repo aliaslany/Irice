@@ -1086,3 +1086,50 @@ describe("multi-lot FEFO allocation", () => {
     expect(orderRow?.subtotalRial).toBe(oldPackPrice + newPackPrice * 2);
   });
 });
+
+describe("non-blocking telegram delivery", () => {
+  it("returns payment redirect without awaiting slow Telegram HTTP delivery", async () => {
+    const fx = await seedFixture();
+    await db.insert(storeSettings).values({
+      id: "default",
+      telegramNotifyEnabled: true,
+      telegramNotifyOnNewOrder: true,
+      telegramBotToken: "123456:TEST_TOKEN",
+      telegramChatId: "999999",
+    });
+    invalidateSettingsCache();
+
+    let telegramSettled = false;
+    let releaseTelegram!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseTelegram = () => {
+        telegramSettled = true;
+        resolve();
+      };
+    });
+    const fetchSpy = vi.fn(async () => {
+      await gate;
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    try {
+      const cartId = await seedCart(fx.customerId, fx.varietyId, 1000, 1);
+      const placed = await placeOrder({
+        cartId,
+        customerId: fx.customerId,
+        addressId: fx.addressId,
+        pointsToRedeem: 0,
+        siteUrl: SITE_URL,
+      });
+
+      expect(placed.redirectUrl).toContain("/pay/fake/");
+      expect(telegramSettled).toBe(false);
+    } finally {
+      releaseTelegram();
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1), { timeout: 2000 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 20));
+      vi.unstubAllGlobals();
+    }
+  });
+});

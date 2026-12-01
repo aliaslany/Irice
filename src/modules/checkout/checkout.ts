@@ -180,6 +180,77 @@ async function startGatewayAttempt(order: { id: string; orderNumber: string; tot
   }
 }
 
+function dispatchOrderPlacedTelegram(
+  storeConfig: StoreSettings,
+  params: {
+    orderNumber: string;
+    customerName: string;
+    mobile: string;
+    totalToman: number;
+    paymentMethod: "online" | "digipay" | "card_to_card";
+    shippingMethodFa: string;
+    receiptTrackingCode?: string | undefined;
+    cardLastFour?: string | undefined;
+    receiptNote?: string | undefined;
+  },
+): void {
+  const sendNewOrder = storeConfig.telegramNotifyEnabled && storeConfig.telegramNotifyOnNewOrder;
+  const sendReceipt =
+    storeConfig.telegramNotifyEnabled &&
+    storeConfig.telegramNotifyOnReceiptUploaded &&
+    params.paymentMethod === "card_to_card" &&
+    Boolean(params.receiptTrackingCode);
+  if (!sendNewOrder && !sendReceipt) return;
+
+  void (async () => {
+    const { notifyOrderPlacedTelegram, notifyReceiptUploadedTelegram } = await import("../notifications/telegram");
+    const methodFa = params.paymentMethod === "card_to_card"
+      ? "کارت‌به‌کارت و واریز بانکی"
+      : params.paymentMethod === "digipay"
+      ? "خرید اقساطی/اعتباری دیجی‌پی"
+      : "پرداخت آنلاین شاپرک";
+
+    if (sendNewOrder) {
+      await notifyOrderPlacedTelegram({
+        orderNumber: params.orderNumber,
+        customerName: params.customerName,
+        mobile: params.mobile,
+        totalToman: params.totalToman,
+        paymentMethod: methodFa,
+        shippingMethod: params.shippingMethodFa,
+      });
+    }
+
+    if (sendReceipt && params.receiptTrackingCode) {
+      await notifyReceiptUploadedTelegram({
+        orderNumber: params.orderNumber,
+        customerName: params.customerName,
+        trackingCode: params.receiptTrackingCode,
+        cardLastFour: params.cardLastFour,
+        totalToman: params.totalToman,
+        receiptNote: params.receiptNote,
+      });
+    }
+  })().catch((tgErr) => {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send order placed telegram notification:", tgErr);
+  });
+}
+
+function dispatchOrderPaidTelegram(
+  storeConfig: StoreSettings,
+  data: { orderNumber: string; customerName: string; refId: string; totalToman: number },
+): void {
+  if (!storeConfig.telegramNotifyEnabled || !storeConfig.telegramNotifyOnPaid) return;
+  void (async () => {
+    const { notifyOrderPaidTelegram } = await import("../notifications/telegram");
+    await notifyOrderPaidTelegram(data);
+  })().catch((tgErr) => {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to send order paid telegram notification:", tgErr);
+  });
+}
+
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
   const env = loadEnv();
   if (input.deliveryMethod !== undefined && !["shipping", "pickup"].includes(input.deliveryMethod)) {
@@ -457,38 +528,18 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     paymentMethod: input.paymentMethod || "online",
   });
 
-  // Trigger Telegram notification (non-blocking)
-  try {
-    const { notifyOrderPlacedTelegram, notifyReceiptUploadedTelegram } = await import("../notifications/telegram");
-    const methodFa = input.paymentMethod === "card_to_card"
-      ? "کارت‌به‌کارت و واریز بانکی"
-      : input.paymentMethod === "digipay"
-      ? "خرید اقساطی/اعتباری دیجی‌پی"
-      : "پرداخت آنلاین شاپرک";
-
-    await notifyOrderPlacedTelegram({
-      orderNumber: created.orderNumber,
-      customerName: created.recipientName,
-      mobile: created.recipientMobile || created.customerMobile,
-      totalToman: Math.round(created.totalRial / 10),
-      paymentMethod: methodFa,
-      shippingMethod: input.deliveryMethod === "pickup" ? "تحویل حضوری" : input.shippingMethod,
-    });
-
-    if (input.paymentMethod === "card_to_card" && input.receiptTrackingCode) {
-      await notifyReceiptUploadedTelegram({
-        orderNumber: created.orderNumber,
-        customerName: created.recipientName,
-        trackingCode: input.receiptTrackingCode,
-        cardLastFour: input.cardLastFour,
-        totalToman: Math.round(created.totalRial / 10),
-        receiptNote: input.receiptNote,
-      });
-    }
-  } catch (tgErr) {
-    // eslint-disable-next-line no-console
-    console.warn("Failed to send order placed telegram notification:", tgErr);
-  }
+  // Fire Telegram notification outside the checkout response path so slow/blocked Telegram API never stalls redirects.
+  dispatchOrderPlacedTelegram(storeConfig, {
+    orderNumber: created.orderNumber,
+    customerName: created.recipientName,
+    mobile: created.recipientMobile || created.customerMobile,
+    totalToman: Math.round(created.totalRial / 10),
+    paymentMethod: input.paymentMethod || "online",
+    shippingMethodFa: input.deliveryMethod === "pickup" ? "تحویل حضوری" : (input.shippingMethod || "post"),
+    receiptTrackingCode: input.receiptTrackingCode,
+    cardLastFour: input.cardLastFour,
+    receiptNote: input.receiptNote,
+  });
 
   // If card_to_card offline payment, record receipt and redirect to order page directly
   const isCardToCard = input.paymentMethod === "card_to_card";
@@ -674,18 +725,13 @@ export async function verifyPayment(
         refId: verifyResult.refId || undefined,
       });
 
-      try {
-        const { notifyOrderPaidTelegram } = await import("../notifications/telegram");
-        await notifyOrderPaidTelegram({
-          orderNumber: order.orderNumber,
-          customerName: order.shipRecipientName,
-          refId: verifyResult.refId || "ثبت‌شده",
-          totalToman: Math.round(payment.amountRial / 10),
-        });
-      } catch (tgErr) {
-        // eslint-disable-next-line no-console
-        console.warn("Failed to send order paid telegram notification:", tgErr);
-      }
+      const storeConfig = await getStoreSettings();
+      dispatchOrderPaidTelegram(storeConfig, {
+        orderNumber: order.orderNumber,
+        customerName: order.shipRecipientName,
+        refId: verifyResult.refId || "ثبت‌شده",
+        totalToman: Math.round(payment.amountRial / 10),
+      });
     }
   }
   return result;

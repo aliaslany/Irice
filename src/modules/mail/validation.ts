@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DomainError } from "../../globals/errors";
+import { PayloadTooLargeError, readJsonWithLimit } from "../../globals/http";
 
 export const createMailboxSchema = z
   .object({
@@ -80,15 +81,13 @@ export const inboundWebhookSchema = z
   .strict();
 
 export async function parseJsonWithLimit<T>(request: Request, schema: z.ZodType<T>, maxBytes = 256 * 1024): Promise<T> {
-  if (!request.body) throw new DomainError("VALIDATION");
-  const rawText = await request.text();
-  if (rawText.length > maxBytes) {
-    throw new DomainError("VALIDATION", "Payload too large", {}, "حجم درخواست بیش از حد مجاز است.");
-  }
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawText);
-  } catch {
+    parsedJson = await readJsonWithLimit(request, maxBytes);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      throw new DomainError("VALIDATION", "Payload too large", {}, "حجم درخواست بیش از حد مجاز است.");
+    }
     throw new DomainError("VALIDATION");
   }
   const result = schema.safeParse(parsedJson);

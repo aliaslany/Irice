@@ -213,6 +213,7 @@ async function assertMailboxAccess(actor: AdminIdentity, mailboxId: string): Pro
 async function findAdminOwner(
   txOrDb: Pick<typeof db, "select">,
   adminUserId: string | null | undefined,
+  options: { requireActive?: boolean } = {},
 ): Promise<AdminOwnerSummary | null> {
   if (!adminUserId) return null;
   const [owner] = await txOrDb
@@ -221,6 +222,7 @@ async function findAdminOwner(
     .where(and(eq(adminUsers.id, adminUserId), isNull(adminUsers.deletedAt)))
     .limit(1);
   if (!owner) {
+    if (options.requireActive === false) return null;
     throw new DomainError("NOT_FOUND", "Target manager not found", { adminUserId }, "حساب مدیر انتخاب‌شده یافت نشد.");
   }
   return owner;
@@ -596,8 +598,9 @@ export async function updateMailboxSettings(
         }
       }
 
-      const targetAdminId = updates.adminUserId !== undefined ? updates.adminUserId : existing.adminUserId;
-      const owner = await findAdminOwner(tx, targetAdminId);
+      const reassigningOwner = updates.adminUserId !== undefined;
+      const targetAdminId = reassigningOwner ? updates.adminUserId : existing.adminUserId;
+      const owner = await findAdminOwner(tx, targetAdminId, { requireActive: reassigningOwner });
 
       const [row] = await tx
         .update(adminMailboxes)

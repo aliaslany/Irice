@@ -191,4 +191,35 @@ describe("manager mailbox CRUD service & persistence", () => {
     expect(restoredStaff?.deletedAt).toBeNull();
     expect(restoredStaff?.isActive).toBe(true);
   });
+
+  it("allows disabling, renaming, and rotating password on a mailbox whose assigned manager was soft-deleted", async () => {
+    const admin = await createAdminAccount(
+      { email: "super@example.test", name: "مدیر ارشد", role: "admin", password: "super-admin-password-123" },
+      LEGACY_ADMIN,
+    );
+    const departed = await createAdminAccount(
+      { email: "departed@example.test", name: "همکار سابق", role: "orders", password: "staff-admin-password-123" },
+      LEGACY_ADMIN,
+    );
+    const superActor: AdminIdentity = { id: admin.id, name: admin.name, role: "admin" };
+    const box = await createMailbox(superActor, {
+      localPart: "departed",
+      displayName: "همکار سابق",
+      adminUserId: departed.id,
+    });
+
+    await deleteConsoleRecord("users", departed.id, superActor);
+
+    const disabled = await updateMailboxSettings(superActor, box.mailbox.id, {
+      isActive: false,
+      newPassword: "EmergencyLockPassword#1",
+    });
+    expect(disabled.mailbox.isActive).toBe(false);
+    expect(disabled.mailbox.adminUserName).toBeNull();
+    expect(disabled.rotatedPassword).toBe("EmergencyLockPassword#1");
+
+    await expect(
+      updateMailboxSettings(superActor, box.mailbox.id, { adminUserId: departed.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
 });

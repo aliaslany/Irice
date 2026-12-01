@@ -1,6 +1,7 @@
 import { loginAdminAccount, loginAdminToken } from "../../../../modules/admin/accounts";
 import { setAdminCookie } from "../../../lib/admin";
 import { DomainError } from "../../../../globals/errors";
+import { extractClientIp } from "../../../../globals/http";
 import { authError, authJson, readLoginBody, requireSameOrigin } from "../auth-http";
 
 export const runtime = "nodejs";
@@ -19,7 +20,8 @@ export async function POST(request: Request): Promise<Response> {
       throw new DomainError("VALIDATION");
     }
     if (body.email.length > 254 || body.password.length > 256) throw new DomainError("VALIDATION");
-    const account = await loginAdminAccount(body.email, body.password);
+    const sourceKey = extractClientIp(request.headers);
+    const account = await loginAdminAccount(body.email, body.password, sourceKey ? { sourceKey } : undefined);
     await setAdminCookie(account);
     return authJson({ data: { id: account.id, name: account.name, role: account.role } });
   } catch (error) {

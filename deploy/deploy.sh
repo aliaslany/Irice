@@ -35,6 +35,9 @@ systemd-run --wait --collect --pipe --property=User=irice \
   /usr/bin/pnpm db:migrate
 systemd-run --wait --collect --pipe --property=User=irice \
   --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
+  /usr/bin/pnpm exec tsx scripts/ensure-new-guides.ts
+systemd-run --wait --collect --pipe --property=User=irice \
+  --property=EnvironmentFile="$ENV_FILE" --working-directory="$APP_DIR" \
   /usr/bin/pnpm build
 install -o root -g root -m 644 "$APP_DIR/deploy/irice-expiry.service" /etc/systemd/system/irice-expiry.service
 install -o root -g root -m 644 "$APP_DIR/deploy/irice-expiry.timer" /etc/systemd/system/irice-expiry.timer

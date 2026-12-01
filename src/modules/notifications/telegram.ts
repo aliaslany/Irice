@@ -118,6 +118,8 @@ async function triggerGitHubDispatch(eventType: string, clientPayload: Record<st
   const ghRepo = process.env.GITHUB_REPOSITORY; // e.g. "aliaslany/Irice"
   if (!ghToken || !ghRepo) return;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     await fetch(`https://api.github.com/repos/${ghRepo}/dispatches`, {
       method: "POST",
@@ -130,9 +132,12 @@ async function triggerGitHubDispatch(eventType: string, clientPayload: Record<st
         event_type: eventType,
         client_payload: clientPayload,
       }),
+      signal: controller.signal,
     });
   } catch {
     // Non-blocking
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

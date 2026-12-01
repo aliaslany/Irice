@@ -134,4 +134,36 @@ describe("telegram notifications", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("bounds optional GitHub repository_dispatch calls with an AbortSignal", async () => {
+    vi.stubEnv("GITHUB_TOKEN", "ghp_test_token_1234567890");
+    vi.stubEnv("GITHUB_REPOSITORY", "aliaslany/Irice");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    vi.spyOn(storeSettingsModule, "getStoreSettings").mockResolvedValue({
+      telegramBotToken: "TEST_TOKEN",
+      telegramChatId: "TEST_CHAT_ID",
+      telegramNotifyEnabled: true,
+      telegramNotifyOnNewOrder: true,
+      telegramNewOrderTemplate: "سفارش {orderNumber}",
+    } as any);
+
+    await notifyOrderPlacedTelegram({
+      orderNumber: "ORD-1000",
+      customerName: "سارا",
+      mobile: "09123456789",
+      totalToman: 200_000,
+      paymentMethod: "پرداخت آنلاین",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const dispatchInit = fetchMock.mock.calls[1]?.[1] as { signal?: AbortSignal } | undefined;
+    expect(dispatchInit?.signal).toBeInstanceOf(AbortSignal);
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
 });

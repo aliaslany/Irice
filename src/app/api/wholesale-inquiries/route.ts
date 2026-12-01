@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DomainError } from "../../../globals/errors";
+import { extractClientIp, InvalidJsonBodyError, PayloadTooLargeError, readJsonWithLimit } from "../../../globals/http";
 import { submitWholesaleInquiry } from "../../../modules/wholesale/service";
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX_REQUESTS = 8;
+const MAX_BODY_BYTES = 16 * 1024;
 const recentSubmissions = new Map<string, number[]>();
 
 function clientKey(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  return forwarded || realIp || "unknown";
+  return extractClientIp(request.headers) ?? "unknown";
 }
 
 function isRateLimited(ip: string): boolean {
@@ -42,8 +42,14 @@ export async function POST(request: NextRequest) {
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readJsonWithLimit(request, MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return NextResponse.json({ ok: false, message: "حجم درخواست بیش از حد مجاز است." }, { status: 413 });
+    }
+    if (error instanceof InvalidJsonBodyError) {
+      return NextResponse.json({ ok: false, message: "بدنه درخواست نامعتبر است." }, { status: 400 });
+    }
     return NextResponse.json({ ok: false, message: "بدنه درخواست نامعتبر است." }, { status: 400 });
   }
 

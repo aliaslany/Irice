@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { loadEnv } from "../../globals/config";
 import { DomainError } from "../../globals/errors";
+import { extractClientIp } from "../../globals/http";
 import { loginAdminAccount, loginAdminToken } from "../../modules/admin/accounts";
 import { resolveConsoleReturn } from "../../modules/admin/console-data";
 import { consoleId, returnActionSchema, validated } from "../../modules/admin/console-validation";
@@ -33,7 +34,8 @@ export async function adminLoginAction(formData: FormData): Promise<ActionResult
     const token = formText(formData, "token", 4096);
     if ((email && token) || (!email && password)) throw new DomainError("VALIDATION");
     if (email) {
-      const account = await loginAdminAccount(email, password);
+      const sourceKey = extractClientIp(await headers());
+      const account = await loginAdminAccount(email, password, sourceKey ? { sourceKey } : undefined);
       await setAdminCookie(account);
     } else {
       await loginAdminToken(token);

@@ -15,8 +15,9 @@ sudo -u irice bash -c '
   source /etc/irice/irice.env
   set +a
   cd /opt/irice/app
-  pnpm db:migrate
   pnpm install --frozen-lockfile
+  pnpm db:migrate
+  pnpm exec tsx scripts/ensure-new-guides.ts
 '
 
 cat >/opt/irice/do_build_and_restart.sh <<'EOF'
