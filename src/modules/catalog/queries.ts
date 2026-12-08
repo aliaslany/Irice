@@ -291,12 +291,21 @@ export async function listPublicRoutes(): Promise<{
       .select({ slug: varieties.slug, updatedAt: varieties.updatedAt })
       .from(varieties)
       .where(and(isPublishedVariety, sql`${varieties.slug} !~* '^demo-'`)),
-    // Every lot that has reached customers keeps a public passport forever;
-    // only never-received lots are withheld.
+    // Only list non-deleted, non-demo/test lots belonging to published varieties.
+    // Soft-deleted real lots remain directly accessible by QR URL without
+    // polluting the sitemap with obsolete or deleted test passports.
     db
       .select({ code: lots.code, updatedAt: lots.updatedAt })
       .from(lots)
-      .where(and(sql`${lots.status} <> 'incoming'`, sql`${lots.code} !~* '^demo-'`)),
+      .innerJoin(varieties, eq(lots.varietyId, varieties.id))
+      .where(
+        and(
+          sql`${lots.status} <> 'incoming'`,
+          sql`${lots.code} !~* '^(demo-|test$)'`,
+          isNull(lots.deletedAt),
+          isPublishedVariety,
+        ),
+      ),
   ]);
   return { varieties: varietyRows, lotCodes: lotRows };
 }

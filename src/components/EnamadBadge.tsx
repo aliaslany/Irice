@@ -44,6 +44,9 @@ export function EnamadBadge({ compact = false }: { compact?: boolean }) {
       <img
         src={`https://trustseal.enamad.ir/logo.aspx?id=${id}&Code=${code}`}
         referrerPolicy="origin"
+        loading="lazy"
+        decoding="async"
+        fetchPriority="low"
         {...{ code }}
         alt="نماد اعتماد الکترونیکی"
         width={size}

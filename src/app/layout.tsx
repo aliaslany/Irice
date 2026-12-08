@@ -10,6 +10,7 @@ import { RiceFieldFooterAnimation } from "../components/RiceFieldFooterAnimation
 import { OfficialSocialLinks } from "../components/SocialBrandButtons";
 import { SUPPORT_CONTACTS } from "../modules/support/contacts";
 import { AnalyticsTracker } from "../components/AnalyticsTracker";
+import { RICE_CATEGORIES } from "../modules/catalog/categories";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -79,6 +80,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       <a href="/guides#passport" className="hover:text-brand-strong hover:underline">استعلام شناسنامه محموله</a>
                       <span className="text-muted/40">·</span>
                       <a href="/login" className="hover:text-brand-strong hover:underline">ورود به حساب کاربری</a>
+                    </nav>
+
+                    <nav aria-label="دسته‌بندی برنج‌های ایرانی" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+                      <span className="font-semibold text-ink/80">دسته‌بندی‌ها:</span>
+                      {RICE_CATEGORIES.map((category) => (
+                        <a
+                          key={category.slug}
+                          href={`/category/${category.slug}`}
+                          className="hover:text-brand-strong hover:underline"
+                        >
+                          {category.navLabel}
+                        </a>
+                      ))}
                     </nav>
                   </div>
 

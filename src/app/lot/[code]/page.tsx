@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getLotPassport } from "../../../modules/catalog/queries";
+import { withRicePrefix } from "../../../modules/catalog/torob-pack";
 import { priceChangePct } from "../../../modules/pricing/price";
 import { formatJalali } from "../../../globals/date";
 import { formatPercentFa, toPersianDigits } from "../../../globals/digits";
@@ -55,10 +56,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (isDemoCatalogCode(passport.lot.code) && passport.lot.deletedAt) notFound();
 
   const { lot, variety, skus } = passport;
+  const prefixedName = withRicePrefix(variety.nameFa);
   const title = `شناسنامه محموله ${lot.code}`;
   // Persian digits in the snippet too: a Latin "1405" in a Persian result
   // reads as a foreign string to the people this page is written for.
-  const description = `${variety.nameFa} از ${lot.originCity}، ${lot.originProvince} — برداشت ${toPersianDigits(String(lot.harvestYear))}، درجه ${gradeLabel(lot.grade)}.`;
+  const description = `${prefixedName} از ${lot.originCity}، ${lot.originProvince} — برداشت ${toPersianDigits(String(lot.harvestYear))}، درجه ${gradeLabel(lot.grade)}.`;
 
   const availableG = lot.quantityOnHandG - lot.quantityReservedG;
   const sellableSkus = skus.filter((sku) => sku.isActive && !sku.deletedAt && sku.packSizeG <= availableG);
@@ -77,7 +79,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
-    keywords: [lot.code, `برنج ${variety.nameFa}`, `برنج ${lot.originCity}`, `برنج ${lot.originProvince}`],
+    keywords: [lot.code, prefixedName, `برنج ${lot.originCity}`, `برنج ${lot.originProvince}`],
     alternates: { canonical: `/lot/${lot.code}` },
     openGraph: {
       ...OPEN_GRAPH_BASE,
@@ -87,7 +89,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       images: [
         {
           url: fullImageUrl,
-          alt: `${variety.nameFa} - محموله ${lot.code}`,
+          alt: `${prefixedName} - محموله ${lot.code}`,
         },
       ],
     },
@@ -96,7 +98,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     robots: { index: isIndexablePassport(lot), follow: true },
     other: {
       product_id: `${variety.id}-${lot.code}`,
-      product_name: `${variety.nameFa} (محموله ${lot.code})`,
+      product_name: `${prefixedName} (محموله ${lot.code})`,
       product_price: String(priceToman),
       product_old_price: String(priceToman),
       availability: inStock ? "instock" : "outofstock",
@@ -112,6 +114,7 @@ export default async function LotPassportPage({ params }: PageProps) {
   if (isDemoCatalogCode(passport.lot.code) && passport.lot.deletedAt) notFound();
 
   const { lot, variety, skus, certificates, priceHistory, media } = passport;
+  const prefixedName = withRicePrefix(variety.nameFa);
   const productPublished = variety.isPublished && !variety.deletedAt;
   const availableG = lot.quantityOnHandG - lot.quantityReservedG;
   const canShop = variety.isPublished && !variety.deletedAt && !lot.deletedAt && lot.status === "active"
@@ -128,7 +131,7 @@ export default async function LotPassportPage({ params }: PageProps) {
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
-          ...(productPublished ? [{ name: variety.nameFa, path: `/rice/${variety.slug}` }] : []),
+          ...(productPublished ? [{ name: prefixedName, path: `/rice/${variety.slug}` }] : []),
           { name: `محموله ${lot.code}`, path: `/lot/${lot.code}` },
         ])}
       />
@@ -137,7 +140,7 @@ export default async function LotPassportPage({ params }: PageProps) {
           انواع برنج
         </a>
         <span className="px-2">/</span>
-        {productPublished ? <a href={`/rice/${variety.slug}`} className="hover:text-brand">{variety.nameFa}</a> : <span>{variety.nameFa}</span>}
+        {productPublished ? <a href={`/rice/${variety.slug}`} className="hover:text-brand">{prefixedName}</a> : <span>{prefixedName}</span>}
         <span className="px-2">/</span>
         <span aria-current="page">شناسنامه محموله</span>
       </nav>
@@ -156,7 +159,7 @@ export default async function LotPassportPage({ params }: PageProps) {
           <HarvestBadge harvestYear={lot.harvestYear} />
         </div>
         <p className="mt-2 text-sm text-muted">
-          رقم: <strong className="text-ink">{variety.nameFa}</strong> — {canShop ? STATUS_NOTE_FA.active : lot.status === "active" ? "این محموله در حال حاضر برای فروش ارائه نمی‌شود." : STATUS_NOTE_FA[lot.status] ?? ""}
+          رقم: <strong className="text-ink">{prefixedName}</strong> — {canShop ? STATUS_NOTE_FA.active : lot.status === "active" ? "این محموله در حال حاضر برای فروش ارائه نمی‌شود." : STATUS_NOTE_FA[lot.status] ?? ""}
         </p>
       </header>
 
@@ -303,7 +306,7 @@ export default async function LotPassportPage({ params }: PageProps) {
 
       {variety.isPublished && !variety.deletedAt && <p className="text-sm text-muted">
         <a href={`/rice/${variety.slug}`} className="text-brand hover:underline">
-          بازگشت به {variety.nameFa}
+          بازگشت به {prefixedName}
         </a>
       </p>}
     </>

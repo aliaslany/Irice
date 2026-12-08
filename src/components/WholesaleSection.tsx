@@ -61,11 +61,15 @@ export function WholesaleSection({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const syncFromLocation = () => {
+      const hash = window.location.hash;
+      const hashPrefix = "#wholesale-";
+      const hashSlug = hash.startsWith(hashPrefix) ? decodeURIComponent(hash.slice(hashPrefix.length)) : null;
       const paramSlug = new URLSearchParams(window.location.search).get("wholesaleVariety");
-      if (paramSlug && varieties.some((v) => v.slug === paramSlug)) {
-        setSelectedSlug(paramSlug);
+      const requestedSlug = hashSlug || paramSlug;
+      if (requestedSlug && varieties.some((v) => v.slug === requestedSlug)) {
+        setSelectedSlug(requestedSlug);
         setIsExpanded(true);
-      } else if (window.location.hash === "#wholesale") {
+      } else if (hash === "#wholesale" || hash.startsWith(hashPrefix)) {
         setIsExpanded(true);
       }
     };
@@ -544,7 +548,7 @@ export function WholesaleProductBanner({
           </a>
 
           <a
-            href={`/?wholesaleVariety=${encodeURIComponent(varietySlug)}#wholesale`}
+            href={`/#wholesale-${encodeURIComponent(varietySlug)}`}
             className="btn-press inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand"
           >
             <span>فرم پیش‌فاکتور</span>

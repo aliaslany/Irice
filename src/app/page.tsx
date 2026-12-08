@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 import { listVarietyCards, getPublishedHomeGallery } from "../modules/catalog/queries";
-import { categorySlugFromQuery, getRiceCategoryBySlug, RICE_CATEGORIES } from "../modules/catalog/categories";
+import { categorySlugFromQuery, RICE_CATEGORIES } from "../modules/catalog/categories";
+import { withRicePrefix } from "../modules/catalog/torob-pack";
 import { JsonLd } from "../components/JsonLd";
 import { VarietyCardGrid } from "../components/VarietyCardGrid";
 import { WholesaleSection } from "../components/WholesaleSection";
@@ -21,8 +23,10 @@ async function safePaymentSettings() {
   }
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  const names = (await listVarietyCards()).map(({ variety }) => variety.nameFa);
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  const params = searchParams ? await searchParams : {};
+  const hasFilterParam = Boolean(params.search || params.grain || params.cycle || params.wholesaleVariety);
+  const names = (await listVarietyCards()).map(({ variety }) => withRicePrefix(variety.nameFa));
   const listed = names.length > 0 ? `${names.join("، ")} — ` : "";
   const description = `ارقام اصیل برنج ایرانی — ${listed}با شناسنامه محموله، خاستگاه مشخص و قیمت شفاف هر کیلوگرم.`;
   const title = "خرید برنج اصیل ایرانی با شناسنامه آزمایشگاهی";
@@ -30,28 +34,35 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { absolute: `${title} | ${SITE_NAME_FA}` },
     description,
-    keywords: names.flatMap((name) => [`برنج ${name}`, `خرید برنج ${name}`]),
+    keywords: names.flatMap((name) => [name, `خرید ${name}`]),
     alternates: { canonical: "/" },
+    robots: hasFilterParam ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: { ...OPEN_GRAPH_BASE, title, description, url: "/" },
   };
 }
 
 interface HomePageProps {
-  searchParams?: Promise<{ search?: string; grain?: string; cycle?: string }>;
+  searchParams?: Promise<{ search?: string; grain?: string; cycle?: string; wholesaleVariety?: string }>;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = searchParams ? await searchParams : {};
+  const queryCategorySlug = categorySlugFromQuery(params);
+  if (queryCategorySlug) {
+    permanentRedirect(`/category/${queryCategorySlug}`);
+  }
+  const wholesaleSlug = params.wholesaleVariety?.trim();
+  if (wholesaleSlug) {
+    permanentRedirect(`/#wholesale-${encodeURIComponent(wholesaleSlug)}`);
+  }
+
   const [allCards, galleryItems, paymentSettings] = await Promise.all([
     listVarietyCards(),
     getPublishedHomeGallery(),
     safePaymentSettings(),
   ]);
 
-  const queryCategorySlug = categorySlugFromQuery(params);
-  const activeQueryCategory = queryCategorySlug ? getRiceCategoryBySlug(queryCategorySlug) : undefined;
-
-  // Filter based on search query or legacy category query params
+  // Filter based on search query
   const cards = allCards.filter((card) => {
     const { variety } = card;
     if (params.search) {
@@ -59,9 +70,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       const matchName = variety.nameFa.toLowerCase().includes(q);
       const matchSummary = variety.summaryFa?.toLowerCase().includes(q);
       if (!matchName && !matchSummary) return false;
-    }
-    if (activeQueryCategory) {
-      return activeQueryCategory.matches(card);
     }
     return true;
   });
@@ -81,17 +89,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </p>
         </div>
 
-        {params.search || params.grain || params.cycle ? (
+        {params.search ? (
           <div className="flex flex-wrap items-center gap-2">
-            {activeQueryCategory && (
-              <a
-                href={`/category/${activeQueryCategory.slug}`}
-                className="btn-press inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand-strong hover:bg-brand/20"
-              >
-                <span>{activeQueryCategory.icon}</span>
-                <span>صفحه اختصاصی {activeQueryCategory.navLabel} ←</span>
-              </a>
-            )}
             <a
               href="/"
               className="btn-press inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted hover:border-brand hover:text-brand"
@@ -137,7 +136,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       )}
 
       <WholesaleSection
-        varieties={allCards.map((c) => ({ slug: c.variety.slug, nameFa: c.variety.nameFa }))}
+        varieties={allCards.map((c) => ({ slug: c.variety.slug, nameFa: withRicePrefix(c.variety.nameFa) }))}
         supportPhoneFa={SUPPORT_CONTACTS.phonePrimaryFa}
         supportPhoneTel={SUPPORT_CONTACTS.phonePrimaryTel}
         supportEmail={SUPPORT_CONTACTS.email}

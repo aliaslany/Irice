@@ -14,7 +14,7 @@ vi.mock("../reviews/reviews", () => ({
 }));
 vi.mock("../../app/lib/session", () => ({ getCurrentCustomer: async () => null }));
 vi.mock("../../components/AddToCartButton", () => ({ AddToCartButton: () => "purchase-button" }));
-import HomePage from "../../app/page";
+import HomePage, { generateMetadata as generateHomeMetadata } from "../../app/page";
 import VarietyPage, { generateMetadata as generateVarietyMetadata } from "../../app/rice/[slug]/page";
 import LotPassportPage from "../../app/lot/[code]/page";
 import { BuyingGuideSection } from "../../components/BuyingGuideSection";
@@ -223,5 +223,140 @@ describe("storefront evidence and available packaging", () => {
     const compactBadgeHtml = renderToStaticMarkup(createElement(EnamadBadge, { compact: true }));
     expect(compactBadgeHtml).toContain("اینماد");
     expect(compactBadgeHtml).toContain("h-[68px] w-[68px]");
+  });
+
+  it("prefixes برنج in homepage, cards, product headings, FAQs, and metadata when omitted without duplicating existing برنج", async () => {
+    const shahdane: Variety = {
+      ...variety,
+      id: "var-fajr",
+      slug: "shahdane-fajr",
+      nameFa: "شاهدانه فجر سوزنی (سورت شده)",
+      descriptionFa: "برنج خوش‌پخت.",
+    };
+    const tenKgSku: Sku = {
+      id: "sku-10000",
+      lotId: lot.id,
+      packSizeG: 10000,
+      priceRial: 42_000_000,
+      packagingFeeRial: 0,
+      barcode: null,
+      isActive: true,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      deletedAt: null,
+    };
+
+    reads.listVarietyCards.mockResolvedValue([
+      {
+        variety: shahdane,
+        fromPricePerKgRial: 4_200_000,
+        minPackPriceRial: tenKgSku.priceRial,
+        availablePackSizesG: [tenKgSku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+      {
+        variety,
+        fromPricePerKgRial: lot.pricePerKgRial,
+        minPackPriceRial: sku.priceRial,
+        availablePackSizesG: [sku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+    ] satisfies VarietyCard[]);
+
+    const homeHtml = renderToStaticMarkup(await HomePage({}));
+    expect(homeHtml).toContain(">برنج شاهدانه فجر سوزنی (سورت شده)<");
+    expect(homeHtml).toContain(">برنج تست<");
+    expect(homeHtml).not.toContain("برنج برنج تست");
+
+    const homeMeta = await generateHomeMetadata({});
+    expect(homeMeta.description).toContain("برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(homeMeta.keywords).toContain("خرید برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(homeMeta.keywords).toContain("برنج تست");
+    expect(homeMeta.keywords).toContain("خرید برنج تست");
+    expect(homeMeta.keywords).not.toContain("برنج برنج تست");
+
+    reads.getVarietyBySlug.mockResolvedValue({
+      variety: shahdane,
+      lots: [{ lot: { ...lot, varietyId: shahdane.id }, skus: [tenKgSku] }],
+    } satisfies VarietyDetail);
+
+    const fajrHtml = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: shahdane.slug }) }),
+    );
+    expect(fajrHtml).toContain('<h1 class="text-3xl font-bold">برنج شاهدانه فجر سوزنی (سورت شده)</h1>');
+    expect(fajrHtml).toContain("درباره برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(fajrHtml).toContain("خاستگاه و سال برداشت برنج شاهدانه فجر سوزنی (سورت شده) چیست؟");
+
+    const fajrBaseMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: shahdane.slug }),
+    });
+    expect(fajrBaseMeta.title).toBe("خرید برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(fajrBaseMeta.other?.product_name).toBe("برنج شاهدانه فجر سوزنی (سورت شده)");
+
+    const fajrPackMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: shahdane.slug }),
+      searchParams: Promise.resolve({ pack: "10000" }),
+    });
+    expect(fajrPackMeta.other?.product_name).toBe("برنج شاهدانه فجر سوزنی (سورت شده) (کیسه ۱۰ کیلوگرم)");
+
+    reads.getVarietyBySlug.mockResolvedValue({
+      variety: { ...variety, descriptionFa: "توضیح." },
+      lots: [{ lot, skus: [sku] }],
+    } satisfies VarietyDetail);
+
+    const prefixedHtml = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: variety.slug }) }),
+    );
+    expect(prefixedHtml).toContain('<h1 class="text-3xl font-bold">برنج تست</h1>');
+    expect(prefixedHtml).toContain("درباره برنج تست");
+    expect(prefixedHtml).not.toContain("برنج برنج تست");
+
+    const prefixedMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: variety.slug }),
+    });
+    expect(prefixedMeta.title).toBe("خرید برنج تست");
+  });
+
+  it("adds internal category and sibling variety links on product pages and sets noindex on ?search= queries", async () => {
+    const secondVariety: Variety = {
+      ...variety,
+      id: "var-2",
+      slug: "tarom-hashemi",
+      nameFa: "طارم هاشمی",
+      grainType: "long",
+    };
+    reads.listVarietyCards.mockResolvedValue([
+      {
+        variety,
+        fromPricePerKgRial: lot.pricePerKgRial,
+        minPackPriceRial: sku.priceRial,
+        availablePackSizesG: [sku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+      {
+        variety: secondVariety,
+        fromPricePerKgRial: 6_000_000,
+        minPackPriceRial: 30_000_000,
+        availablePackSizesG: [5000],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+    ] satisfies VarietyCard[]);
+
+    const html = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: variety.slug }) }),
+    );
+    expect(html).toContain('href="/category/nim-daneh"');
+    expect(html).toContain('href="/rice/tarom-hashemi"');
+    expect(html).toContain("برنج طارم هاشمی");
+
+    const searchMeta = await generateHomeMetadata({
+      searchParams: Promise.resolve({ search: "هاشمی" }),
+    });
+    expect(searchMeta.robots).toEqual({ index: false, follow: true });
+    expect(searchMeta.alternates?.canonical).toBe("/");
   });
 });

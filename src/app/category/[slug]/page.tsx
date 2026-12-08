@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listVarietyCards } from "../../../modules/catalog/queries";
 import { getRiceCategoryBySlug, RICE_CATEGORIES } from "../../../modules/catalog/categories";
+import { withRicePrefix } from "../../../modules/catalog/torob-pack";
 import { listGuideArticles } from "../../../modules/help/content";
 import { JsonLd } from "../../../components/JsonLd";
 import { VarietyCardGrid } from "../../../components/VarietyCardGrid";
@@ -86,7 +87,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
     description: category.metaDescription,
     path: `/category/${category.slug}`,
     items: (matchedCards.length > 0 ? matchedCards : fallbackCards).map((c) => ({
-      name: c.variety.nameFa,
+      name: withRicePrefix(c.variety.nameFa),
       path: `/rice/${c.variety.slug}`,
       imageUrl: c.variety.heroImageUrl,
     })),

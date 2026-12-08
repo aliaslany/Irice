@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getVarietyBySlug, getVarietyRedirectSlug, getActiveProductBadges, type LotWithSkus } from "../../../modules/catalog/queries";
+import {
+  getVarietyBySlug,
+  getVarietyRedirectSlug,
+  getActiveProductBadges,
+  listVarietyCards,
+  type LotWithSkus,
+  type VarietyCard,
+} from "../../../modules/catalog/queries";
+import { RICE_CATEGORIES } from "../../../modules/catalog/categories";
 import {
   formatTorobProductTitle,
   parsePackSizeParam,
   torobPackUniqueId,
+  withRicePrefix,
 } from "../../../modules/catalog/torob-pack";
 import { isDemoCatalogCode } from "../../../modules/seo/indexing";
 import { toPersianDigits } from "../../../globals/digits";
@@ -40,6 +49,16 @@ async function safePaymentSettings() {
     return await getStorePaymentSettings();
   } catch {
     return null;
+  }
+}
+
+async function safeOtherVarieties(currentSlug: string): Promise<VarietyCard[]> {
+  try {
+    if (typeof listVarietyCards !== "function") return [];
+    const cards = await listVarietyCards();
+    return cards.filter((c) => c.variety.slug !== currentSlug).slice(0, 6);
+  } catch {
+    return [];
   }
 }
 
@@ -83,16 +102,17 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
+  const prefixedName = withRicePrefix(variety.nameFa);
   const origin = lots[0]?.lot;
   const originDetail = origin
-    ? `${variety.nameFa} از ${origin.originCity}، برداشت ${toPersianDigits(String(origin.harvestYear))}، با شناسنامه محموله.`
+    ? `${prefixedName} از ${origin.originCity}، برداشت ${toPersianDigits(String(origin.harvestYear))}، با شناسنامه محموله.`
     : null;
   const description = variety.summaryFa
     ? originDetail
       ? withinMetaLength(variety.summaryFa, originDetail)
       : variety.summaryFa
-    : (originDetail ?? `${variety.nameFa} — برنج ایرانی درجه یک.`);
-  const title = `خرید برنج ${variety.nameFa}`;
+    : (originDetail ?? `${prefixedName} — برنج ایرانی درجه یک.`);
+  const title = `خرید ${prefixedName}`;
 
   const availableSkus = dedupeVarietySkus(lots);
   const requestedPackG = parsePackSizeParam(query.pack);
@@ -100,7 +120,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     requestedPackG !== null ? availableSkus.find((s) => s.packSizeG === requestedPackG) : undefined;
 
   let torobProductId = String(variety.id);
-  let torobProductName = variety.nameFa;
+  let torobProductName = prefixedName;
   let inStock = availableSkus.length > 0;
   let priceToman = inStock ? Math.round(Math.min(...availableSkus.map((s) => s.priceRial)) / 10) : 0;
 
@@ -133,7 +153,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       images: [
         {
           url: fullImageUrl,
-          alt: variety.nameFa,
+          alt: prefixedName,
         },
       ],
     },
@@ -154,6 +174,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
   const detail = await resolveProduct(slug);
 
   const { variety, lots } = detail;
+  const prefixedName = withRicePrefix(variety.nameFa);
   const lead = lots[0];
   const availableSkus = dedupeVarietySkus(lots);
   const requestedPackG = parsePackSizeParam(query.pack);
@@ -171,13 +192,24 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
   const bestStandardPerKg = standardPerKgRates.length > 0 ? Math.min(...standardPerKgRates) : null;
   const maxStandardPerKg = standardPerKgRates.length > 0 ? Math.max(...standardPerKgRates) : null;
 
-  const [reviewSummary, reviewList, customer, badges, paymentSettings] = await Promise.all([
+  const [reviewSummary, reviewList, customer, badges, paymentSettings, relatedVarieties] = await Promise.all([
     getVarietyReviewSummary(variety.id),
     listVarietyReviews(variety.id),
     getCurrentCustomer(),
     getActiveProductBadges(),
     safePaymentSettings(),
+    safeOtherVarieties(variety.slug),
   ]);
+  const matchingCategories = RICE_CATEGORIES.filter((cat) =>
+    cat.matches({
+      variety,
+      fromPricePerKgRial: lead?.lot.pricePerKgRial ?? null,
+      minPackPriceRial: availableSkus.length > 0 ? Math.min(...availableSkus.map((s) => s.priceRial)) : null,
+      availablePackSizesG: availableSkus.map((s) => s.packSizeG),
+      latestHarvestYear: lead?.lot.harvestYear ?? null,
+      inStock: availableSkus.length > 0,
+    }),
+  );
   const canSubmitReview = customer ? await canReview(customer.id, variety.id) : false;
   const minSkuPriceRial = availableSkus.length > 0 ? Math.min(...availableSkus.map((s) => s.priceRial)) : null;
 
@@ -190,7 +222,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
     ...(lead
       ? [
           {
-            question: `خاستگاه و سال برداشت برنج ${variety.nameFa} چیست؟`,
+            question: `خاستگاه و سال برداشت ${prefixedName} چیست؟`,
             answer: `محموله فعال این محصول (${lead.lot.code}) از ${lead.lot.originCity} در استان ${lead.lot.originProvince} با سال برداشت ${toPersianDigits(String(lead.lot.harvestYear))} و درجه کیفیت ${gradeLabel(lead.lot.grade)} تهیه شده است.`,
           },
         ]
@@ -198,13 +230,13 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
     ...(packLabelsFa.length > 0
       ? [
           {
-            question: `برنج ${variety.nameFa} در چه وزن‌هایی عرضه می‌شود؟`,
+            question: `${prefixedName} در چه وزن‌هایی عرضه می‌شود؟`,
             answer: `این محصول هم‌اکنون در بسته‌های ${packLabelsFa.join("، ")} قابل سفارش است.${sampleSku ? ` همچنین پک تست پخت خانگی (${toPersianDigits(String(sampleSku.packSizeG))} گرم) برای ارزیابی عطر و ری پیش از خرید کیسه اصلی موجود است.` : ""}`,
           },
         ]
       : []),
     {
-      question: `آیا برنج ${variety.nameFa} شامل ضمانت مرجوعی می‌شود؟`,
+      question: `آیا ${prefixedName} شامل ضمانت مرجوعی می‌شود؟`,
       answer: `بله، پس از تحویل سفارش تا ${toPersianDigits(String(RETURN_WINDOW_DAYS))} روز امکان ثبت درخواست مرجوعی در صفحه سفارش برای شما فعال است.`,
     },
   ];
@@ -222,7 +254,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
         type="view_item"
         item={{
           item_id: variety.slug,
-          item_name: variety.nameFa,
+          item_name: prefixedName,
           item_category: "برنج ایرانی",
           price: minSkuPriceRial ?? undefined,
           quantity: 1,
@@ -234,7 +266,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
       <JsonLd
         data={breadcrumbLd(SITE_URL, [
           { name: "انواع برنج", path: "/" },
-          { name: variety.nameFa, path: `/rice/${variety.slug}` },
+          { name: prefixedName, path: `/rice/${variety.slug}` },
         ])}
       />
 
@@ -243,18 +275,18 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
           انواع برنج
         </a>
         <span className="px-2">/</span>
-        <span aria-current="page">{variety.nameFa}</span>
+        <span aria-current="page">{prefixedName}</span>
       </nav>
 
       <ProductGallery
-        title={variety.nameFa}
+        title={prefixedName}
         heroImageUrl={variety.heroImageUrl}
         galleryImageUrls={variety.galleryImageUrls}
       />
 
       <header className="mb-8">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold">{variety.nameFa}</h1>
+          <h1 className="text-3xl font-bold">{prefixedName}</h1>
           {lead && <HarvestBadge harvestYear={lead.lot.harvestYear} />}
         </div>
         {variety.summaryFa && <p className="mt-3 max-w-2xl text-muted">{variety.summaryFa}</p>}
@@ -417,7 +449,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
                     <div className="mt-3 pt-3 border-t border-line/40">
                       <AddToCartButton
                         varietyId={variety.id}
-                        varietyName={variety.nameFa}
+                        varietyName={prefixedName}
                         packSizeG={sku.packSizeG}
                         unitPriceRial={sku.priceRial}
                         varietySlug={variety.slug}
@@ -446,7 +478,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
       )}
 
       <WholesaleProductBanner
-        varietyName={variety.nameFa}
+        varietyName={prefixedName}
         varietySlug={variety.slug}
         supportPhoneFa={SUPPORT_CONTACTS.phonePrimaryFa}
         supportPhoneTel={SUPPORT_CONTACTS.phonePrimaryTel}
@@ -454,7 +486,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
 
       {(descriptionParagraphs.length > 0 || attributes.length > 0) && (
         <section className="mb-8 rounded-2xl border border-line/70 bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)]">
-          <h2 className="mb-4 text-xl font-bold text-ink">درباره برنج {variety.nameFa}</h2>
+          <h2 className="mb-4 text-xl font-bold text-ink">درباره {prefixedName}</h2>
           {descriptionParagraphs.map((paragraph, i) => (
             <p key={i} className="mb-3 max-w-3xl leading-[var(--leading-fa)] text-ink last:mb-0">
               {paragraph}
@@ -523,7 +555,7 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
       )}
 
       <FaqAccordion
-        title={`پرسش‌های متداول درباره برنج ${variety.nameFa}`}
+        title={`پرسش‌های متداول درباره ${prefixedName}`}
         faqs={productFaqs}
         className="mb-8"
       />
@@ -587,6 +619,44 @@ export default async function VarietyPage({ params, searchParams }: PageProps) {
           </ul>
         )}
       </section>
+
+      {(matchingCategories.length > 0 || relatedVarieties.length > 0) && (
+        <nav
+          aria-label="دسته‌بندی و سایر ارقام مرتبط"
+          className="rounded-2xl border border-line/70 bg-surface p-5 sm:p-6 shadow-[var(--shadow-card)] text-xs"
+        >
+          {matchingCategories.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-muted">دسته‌بندی مرتبط:</span>
+              {matchingCategories.map((cat) => (
+                <a
+                  key={cat.slug}
+                  href={`/category/${cat.slug}`}
+                  className="btn-press inline-flex items-center gap-1 rounded-full border border-line bg-surface-sunken px-3 py-1 font-semibold text-ink hover:border-brand hover:text-brand"
+                >
+                  <span>{cat.icon}</span>
+                  <span>{cat.navLabel}</span>
+                </a>
+              ))}
+            </div>
+          )}
+
+          {relatedVarieties.length > 0 && (
+            <div className={matchingCategories.length > 0 ? "mt-4 border-t border-line/50 pt-4 flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-2"}>
+              <span className="font-bold text-muted">سایر ارقام برنج ایرانی:</span>
+              {relatedVarieties.map((card) => (
+                <a
+                  key={card.variety.id}
+                  href={`/rice/${card.variety.slug}`}
+                  className="btn-press inline-flex items-center rounded-full border border-line/80 bg-surface px-3 py-1 font-medium text-ink hover:border-brand hover:text-brand"
+                >
+                  {withRicePrefix(card.variety.nameFa)}
+                </a>
+              ))}
+            </div>
+          )}
+        </nav>
+      )}
     </>
   );
 }
