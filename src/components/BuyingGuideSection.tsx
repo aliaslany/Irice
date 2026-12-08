@@ -4,6 +4,7 @@ import { useState } from "react";
 
 interface StepItem {
   number: string;
+  shortTitle: string;
   title: string;
   subtitle: string;
   description: string;
@@ -15,6 +16,7 @@ interface StepItem {
 const BUYING_STEPS: readonly StepItem[] = [
   {
     number: "۱",
+    shortTitle: "انتخاب رقم و وزن",
     title: "انتخاب رقم برنج و وزن بسته",
     subtitle: "بر اساس سلیقه، عطر، پخت و نیاز خانوار",
     description:
@@ -26,6 +28,7 @@ const BUYING_STEPS: readonly StepItem[] = [
   },
   {
     number: "۲",
+    shortTitle: "شناسنامه محموله",
     title: "بررسی شناسنامه محموله (Passport)",
     subtitle: "شفافیت مطلق در سال برداشت و کیفیت آزمایشگاهی",
     description:
@@ -37,6 +40,7 @@ const BUYING_STEPS: readonly StepItem[] = [
   },
   {
     number: "۳",
+    shortTitle: "ورود پیامکی",
     title: "ورود آنی با شماره همراه",
     subtitle: "بدون نیاز به فرم‌های طولانی و رمزهای پیچیده",
     description:
@@ -48,6 +52,7 @@ const BUYING_STEPS: readonly StepItem[] = [
   },
   {
     number: "۴",
+    shortTitle: "شیوه ارسال",
     title: "انتخاب شیوه تحویل متناسب با بار",
     subtitle: "۵ روش متنوع از پیک و پست تا باربری سنگین و تحویل حضوری",
     description:
@@ -59,6 +64,7 @@ const BUYING_STEPS: readonly StepItem[] = [
   },
   {
     number: "۵",
+    shortTitle: "ضمانت ۱۰ روزه",
     title: "پرداخت، تحویل و ضمانت ۱۰ روزه",
     subtitle: "پلمپ کارخانه با ضمانت بی‌قید و شرط پخت",
     description:
@@ -70,8 +76,179 @@ const BUYING_STEPS: readonly StepItem[] = [
   },
 ];
 
-export function BuyingGuideSection({ className = "" }: { className?: string }) {
+function StepDetailCard({
+  step,
+  activeIndex,
+  onSelectStep,
+  compact = false,
+  onClose,
+}: {
+  step: StepItem;
+  activeIndex: number;
+  onSelectStep: (idx: number) => void;
+  compact?: boolean;
+  onClose?: () => void;
+}) {
+  return (
+    <div
+      className={`rounded-xl border border-line bg-surface-sunken/50 transition-all animate-in fade-in duration-150 ${
+        compact ? "mt-3 p-4" : "p-5 sm:p-6"
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
+              {step.number}
+            </span>
+            <h3 className={compact ? "text-base font-bold text-ink" : "text-lg font-bold text-ink"}>
+              {step.title}
+            </h3>
+          </div>
+          <p className="mt-1 text-xs sm:text-sm font-medium text-brand">{step.subtitle}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-medium text-brand">
+            {step.badge}
+          </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="بستن جزئیات راهنما"
+              className="btn-press rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:border-brand hover:text-ink"
+            >
+              بستن ✕
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-3 leading-relaxed text-ink/90 text-xs sm:text-sm">{step.description}</p>
+
+      {/* Practical Example Box */}
+      <div className="mt-4 rounded-lg border border-brand/20 bg-brand/5 p-3.5">
+        <div className="flex items-center gap-2 font-semibold text-xs sm:text-sm text-brand-strong">
+          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>{step.exampleTitle}</span>
+        </div>
+        <p className="mt-1 text-xs sm:text-sm text-ink leading-relaxed font-normal">{step.exampleDetail}</p>
+      </div>
+
+      {/* Stepper Navigation Buttons */}
+      <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-3">
+        <button
+          type="button"
+          onClick={() => onSelectStep(Math.max(0, activeIndex - 1))}
+          disabled={activeIndex === 0}
+          className="btn-press rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink disabled:opacity-30"
+        >
+          ← مرحله قبلی
+        </button>
+
+        <span className="text-xs text-muted tabular">گام {activeIndex + 1} از ۵</span>
+
+        <button
+          type="button"
+          onClick={() => onSelectStep(Math.min(BUYING_STEPS.length - 1, activeIndex + 1))}
+          disabled={activeIndex === BUYING_STEPS.length - 1}
+          className="btn-press rounded-md bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-30"
+        >
+          مرحله بعدی →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function BuyingGuideSection({
+  className = "",
+  variant = "full",
+}: {
+  className?: string;
+  variant?: "full" | "snippet";
+}) {
   const [activeStep, setActiveStep] = useState(0);
+  const [snippetExpandedStep, setSnippetExpandedStep] = useState<number | null>(null);
+
+  if (variant === "snippet") {
+    const activeSnippetStep =
+      snippetExpandedStep !== null ? BUYING_STEPS[snippetExpandedStep] : null;
+
+    return (
+      <section
+        className={`rounded-2xl border border-brand/20 bg-surface-sunken/70 px-3.5 py-2.5 sm:px-4 shadow-2xs ${className}`}
+        aria-label="راهنمای مشتریان و مراحل خرید از دست"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-strong">
+              <span>📖</span>
+              <span>راهنمای مشتریان:</span>
+            </span>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {BUYING_STEPS.map((step, idx) => {
+                const isSelected = snippetExpandedStep === idx;
+                return (
+                  <button
+                    key={step.number}
+                    type="button"
+                    aria-expanded={isSelected}
+                    onClick={() =>
+                      setSnippetExpandedStep((prev) => (prev === idx ? null : idx))
+                    }
+                    className={`btn-press shrink-0 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                      isSelected
+                        ? "border-brand bg-brand text-white font-bold shadow-2xs"
+                        : "border-line/80 bg-surface text-ink/85 hover:border-brand/50 hover:text-brand-strong"
+                    }`}
+                  >
+                    <span className={isSelected ? "text-white" : "font-bold text-brand"}>
+                      {step.number}.
+                    </span>
+                    <span>{step.shortTitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() =>
+                setSnippetExpandedStep((prev) => (prev === null ? 0 : null))
+              }
+              aria-expanded={snippetExpandedStep !== null}
+              className="btn-press rounded-full border border-brand/25 bg-brand/5 px-2.5 py-1 text-brand-strong hover:bg-brand/15 transition cursor-pointer"
+            >
+              {snippetExpandedStep !== null ? "بستن راهنما ▴" : "مشاهده جزئیات ▾"}
+            </button>
+            <a href="/guides" className="text-brand hover:text-brand-strong hover:underline">
+              راهنمای خرید و مقالات
+            </a>
+            <span className="text-muted/40">·</span>
+            <a href="/support" className="text-muted hover:text-brand-strong hover:underline">
+              پشتیبانی
+            </a>
+          </div>
+        </div>
+
+        {activeSnippetStep && snippetExpandedStep !== null && (
+          <StepDetailCard
+            step={activeSnippetStep}
+            activeIndex={snippetExpandedStep}
+            onSelectStep={(idx) => setSnippetExpandedStep(idx)}
+            compact
+            onClose={() => setSnippetExpandedStep(null)}
+          />
+        )}
+      </section>
+    );
+  }
 
   return (
     <section
@@ -123,70 +300,11 @@ export function BuyingGuideSection({ className = "" }: { className?: string }) {
         })}
       </div>
 
-      {/* Active Step Content Card */}
-      {(() => {
-        const step = BUYING_STEPS[activeStep]!;
-        return (
-          <div className="rounded-xl border border-line bg-surface-sunken/50 p-5 sm:p-6 transition-all animate-in fade-in duration-150">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
-                    {step.number}
-                  </span>
-                  <h3 className="text-lg font-bold text-ink">{step.title}</h3>
-                </div>
-                <p className="mt-1 text-sm font-medium text-brand">{step.subtitle}</p>
-              </div>
-              <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-medium text-brand">
-                {step.badge}
-              </span>
-            </div>
-
-            <p className="mt-4 leading-relaxed text-ink/90 text-sm sm:text-base">
-              {step.description}
-            </p>
-
-            {/* Practical Example Box */}
-            <div className="mt-5 rounded-lg border border-brand/20 bg-brand/5 p-4">
-              <div className="flex items-center gap-2 font-semibold text-sm text-brand-strong">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>{step.exampleTitle}</span>
-              </div>
-              <p className="mt-1 text-sm text-ink leading-relaxed font-normal">
-                {step.exampleDetail}
-              </p>
-            </div>
-
-            {/* Stepper Navigation Buttons */}
-            <div className="mt-6 flex items-center justify-between border-t border-line/60 pt-4">
-              <button
-                type="button"
-                onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
-                disabled={activeStep === 0}
-                className="btn-press rounded-md px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink disabled:opacity-30"
-              >
-                ← مرحله قبلی
-              </button>
-
-              <span className="text-xs text-muted tabular">
-                گام {activeStep + 1} از ۵
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveStep((prev) => Math.min(BUYING_STEPS.length - 1, prev + 1))}
-                disabled={activeStep === BUYING_STEPS.length - 1}
-                className="btn-press rounded-md bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-strong disabled:opacity-30"
-              >
-                مرحله بعدی →
-              </button>
-            </div>
-          </div>
-        );
-      })()}
+      <StepDetailCard
+        step={BUYING_STEPS[activeStep]!}
+        activeIndex={activeStep}
+        onSelectStep={setActiveStep}
+      />
     </section>
   );
 }

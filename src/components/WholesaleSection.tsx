@@ -56,14 +56,25 @@ export function WholesaleSection({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [isExpanded, setIsExpanded] = useState<boolean>(Boolean(defaultVarietySlug));
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const paramSlug = new URLSearchParams(window.location.search).get("wholesaleVariety");
-    if (paramSlug && varieties.some((v) => v.slug === paramSlug)) {
-      setSelectedSlug(paramSlug);
-    }
+    const syncFromLocation = () => {
+      const paramSlug = new URLSearchParams(window.location.search).get("wholesaleVariety");
+      if (paramSlug && varieties.some((v) => v.slug === paramSlug)) {
+        setSelectedSlug(paramSlug);
+        setIsExpanded(true);
+      } else if (window.location.hash === "#wholesale") {
+        setIsExpanded(true);
+      }
+    };
+    syncFromLocation();
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => window.removeEventListener("hashchange", syncFromLocation);
   }, [varieties]);
+
+  const showExpanded = isExpanded || submittedRef !== null;
 
   const selectedVariety = varieties.find((v) => v.slug === selectedSlug);
   const selectedVarietyName = selectedVariety?.nameFa ?? WHOLESALE_MIXED_OPTION;
@@ -138,28 +149,71 @@ export function WholesaleSection({
     <section
       id="wholesale"
       aria-labelledby="wholesale-heading"
-      className="mt-14 rounded-3xl border border-brand/25 bg-gradient-to-br from-surface via-surface to-brand/5 p-6 sm:p-8 lg:p-10 shadow-[var(--shadow-card)]"
+      className={`mt-10 rounded-2xl border border-brand/25 bg-gradient-to-br from-surface via-surface to-brand/5 shadow-[var(--shadow-card)] transition-all ${
+        showExpanded ? "p-5 sm:p-8" : "px-4 py-3.5 sm:px-6 sm:py-4"
+      }`}
     >
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        {/* Right column: Wholesale value prop + Direct Telegram & Phone CTAs */}
-        <div className="lg:col-span-6 space-y-5">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-bold text-accent">
+      {/* Compact Snippet Header (collapsed by default) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-[11px] font-bold text-accent">
               <span>🏭</span>
-              <span>فروش عمده و سازمانی (بالای ۱۰۰ کیلوگرم)</span>
+              <span>فروش عمده و سازمانی (بالای {toPersianDigits(String(WHOLESALE_MIN_WEIGHT_KG))} کیلوگرم)</span>
             </span>
             <h2
               id="wholesale-heading"
-              className="mt-3 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl leading-snug"
+              className="text-base sm:text-lg font-extrabold tracking-tight text-ink"
             >
               خرید عمده برنج مستقیم از شالیکوبی
             </h2>
-            <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-muted">
+          </div>
+          {!showExpanded && (
+            <p className="text-xs text-muted leading-relaxed">
+              ویژه رستوران‌ها، کترینگ‌ها، شرکت‌ها و هیئت‌ها؛ قیمت همکاری روز، ارسال نمونه پخت و بارنامه باربری.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!showExpanded && (
+            <a
+              href={telegramLinks.appUrl}
+              className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
+            >
+              <TelegramPaperPlaneIcon className="h-3.5 w-3.5 shrink-0 text-[#0088cc]" />
+              <span>استعلام در تلگرام</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            aria-expanded={showExpanded}
+            aria-controls="wholesale-panel"
+            className={`btn-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              showExpanded
+                ? "border border-line bg-surface-sunken text-ink hover:border-brand"
+                : "bg-brand text-white shadow-xs hover:bg-brand-strong"
+            }`}
+          >
+            <span>{showExpanded ? "بستن فرم عمده" : "ثبت درخواست / استعلام عمده"}</span>
+            <span>{showExpanded ? "▴" : "▾"}</span>
+          </button>
+        </div>
+      </div>
+
+      {showExpanded && (
+        <div
+          id="wholesale-panel"
+          className="mt-6 grid grid-cols-1 gap-8 border-t border-brand/15 pt-6 lg:grid-cols-12 lg:items-start animate-in fade-in duration-150"
+        >
+          {/* Right column: Wholesale value prop + Direct Telegram & Phone CTAs */}
+          <div className="lg:col-span-6 space-y-5">
+            <p className="text-xs sm:text-sm leading-relaxed text-muted">
               ویژه رستوران‌ها، کترینگ‌ها، شرکت‌ها، هیئت‌ها و خریدهای گروهی بالای{" "}
               <strong className="text-ink">{toPersianDigits("100")} کیلوگرم</strong>. بار یکدست، مستقیم از کارخانه
               با کد شناسنامه محموله و ارسال سریع با باربری بین‌شهری.
             </p>
-          </div>
 
           <ul className="space-y-2.5 text-xs sm:text-sm text-ink/90">
             <li className="flex items-start gap-2.5">
@@ -438,6 +492,7 @@ export function WholesaleSection({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { WholesaleSection } from "../components/WholesaleSection";
 import { SUPPORT_CONTACTS } from "../modules/support/contacts";
 import { graphLd, OPEN_GRAPH_BASE, organizationLd, SITE_NAME_FA, websiteLd } from "../modules/seo/structured-data";
 import { SITE_URL } from "../globals/site";
+import { BuyingGuideSection } from "../components/BuyingGuideSection";
 import { HomeGallerySection } from "../components/HomeGallerySection";
 
 export const revalidate = 300;
@@ -103,7 +104,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       </div>
 
       {/* Direct SEO Category Links Strip */}
-      <nav aria-label="دسته‌بندی تخصصی ارقام برنج" className="mb-7 flex flex-wrap items-center gap-2 text-xs">
+      <nav aria-label="دسته‌بندی تخصصی ارقام برنج" className="mb-5 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-bold text-muted">دسته‌بندی سریع:</span>
         {RICE_CATEGORIES.map((cat) => (
           <a
@@ -116,6 +117,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </a>
         ))}
       </nav>
+
+      {/* Partially visible customer buying guide snippet at top of page */}
+      <BuyingGuideSection variant="snippet" className="mb-5" />
 
       {cards.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-12 text-center shadow-xs">
@@ -140,7 +144,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       />
 
       {galleryItems && galleryItems.length > 0 && (
-        <div className="-mx-4 -mb-12 mt-16 sm:-mx-6 lg:-mx-8">
+        <div className="-mx-4 -mb-12 mt-8 sm:-mx-6 lg:-mx-8">
           <HomeGallerySection items={galleryItems} />
         </div>
       )}

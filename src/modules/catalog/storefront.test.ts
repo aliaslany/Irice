@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Lot, Sku, Variety } from "../../db/schema/index";
 import type { LotPassport, VarietyCard, VarietyDetail } from "./queries";
@@ -16,6 +17,10 @@ vi.mock("../../components/AddToCartButton", () => ({ AddToCartButton: () => "pur
 import HomePage from "../../app/page";
 import VarietyPage, { generateMetadata as generateVarietyMetadata } from "../../app/rice/[slug]/page";
 import LotPassportPage from "../../app/lot/[code]/page";
+import { BuyingGuideSection } from "../../components/BuyingGuideSection";
+import { WholesaleSection } from "../../components/WholesaleSection";
+import { HomeGallerySection } from "../../components/HomeGallerySection";
+import { EnamadBadge } from "../../components/EnamadBadge";
 
 const timestamp = new Date("2026-10-25T00:00:00Z");
 const variety: Variety = {
@@ -164,5 +169,59 @@ describe("storefront evidence and available packaging", () => {
     expect(html).not.toContain("مشاهده بسته‌های قابل خرید محصول");
     expect(html).not.toContain("purchase-button");
     if (!fixture.variety.isPublished || fixture.variety.deletedAt) expect(html).not.toContain(`/rice/${fixture.variety.slug}`);
+  });
+
+  it("renders customer buying guide peek at top of homepage and collapses low-frequency sections into snippets", async () => {
+    const html = renderToStaticMarkup(await HomePage({}));
+
+    // Customer buying guide snippet appears near top BEFORE the product card
+    const guideIdx = html.indexOf("راهنمای مشتریان:");
+    const productIdx = html.indexOf(variety.nameFa);
+    expect(guideIdx).toBeGreaterThan(-1);
+    expect(productIdx).toBeGreaterThan(guideIdx);
+    expect(html).toContain("مشاهده جزئیات");
+    expect(html).toContain('href="/guides"');
+
+    // Wholesale section renders as a compact collapsed snippet by default (no inquiry form until expanded)
+    expect(html).toContain("ثبت درخواست / استعلام عمده");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('id="wholesale-panel"');
+
+    // Full variant of BuyingGuideSection preserves all stepper cards for /guides
+    const fullGuideHtml = renderToStaticMarkup(createElement(BuyingGuideSection, { variant: "full" }));
+    expect(fullGuideHtml).toContain("مراحل خرید از شالیزار تا منزل");
+    expect(fullGuideHtml).toContain("گام 1 از ۵");
+
+    // WholesaleSection with preselected defaultVarietySlug opens expanded panel
+    const expandedWholesaleHtml = renderToStaticMarkup(
+      createElement(WholesaleSection, {
+        varieties: [{ slug: variety.slug, nameFa: variety.nameFa }],
+        defaultVarietySlug: variety.slug,
+        supportPhoneFa: "۰۹۹۱۷۵۴۰۳۵۰",
+        supportPhoneTel: "tel:09917540350",
+        supportEmail: "info@azdast.ir",
+      }),
+    );
+    expect(expandedWholesaleHtml).toContain('id="wholesale-panel"');
+    expect(expandedWholesaleHtml).toContain("بستن فرم عمده");
+
+    // HomeGallerySection renders compact snippet bar by default and collapses full cards until toggled
+    const compactGalleryHtml = renderToStaticMarkup(
+      createElement(HomeGallerySection, {
+        items: [{
+          id: "g1", titleFa: "برداشت سنتی", descriptionFa: "توضیح تست",
+          mediaType: "image", mediaUrl: "/img.jpg", thumbnailUrl: null,
+          sortOrder: 0, isPublished: true, createdAt: timestamp, deletedAt: null,
+        }],
+      }),
+    );
+    expect(compactGalleryHtml).toContain("مشاهده گالری");
+    expect(compactGalleryHtml).toContain('aria-expanded="false"');
+    expect(compactGalleryHtml).not.toContain("توضیح تست");
+
+    // EnamadBadge supports compact rendering beside contact phone numbers while keeping official seal attributes
+    const compactBadgeHtml = renderToStaticMarkup(createElement(EnamadBadge, { compact: true }));
+    expect(compactBadgeHtml).toContain("اینماد");
+    expect(compactBadgeHtml).toContain("h-[68px] w-[68px]");
   });
 });

@@ -73,41 +73,41 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       پیوند بی‌واسطه شالیزارهای فریدونکنار و آستانه با سفره‌های اصیل ایرانی. هر کیسه برنج دارای شناسنامه آزمایشگاهی، تضمین خلوص بدون ناخالصی، و ۱۰ روز ضمانت بازگشت بی‌قیدوشرط در صورت عدم رضایت از پخت است.
                     </p>
 
-                    <nav aria-label="لینک‌های راهنمای مشتریان" className="mt-5 flex flex-wrap items-center gap-3 text-xs font-semibold text-brand">
-                      <a href="/guides" className="hover:text-brand-strong hover:underline">راهنمای خرید و نگهداری</a>
+                    <nav aria-label="دسترسی سریع" className="mt-5 flex flex-wrap items-center gap-3 text-xs font-medium text-muted">
+                      <a href="/support" className="text-brand hover:text-brand-strong hover:underline">پشتیبانی و ثبت شکایات</a>
                       <span className="text-muted/40">·</span>
                       <a href="/guides#passport" className="hover:text-brand-strong hover:underline">استعلام شناسنامه محموله</a>
-                      <span className="text-muted/40">·</span>
-                      <a href="/support" className="hover:text-brand-strong hover:underline">پشتیبانی و ثبت شکایات</a>
                       <span className="text-muted/40">·</span>
                       <a href="/login" className="hover:text-brand-strong hover:underline">ورود به حساب کاربری</a>
                     </nav>
                   </div>
 
                   <div className="flex flex-col gap-3 text-xs text-muted">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-muted">شماره تماس اصلی:</span>
-                      <a href={SUPPORT_CONTACTS.phonePrimaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
-                        {SUPPORT_CONTACTS.phonePrimaryFa}
-                      </a>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-muted">شماره تماس دوم:</span>
-                      <a href={SUPPORT_CONTACTS.phoneSecondaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
-                        {SUPPORT_CONTACTS.phoneSecondaryFa}
-                      </a>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-muted">مکاتبات سازمانی:</span>
-                      <a href={`mailto:${SUPPORT_CONTACTS.email}`} dir="ltr" className="text-brand-strong hover:underline">
-                        {SUPPORT_CONTACTS.email}
-                      </a>
+                    <div className="flex items-center justify-between gap-3 sm:gap-4">
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-muted">شماره تماس اصلی:</span>
+                          <a href={SUPPORT_CONTACTS.phonePrimaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
+                            {SUPPORT_CONTACTS.phonePrimaryFa}
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-muted">شماره تماس دوم:</span>
+                          <a href={SUPPORT_CONTACTS.phoneSecondaryTel} dir="ltr" className="font-bold text-brand-strong hover:underline">
+                            {SUPPORT_CONTACTS.phoneSecondaryFa}
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-muted">مکاتبات سازمانی:</span>
+                          <a href={`mailto:${SUPPORT_CONTACTS.email}`} dir="ltr" className="text-brand-strong hover:underline">
+                            {SUPPORT_CONTACTS.email}
+                          </a>
+                        </div>
+                      </div>
+                      <EnamadBadge compact />
                     </div>
                     <div className="mt-1">
                       <OfficialSocialLinks />
-                    </div>
-                    <div className="mt-2">
-                      <EnamadBadge />
                     </div>
                   </div>
                 </div>
