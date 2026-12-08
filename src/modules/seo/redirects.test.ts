@@ -27,6 +27,8 @@ vi.mock("../../globals/site", () => ({
 
 import sitemap from "../../app/sitemap";
 import SupportPage from "../../app/support/page";
+import robots from "../../app/robots";
+import { WholesaleProductBanner } from "../../components/WholesaleSection";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -109,5 +111,26 @@ describe("SEO redirects and indexing integrity", () => {
     }
     expect(html).toContain('href="/guides/complete-iranian-rice-guide"');
     expect(html).toContain('href="/login"');
+  });
+
+  it("allows /api/cart-summary in robots.txt and omits deprecated Googlebot host directive", () => {
+    const config = robots();
+    expect(config).not.toHaveProperty("host");
+    const firstRule = Array.isArray(config.rules) ? config.rules[0] : config.rules;
+    expect(firstRule?.allow).toEqual(["/", "/api/cart-summary"]);
+    expect(firstRule?.disallow).toContain("/api/");
+  });
+
+  it("uses hash anchors rather than ?wholesaleVariety= query links on product wholesale banners", () => {
+    const html = renderToStaticMarkup(
+      WholesaleProductBanner({
+        varietyName: "برنج شاهدانه فجر",
+        varietySlug: "fajr-sort-1405",
+        supportPhoneFa: "۰۹۹۱۷۵۴۰۳۵۰",
+        supportPhoneTel: "tel:09917540350",
+      }),
+    );
+    expect(html).toContain('href="/#wholesale-fajr-sort-1405"');
+    expect(html).not.toContain("?wholesaleVariety=");
   });
 });

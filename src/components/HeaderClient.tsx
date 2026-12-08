@@ -316,14 +316,24 @@ export function HeaderClient({ shippingLabels }: { shippingLabels: string[] }) {
             })}
           </nav>
 
-          {/* Quick link to Lot Passport lookup */}
-          <div className="hidden lg:flex items-center gap-3 shrink-0 text-xs">
+          {/* Quick link to Customer Guide & Lot Passport lookup */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0 text-xs">
+            <a
+              href="/guides"
+              className={`btn-press inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold transition ${
+                pathname?.startsWith("/guides")
+                  ? "border-brand/30 bg-brand/10 text-brand-strong"
+                  : "border-line bg-surface text-ink hover:border-brand hover:text-brand"
+              }`}
+            >
+              <span>📖 راهنمای مشتریان</span>
+            </a>
             <button
               type="button"
               onClick={() => setIsPassportModalOpen(true)}
               className="btn-press inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/5 px-2.5 py-0.5 text-accent font-semibold hover:bg-accent/15 transition cursor-pointer"
             >
-              <span>📜 سامانه استعلام شناسنامه محموله</span>
+              <span>📜 استعلام شناسنامه محموله</span>
             </button>
           </div>
         </div>

@@ -4,6 +4,7 @@ import {
   formatTorobProductTitle,
   parsePackSizeParam,
   torobPackUniqueId,
+  withRicePrefix,
 } from "../../../../modules/catalog/torob-pack";
 import { grainTypeLabel } from "../../../../modules/seo/structured-data";
 import { formatWeight, grams } from "../../../../globals/weight";
@@ -62,7 +63,7 @@ function formatProduct(entry: TorobOfferEntry): TorobProduct {
     ? `${SITE_URL}/rice/${variety.slug}?pack=${sku.packSizeG}`
     : `${SITE_URL}/rice/${variety.slug}`;
 
-  const title = inStock ? formatTorobProductTitle(variety.nameFa, sku.packSizeG) : variety.nameFa;
+  const title = inStock ? formatTorobProductTitle(variety.nameFa, sku.packSizeG) : withRicePrefix(variety.nameFa);
   const packEn = inStock ? (sku.packSizeG < 1000 ? `${sku.packSizeG}g` : `${sku.packSizeG / 1000}kg`) : "";
   const subtitle = variety.nameEn
     ? (packEn ? `${variety.nameEn} - ${packEn}` : variety.nameEn)

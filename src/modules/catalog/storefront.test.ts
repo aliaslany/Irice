@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Lot, Sku, Variety } from "../../db/schema/index";
 import type { LotPassport, VarietyCard, VarietyDetail } from "./queries";
@@ -13,9 +14,13 @@ vi.mock("../reviews/reviews", () => ({
 }));
 vi.mock("../../app/lib/session", () => ({ getCurrentCustomer: async () => null }));
 vi.mock("../../components/AddToCartButton", () => ({ AddToCartButton: () => "purchase-button" }));
-import HomePage from "../../app/page";
+import HomePage, { generateMetadata as generateHomeMetadata } from "../../app/page";
 import VarietyPage, { generateMetadata as generateVarietyMetadata } from "../../app/rice/[slug]/page";
 import LotPassportPage from "../../app/lot/[code]/page";
+import { BuyingGuideSection } from "../../components/BuyingGuideSection";
+import { WholesaleSection } from "../../components/WholesaleSection";
+import { HomeGallerySection } from "../../components/HomeGallerySection";
+import { EnamadBadge } from "../../components/EnamadBadge";
 
 const timestamp = new Date("2026-10-25T00:00:00Z");
 const variety: Variety = {
@@ -164,5 +169,194 @@ describe("storefront evidence and available packaging", () => {
     expect(html).not.toContain("مشاهده بسته‌های قابل خرید محصول");
     expect(html).not.toContain("purchase-button");
     if (!fixture.variety.isPublished || fixture.variety.deletedAt) expect(html).not.toContain(`/rice/${fixture.variety.slug}`);
+  });
+
+  it("renders customer buying guide peek at top of homepage and collapses low-frequency sections into snippets", async () => {
+    const html = renderToStaticMarkup(await HomePage({}));
+
+    // Customer buying guide snippet appears near top BEFORE the product card
+    const guideIdx = html.indexOf("راهنمای مشتریان:");
+    const productIdx = html.indexOf(variety.nameFa);
+    expect(guideIdx).toBeGreaterThan(-1);
+    expect(productIdx).toBeGreaterThan(guideIdx);
+    expect(html).toContain("مشاهده جزئیات");
+    expect(html).toContain('href="/guides"');
+
+    // Wholesale section renders as a compact collapsed snippet by default (no inquiry form until expanded)
+    expect(html).toContain("ثبت درخواست / استعلام عمده");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('id="wholesale-panel"');
+
+    // Full variant of BuyingGuideSection preserves all stepper cards for /guides
+    const fullGuideHtml = renderToStaticMarkup(createElement(BuyingGuideSection, { variant: "full" }));
+    expect(fullGuideHtml).toContain("مراحل خرید از شالیزار تا منزل");
+    expect(fullGuideHtml).toContain("گام 1 از ۵");
+
+    // WholesaleSection with preselected defaultVarietySlug opens expanded panel
+    const expandedWholesaleHtml = renderToStaticMarkup(
+      createElement(WholesaleSection, {
+        varieties: [{ slug: variety.slug, nameFa: variety.nameFa }],
+        defaultVarietySlug: variety.slug,
+        supportPhoneFa: "۰۹۹۱۷۵۴۰۳۵۰",
+        supportPhoneTel: "tel:09917540350",
+        supportEmail: "info@azdast.ir",
+      }),
+    );
+    expect(expandedWholesaleHtml).toContain('id="wholesale-panel"');
+    expect(expandedWholesaleHtml).toContain("بستن فرم عمده");
+
+    // HomeGallerySection renders compact snippet bar by default and collapses full cards until toggled
+    const compactGalleryHtml = renderToStaticMarkup(
+      createElement(HomeGallerySection, {
+        items: [{
+          id: "g1", titleFa: "برداشت سنتی", descriptionFa: "توضیح تست",
+          mediaType: "image", mediaUrl: "/img.jpg", thumbnailUrl: null,
+          sortOrder: 0, isPublished: true, createdAt: timestamp, deletedAt: null,
+        }],
+      }),
+    );
+    expect(compactGalleryHtml).toContain("مشاهده گالری");
+    expect(compactGalleryHtml).toContain('aria-expanded="false"');
+    expect(compactGalleryHtml).not.toContain("توضیح تست");
+
+    // EnamadBadge supports compact rendering beside contact phone numbers while keeping official seal attributes
+    const compactBadgeHtml = renderToStaticMarkup(createElement(EnamadBadge, { compact: true }));
+    expect(compactBadgeHtml).toContain("اینماد");
+    expect(compactBadgeHtml).toContain("h-[68px] w-[68px]");
+  });
+
+  it("prefixes برنج in homepage, cards, product headings, FAQs, and metadata when omitted without duplicating existing برنج", async () => {
+    const shahdane: Variety = {
+      ...variety,
+      id: "var-fajr",
+      slug: "shahdane-fajr",
+      nameFa: "شاهدانه فجر سوزنی (سورت شده)",
+      descriptionFa: "برنج خوش‌پخت.",
+    };
+    const tenKgSku: Sku = {
+      id: "sku-10000",
+      lotId: lot.id,
+      packSizeG: 10000,
+      priceRial: 42_000_000,
+      packagingFeeRial: 0,
+      barcode: null,
+      isActive: true,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      deletedAt: null,
+    };
+
+    reads.listVarietyCards.mockResolvedValue([
+      {
+        variety: shahdane,
+        fromPricePerKgRial: 4_200_000,
+        minPackPriceRial: tenKgSku.priceRial,
+        availablePackSizesG: [tenKgSku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+      {
+        variety,
+        fromPricePerKgRial: lot.pricePerKgRial,
+        minPackPriceRial: sku.priceRial,
+        availablePackSizesG: [sku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+    ] satisfies VarietyCard[]);
+
+    const homeHtml = renderToStaticMarkup(await HomePage({}));
+    expect(homeHtml).toContain(">برنج شاهدانه فجر سوزنی (سورت شده)<");
+    expect(homeHtml).toContain(">برنج تست<");
+    expect(homeHtml).not.toContain("برنج برنج تست");
+
+    const homeMeta = await generateHomeMetadata({});
+    expect(homeMeta.description).toContain("برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(homeMeta.keywords).toContain("خرید برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(homeMeta.keywords).toContain("برنج تست");
+    expect(homeMeta.keywords).toContain("خرید برنج تست");
+    expect(homeMeta.keywords).not.toContain("برنج برنج تست");
+
+    reads.getVarietyBySlug.mockResolvedValue({
+      variety: shahdane,
+      lots: [{ lot: { ...lot, varietyId: shahdane.id }, skus: [tenKgSku] }],
+    } satisfies VarietyDetail);
+
+    const fajrHtml = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: shahdane.slug }) }),
+    );
+    expect(fajrHtml).toContain('<h1 class="text-3xl font-bold">برنج شاهدانه فجر سوزنی (سورت شده)</h1>');
+    expect(fajrHtml).toContain("درباره برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(fajrHtml).toContain("خاستگاه و سال برداشت برنج شاهدانه فجر سوزنی (سورت شده) چیست؟");
+
+    const fajrBaseMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: shahdane.slug }),
+    });
+    expect(fajrBaseMeta.title).toBe("خرید برنج شاهدانه فجر سوزنی (سورت شده)");
+    expect(fajrBaseMeta.other?.product_name).toBe("برنج شاهدانه فجر سوزنی (سورت شده)");
+
+    const fajrPackMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: shahdane.slug }),
+      searchParams: Promise.resolve({ pack: "10000" }),
+    });
+    expect(fajrPackMeta.other?.product_name).toBe("برنج شاهدانه فجر سوزنی (سورت شده) (کیسه ۱۰ کیلوگرم)");
+
+    reads.getVarietyBySlug.mockResolvedValue({
+      variety: { ...variety, descriptionFa: "توضیح." },
+      lots: [{ lot, skus: [sku] }],
+    } satisfies VarietyDetail);
+
+    const prefixedHtml = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: variety.slug }) }),
+    );
+    expect(prefixedHtml).toContain('<h1 class="text-3xl font-bold">برنج تست</h1>');
+    expect(prefixedHtml).toContain("درباره برنج تست");
+    expect(prefixedHtml).not.toContain("برنج برنج تست");
+
+    const prefixedMeta = await generateVarietyMetadata({
+      params: Promise.resolve({ slug: variety.slug }),
+    });
+    expect(prefixedMeta.title).toBe("خرید برنج تست");
+  });
+
+  it("adds internal category and sibling variety links on product pages and sets noindex on ?search= queries", async () => {
+    const secondVariety: Variety = {
+      ...variety,
+      id: "var-2",
+      slug: "tarom-hashemi",
+      nameFa: "طارم هاشمی",
+      grainType: "long",
+    };
+    reads.listVarietyCards.mockResolvedValue([
+      {
+        variety,
+        fromPricePerKgRial: lot.pricePerKgRial,
+        minPackPriceRial: sku.priceRial,
+        availablePackSizesG: [sku.packSizeG],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+      {
+        variety: secondVariety,
+        fromPricePerKgRial: 6_000_000,
+        minPackPriceRial: 30_000_000,
+        availablePackSizesG: [5000],
+        latestHarvestYear: 1405,
+        inStock: true,
+      },
+    ] satisfies VarietyCard[]);
+
+    const html = renderToStaticMarkup(
+      await VarietyPage({ params: Promise.resolve({ slug: variety.slug }) }),
+    );
+    expect(html).toContain('href="/category/nim-daneh"');
+    expect(html).toContain('href="/rice/tarom-hashemi"');
+    expect(html).toContain("برنج طارم هاشمی");
+
+    const searchMeta = await generateHomeMetadata({
+      searchParams: Promise.resolve({ search: "هاشمی" }),
+    });
+    expect(searchMeta.robots).toEqual({ index: false, follow: true });
+    expect(searchMeta.alternates?.canonical).toBe("/");
   });
 });
