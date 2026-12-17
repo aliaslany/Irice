@@ -121,22 +121,44 @@ describe("breadcrumbLd()", () => {
 });
 
 describe("productLd()", () => {
-  it("emits an AggregateOffer with nested offers carrying return policy and shipping details", () => {
+  it("emits individual Offer items carrying return policy and shipping details for Merchant listings", () => {
     const ld = productLd(baseProduct());
-    const offers = ld.offers as Record<string, unknown>;
-    expect(offers["@type"]).toBe("AggregateOffer");
-    expect(offers["priceCurrency"]).toBe("IRR");
-    expect(offers["lowPrice"]).toBe(29_900_000);
-    expect(offers["highPrice"]).toBe(59_000_000);
-    expect(offers["offerCount"]).toBe(2);
-    expect(offers["hasMerchantReturnPolicy"]).toEqual(returnPolicyLd());
-    expect(offers["shippingDetails"]).toEqual(shippingDetailsLd());
+    expect(Array.isArray(ld.offers)).toBe(true);
+    const offers = ld.offers as Record<string, unknown>[];
+    expect(offers).toHaveLength(2);
+    expect(offers[0]).toMatchObject({
+      "@type": "Offer",
+      priceCurrency: "IRR",
+      price: 29_900_000,
+      url: `${SITE}/lot/HSH-1405-02`,
+    });
+    expect(offers[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
+    expect(offers[0]?.shippingDetails).toEqual(shippingDetailsLd());
+    expect(offers[1]).toMatchObject({
+      "@type": "Offer",
+      priceCurrency: "IRR",
+      price: 59_000_000,
+    });
+  });
 
-    const nested = offers["offers"] as Record<string, unknown>[];
-    expect(nested).toHaveLength(2);
-    expect(nested[0]).toMatchObject({ priceCurrency: "IRR", price: 29_900_000, url: `${SITE}/lot/HSH-1405-02` });
-    expect(nested[0]?.hasMerchantReturnPolicy).toEqual(returnPolicyLd());
-    expect(nested[0]?.shippingDetails).toEqual(shippingDetailsLd());
+  it("prefixes برنج in Product and Offer names without duplicating existing برنج", () => {
+    const unprefixed = productLd(
+      baseProduct({
+        variety: { ...baseProduct().variety, nameFa: "شاهدانه فجر سوزنی (سورت شده)" },
+      }),
+    );
+    expect(unprefixed.name).toBe("برنج شاهدانه فجر سوزنی (سورت شده)");
+    const unprefixedOffers = unprefixed.offers as Record<string, unknown>[];
+    expect(unprefixedOffers[0]?.name).toBe("برنج شاهدانه فجر سوزنی (سورت شده) ۵ کیلوگرم — محموله HSH-1405-02");
+
+    const alreadyPrefixedOutOfStock = productLd(
+      baseProduct({
+        variety: { ...baseProduct().variety, nameFa: "برنج هاشمی" },
+        lots: [],
+      }),
+    );
+    expect(alreadyPrefixedOutOfStock.name).toBe("برنج هاشمی");
+    expect((alreadyPrefixedOutOfStock.offers as Record<string, unknown>).name).toBe("برنج هاشمی");
   });
 
   it("does not emit invalid top-level category string that fails Google GPC validation", () => {
@@ -207,6 +229,14 @@ describe("varietyKeywords()", () => {
     expect(keywords).toContain("Hashemi rice");
     expect(keywords).toContain("برنج گیلان");
     expect(new Set(keywords).size).toBe(keywords.length);
+  });
+
+  it("avoids برنج برنج duplication when variety name already includes برنج", () => {
+    const keywords = varietyKeywords({ nameFa: "برنج هاشمی", nameEn: null, grainType: "long" }, []);
+    expect(keywords).toContain("برنج هاشمی");
+    expect(keywords).toContain("خرید برنج هاشمی");
+    expect(keywords).toContain("قیمت برنج هاشمی");
+    expect(keywords.some((k) => k.includes("برنج برنج"))).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { SITE_URL } from "../../../../globals/site";
+import { formatTorobProductTitle, withRicePrefix } from "../../../../modules/catalog/torob-pack";
 
 const state = vi.hoisted(() => ({
   mockEntries: [] as any[],
@@ -166,5 +167,55 @@ describe("Torob Products API endpoint", () => {
 
     expect(data.count).toBe(1);
     expect(data.products[0].page_unique).toBe("var-1111-500");
+  });
+
+  it("prefixes برنج cleanly on varieties omitting it without duplicating existing برنج", async () => {
+    expect(withRicePrefix("  طارم هاشمی  ")).toBe("برنج طارم هاشمی");
+    expect(withRicePrefix("برنج هاشمی")).toBe("برنج هاشمی");
+    expect(withRicePrefix("   ")).toBe("برنج");
+    expect(formatTorobProductTitle("شاهدانه فجر سوزنی (سورت شده)", 5000)).toBe(
+      "برنج شاهدانه فجر سوزنی (سورت شده) (کیسه ۵ کیلوگرم)",
+    );
+
+    state.mockEntries = [
+      {
+        variety: {
+          ...hashemiVariety,
+          id: "var-fajr",
+          slug: "shahdane-fajr",
+          nameFa: "شاهدانه فجر سوزنی (سورت شده)",
+          nameEn: "Fajr",
+        },
+        lot: hashemiLot,
+        sku: { id: "sku-fajr-500", packSizeG: 500, priceRial: 1_500_000 },
+      },
+      {
+        variety: {
+          ...domsiahVariety,
+          id: "var-tarom",
+          slug: "tarom-hashemi",
+          nameFa: "طارم هاشمی",
+          nameEn: "Tarom Hashemi",
+        },
+        lot: null,
+        sku: null,
+      },
+      {
+        variety: hashemiVariety,
+        lot: hashemiLot,
+        sku: { id: "sku-hashemi-5000", packSizeG: 5000, priceRial: 29_500_000 },
+      },
+    ];
+
+    const res = await GET(new NextRequest("https://azdast.ir/api/torob/products"));
+    const data = await res.json();
+
+    expect(data.products.find((p: any) => p.page_unique === "var-fajr-500")?.title).toBe(
+      "برنج شاهدانه فجر سوزنی (سورت شده) (پک تست ۵۰۰ گرم)",
+    );
+    expect(data.products.find((p: any) => p.page_unique === "var-tarom")?.title).toBe("برنج طارم هاشمی");
+    expect(data.products.find((p: any) => p.page_unique === "var-1111-5000")?.title).toBe(
+      "برنج هاشمی (کیسه ۵ کیلوگرم)",
+    );
   });
 });

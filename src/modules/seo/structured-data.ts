@@ -11,6 +11,7 @@
  */
 import { RETURN_WINDOW_DAYS } from "../returns/eligibility";
 import { toPersianDigits } from "../../globals/digits";
+import { withRicePrefix } from "../catalog/torob-pack";
 
 export const SITE_NAME_FA = "از دست";
 export const SITE_TAGLINE_FA = "از دست بخرید";
@@ -203,13 +204,14 @@ const EMBEDDED_REVIEW_LIMIT = 5;
  */
 export function productLd(input: ProductLdInput): JsonLd {
   const { siteUrl, variety, lots, reviewSummary, reviews } = input;
+  const prefixedName = withRicePrefix(variety.nameFa);
   const origins = [...new Set(lots.map(({ lot }) => `${lot.originCity}، ${lot.originProvince}`))];
 
   const skuOffers = lots.flatMap(({ lot, skus }) =>
     skus.map((sku) => ({
       "@type": "Offer",
       sku: sku.id,
-      name: `${variety.nameFa} ${toPersianDigits(String(sku.packSizeG / 1000))} کیلوگرم — محموله ${lot.code}`,
+      name: `${prefixedName} ${toPersianDigits(String(sku.packSizeG / 1000))} کیلوگرم — محموله ${lot.code}`,
       price: sku.priceRial,
       priceCurrency: "IRR",
       availability: "https://schema.org/InStock",
@@ -222,23 +224,15 @@ export function productLd(input: ProductLdInput): JsonLd {
     })),
   );
 
-  let offers: JsonLd;
+  let offers: JsonLd | JsonLd[];
   if (skuOffers.length === 1) {
     offers = skuOffers[0]!;
   } else if (skuOffers.length > 1) {
-    const prices = skuOffers.map((o) => o.price);
-    const lowPrice = Math.min(...prices);
-    const highPrice = Math.max(...prices);
-    offers = {
-      "@type": "AggregateOffer",
-      priceCurrency: "IRR",
-      lowPrice,
-      highPrice,
-      offerCount: skuOffers.length,
-      offers: skuOffers,
-      hasMerchantReturnPolicy: returnPolicyLd(),
-      shippingDetails: shippingDetailsLd(),
-    };
+    // Emit an array of individual Offer objects rather than AggregateOffer:
+    // Google Merchant Listings requires Offer (and treats AggregateOffer as a
+    // multi-seller aggregator, disqualifying direct store listings), while
+    // Product Snippets also accept Offer[].
+    offers = skuOffers;
   } else {
     // When lots are depleted or no SKUs exist yet, provide a valid out-of-stock offer
     // with a realistic baseline price (>0) so Google Search Console never rejects it as missing or free.
@@ -246,7 +240,7 @@ export function productLd(input: ProductLdInput): JsonLd {
       input.fallbackPriceRial && input.fallbackPriceRial > 0 ? input.fallbackPriceRial : 20_000_000;
     offers = {
       "@type": "Offer",
-      name: variety.nameFa,
+      name: prefixedName,
       price: fallbackPrice,
       priceCurrency: "IRR",
       availability: "https://schema.org/OutOfStock",
@@ -263,7 +257,7 @@ export function productLd(input: ProductLdInput): JsonLd {
     "@type": "Product",
     "@id": `${siteUrl}/rice/${variety.slug}#product`,
     sku: variety.slug,
-    name: variety.nameFa,
+    name: prefixedName,
     ...(variety.nameEn ? { alternateName: variety.nameEn } : {}),
     description: variety.descriptionFa ?? variety.summaryFa ?? undefined,
     url: `${siteUrl}/rice/${variety.slug}`,
@@ -307,11 +301,12 @@ export function varietyKeywords(
   variety: { nameFa: string; nameEn: string | null; grainType: string },
   originProvinces: string[],
 ): string[] {
+  const prefixedName = withRicePrefix(variety.nameFa);
   const keywords = [
     variety.nameFa,
-    `برنج ${variety.nameFa}`,
-    `خرید برنج ${variety.nameFa}`,
-    `قیمت برنج ${variety.nameFa}`,
+    prefixedName,
+    `خرید ${prefixedName}`,
+    `قیمت ${prefixedName}`,
     ...(variety.nameEn ? [`${variety.nameEn} rice`] : []),
     `برنج ${grainTypeLabel(variety.grainType)}`,
     ...originProvinces.map((province) => `برنج ${province}`),

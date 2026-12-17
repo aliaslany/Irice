@@ -9,27 +9,78 @@ interface HomeGallerySectionProps {
 
 export function HomeGallerySection({ items }: HomeGallerySectionProps) {
   const [activeItem, setActiveItem] = useState<HomeGallery | null>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   if (!items || items.length === 0) {
     return null;
   }
 
   return (
-    <section className="border-t border-stone-200 bg-stone-50 py-16">
+    <section className="border-t border-stone-200 bg-stone-50 py-5 sm:py-6">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="mb-10 text-center">
-          <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-            مستندات ویدیویی و تصویری
-          </span>
-          <h2 className="mt-3 text-2xl font-black text-stone-900 sm:text-3xl">
-            روایت شالیزار و فرآیند اصیل شالیکوبی
-          </h2>
-          <p className="mx-auto mt-2 max-w-2xl text-sm text-stone-600">
-            نگاهی شفاف به مزارع، برداشت سنتی، خشک‌کن‌های استاندارد و الک دانه‌ها در شالیکوبی‌های «از دست»
-          </p>
+        {/* Compact Snippet Bar (collapsed by default) */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                مستندات شالیزار ({items.length.toLocaleString("fa-IR")})
+              </span>
+              <h2 className="text-base sm:text-lg font-extrabold text-stone-900">
+                روایت شالیزار و فرآیند اصیل شالیکوبی
+              </h2>
+            </div>
+            <p className="text-xs text-stone-600">
+              نگاهی شفاف به مزارع، برداشت سنتی، خشک‌کن‌های استاندارد و الک دانه‌ها
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {!isExpanded && (
+              <div className="hidden sm:flex items-center gap-1.5" aria-label="پیش‌نمایش سریع مستندات">
+                {items.slice(0, 4).map((item) => {
+                  const isVideo = item.mediaType === "video";
+                  const thumb = item.thumbnailUrl || (isVideo ? null : item.mediaUrl);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveItem(item)}
+                      title={item.titleFa}
+                      aria-label={`مشاهده ${item.titleFa}`}
+                      className="group relative h-9 w-14 overflow-hidden rounded-lg border border-stone-200 bg-stone-800 transition hover:border-emerald-500 cursor-pointer"
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={item.titleFa}
+                          className="h-full w-full object-cover transition group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-xs text-stone-200">
+                          🎬
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              aria-expanded={isExpanded}
+              className="btn-press inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 shadow-2xs transition hover:border-emerald-600 hover:text-emerald-800 cursor-pointer"
+            >
+              <span>{isExpanded ? "بستن گالری" : "مشاهده گالری"}</span>
+              <span>{isExpanded ? "▴" : "▾"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        {isExpanded && (
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 animate-in fade-in duration-150">
           {items.map((item) => {
             const isVideo = item.mediaType === "video";
             const thumb = item.thumbnailUrl || (isVideo ? null : item.mediaUrl);
@@ -85,6 +136,7 @@ export function HomeGallerySection({ items }: HomeGallerySectionProps) {
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Modal Lightbox */}

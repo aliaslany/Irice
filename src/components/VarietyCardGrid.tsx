@@ -1,6 +1,7 @@
 import { Price, Weight } from "./primitives";
 import { toPersianDigits } from "../globals/digits";
 import { grainTypeLabel } from "../modules/seo/structured-data";
+import { withRicePrefix } from "../modules/catalog/torob-pack";
 import type { VarietyCard } from "../modules/catalog/queries";
 import type { StorePaymentSettingsSummary } from "../modules/settings/store-settings";
 
@@ -75,7 +76,7 @@ export function VarietyCardGrid({
                 {variety.heroImageUrl ? (
                   <img
                     src={variety.heroImageUrl}
-                    alt={variety.nameFa}
+                    alt={withRicePrefix(variety.nameFa)}
                     className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     loading="lazy"
                   />
@@ -90,7 +91,7 @@ export function VarietyCardGrid({
               <div className="flex flex-1 flex-col p-5">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="text-lg font-bold text-ink transition-colors group-hover:text-brand-strong">
-                    {variety.nameFa}
+                    {withRicePrefix(variety.nameFa)}
                   </h2>
                   <span className="text-[11px] text-muted">
                     {grainTypeLabel(variety.grainType)}

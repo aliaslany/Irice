@@ -15,11 +15,12 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
+        // Allow /api/cart-summary so Googlebot WRS renders pages without
+        // blocked-resource errors; noindex headers prevent indexing that JSON.
+        allow: ["/", "/api/cart-summary"],
         disallow: ["/admin", "/api/", "/cart", "/checkout", "/account", "/orders/", "/pay/"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
   };
 }
